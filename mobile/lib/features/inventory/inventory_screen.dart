@@ -1,0 +1,491 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/app_state.dart';
+import '../../app/biz_able_theme.dart';
+import '../../app/biz_scaffold.dart';
+import '../../app/format.dart';
+import '../../domain/product.dart';
+import '../../ui/biz_icon.dart';
+import '../../ui/widgets.dart';
+
+/// Placeholder image tint per product, from the design.
+Color productTint(ProductVisual visual) => switch (visual) {
+  ProductVisual.bag => const Color(0xFFD4E4DE),
+  ProductVisual.sleeve => const Color(0xFFECE3D7),
+  ProductVisual.purse => const Color(0xFFE5DBEF),
+  ProductVisual.journal => const Color(0xFFE4D6C4),
+};
+
+class InventoryScreen extends StatefulWidget {
+  const InventoryScreen({super.key, required this.appState});
+
+  final AppState appState;
+
+  @override
+  State<InventoryScreen> createState() => _InventoryScreenState();
+}
+
+class _InventoryScreenState extends State<InventoryScreen> {
+  String _query = '';
+  bool _lowOnly = false;
+
+  AppState get app => widget.appState;
+
+  Future<void> _edit(Product? product) async {
+    final saved = await showModalBottomSheet<Product>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      constraints: const BoxConstraints(maxWidth: 480),
+      builder: (_) => _ProductSheet(product: product),
+    );
+    if (saved == null || !mounted) return;
+    app.updateProduct(saved);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('${saved.name} saved.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final low = app.lowStockProducts;
+    final q = _query.trim().toLowerCase();
+    final products = app.products
+        .where((product) => !_lowOnly || product.isLowStock)
+        .where((product) => q.isEmpty || product.name.toLowerCase().contains(q))
+        .toList();
+    final oneColumn = app.simple || app.largeText;
+
+    return Column(
+      children: [
+        PageHeader(
+          title: 'Inventory',
+          subtitle: '${app.products.length} products · ${low.length} low stock',
+          actions: [
+            BizButton(
+              label: 'Add',
+              icon: BizIcons.plus,
+              semanticLabel: 'Add a product',
+              onPressed: () => _edit(null),
+            ),
+          ],
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              BizSpacing.page,
+              BizSpacing.page,
+              BizSpacing.page,
+              scrollBottomPadding(context),
+            ),
+            children: [
+              SearchRow(
+                hint: 'Search products',
+                onChanged: (value) => setState(() => _query = value),
+                onFilter: () => setState(() => _lowOnly = !_lowOnly),
+                filterLabel: _lowOnly
+                    ? 'Show all products'
+                    : 'Show only low stock products',
+                filterActive: _lowOnly,
+              ),
+              if (low.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14, bottom: 3),
+                  child: BizCard(
+                    color: p.yellowLight,
+                    borderColor: const Color(0xFFEFD58D),
+                    radius: 14,
+                    padding: const EdgeInsets.all(13),
+                    onTap: () => setState(() => _lowOnly = !_lowOnly),
+                    child: Semantics(
+                      button: true,
+                      label:
+                          '${low.length} products are running low. ${_lowOnly ? 'Showing low stock only. Tap to show all.' : 'Tap to show them.'}',
+                      excludeSemantics: true,
+                      child: Row(
+                        children: [
+                          IconTile(
+                            icon: BizIcons.bell,
+                            background: p.yellow,
+                            foreground: p.yellowText,
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${low.length} ${low.length == 1 ? 'product is' : 'products are'} running low',
+                                  style: TextStyle(
+                                    fontWeight: BizType.bold,
+                                    fontSize: BizType.readable,
+                                    color: p.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _lowOnly
+                                      ? 'Showing low stock only.'
+                                      : 'Restock soon to avoid missed sales.',
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: BizType.readable,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          BizIcon(
+                            BizIcons.arrow,
+                            color: p.text,
+                            turns: _lowOnly ? 0.25 : 0,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 14),
+              if (products.isEmpty)
+                BizCard(
+                  child: Text(
+                    'No matching products.',
+                    style: TextStyle(color: p.muted),
+                  ),
+                )
+              else
+                for (var i = 0; i < products.length; i += oneColumn ? 1 : 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 11),
+                    child: oneColumn
+                        ? _ProductCard(
+                            product: products[i],
+                            onEdit: () => _edit(products[i]),
+                          )
+                        : IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _ProductCard(
+                                    product: products[i],
+                                    onEdit: () => _edit(products[i]),
+                                  ),
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: i + 1 < products.length
+                                      ? _ProductCard(
+                                          product: products[i + 1],
+                                          onEdit: () => _edit(products[i + 1]),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({required this.product, required this.onEdit});
+
+  final Product product;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final low = product.isLowStock;
+    final stockColor = low ? p.error : p.success;
+    return BizCard(
+      padding: EdgeInsets.zero,
+      shadow: true,
+      child: Semantics(
+        container: true,
+        label:
+            '${product.name}, ${Fmt.spokenRs(product.price)}, ${product.stock} in stock, '
+            '${low ? 'low stock' : 'in stock'}.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 130,
+              color: productTint(product.visual),
+              child: Stack(
+                children: [
+                  Center(
+                    child: Transform.rotate(
+                      angle: -0.07,
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.35),
+                          border: Border.all(
+                            color: p.teal.withValues(alpha: 0.4),
+                            width: 2,
+                          ),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(18),
+                            bottom: Radius.circular(25),
+                          ),
+                        ),
+                        child: Center(
+                          child: BizIcon(BizIcons.box, size: 34, color: p.teal),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: Semantics(
+                      button: true,
+                      label: 'Edit ${product.name}',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: onEdit,
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: BizIcon(
+                                  BizIcons.edit,
+                                  size: 17,
+                                  color: p.teal,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      style: TextStyle(
+                        fontWeight: BizType.bold,
+                        fontSize: BizType.readable,
+                        color: p.text,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      Fmt.rs(product.price),
+                      style: TextStyle(
+                        color: p.muted,
+                        fontSize: BizType.readable,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: stockColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${product.stock} in stock · ${low ? 'Low stock' : 'In stock'}',
+                            style: TextStyle(
+                              color: stockColor,
+                              fontSize: BizType.readable,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Add a product, or change a product's price and stock.
+class _ProductSheet extends StatefulWidget {
+  const _ProductSheet({required this.product});
+
+  final Product? product;
+
+  @override
+  State<_ProductSheet> createState() => _ProductSheetState();
+}
+
+class _ProductSheetState extends State<_ProductSheet> {
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _price;
+  late int _stock;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.product?.name ?? '');
+    _price = TextEditingController(
+      text: widget.product == null ? '' : '${widget.product!.price}',
+    );
+    _stock = widget.product?.stock ?? 0;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _price.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    final existing = widget.product;
+    final price = int.parse(_price.text.trim());
+    Navigator.of(context).pop(
+      existing?.copyWith(
+            name: _name.text.trim(),
+            price: price,
+            stock: _stock,
+          ) ??
+          Product(
+            id: 'product-${DateTime.now().microsecondsSinceEpoch}',
+            name: _name.text.trim(),
+            price: price,
+            stock: _stock,
+            visual: ProductVisual.values[DateTime.now().second % 4],
+          ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Form(
+        key: _form,
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      widget.product == null
+                          ? 'Add a product'
+                          : 'Update ${widget.product!.name}',
+                      style: TextStyle(fontSize: 22, color: p.text),
+                    ),
+                  ),
+                ),
+                BizIconButton(
+                  icon: BizIcons.close,
+                  label: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Product name'),
+              textCapitalization: TextCapitalization.sentences,
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _price,
+              decoration: const InputDecoration(
+                labelText: 'Price each',
+                prefixText: 'रु ',
+              ),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) <= 0
+                  ? 'Enter a price above zero.'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            GroupedList(
+              children: [
+                SettingRow(
+                  title: 'In stock',
+                  subtitle: '$_stock items',
+                  liveSubtitle: true,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      BizIconButton(
+                        icon: BizIcons.minus,
+                        label: 'Remove one from stock',
+                        onPressed: _stock > 0
+                            ? () => setState(() => _stock--)
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      BizIconButton(
+                        icon: BizIcons.plus,
+                        label: 'Add one to stock',
+                        onPressed: () => setState(() => _stock++),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            BizButton(
+              label: 'Save product',
+              icon: BizIcons.check,
+              expand: true,
+              onPressed: _save,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

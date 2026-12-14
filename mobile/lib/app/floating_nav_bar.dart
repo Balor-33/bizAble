@@ -2,27 +2,28 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/biz_icon.dart';
 import 'biz_able_theme.dart';
 
 class FloatingNavItem {
-  const FloatingNavItem(this.label, this.icon, this.selectedIcon);
+  const FloatingNavItem(this.label, this.icon);
 
   final String label;
-  final IconData icon;
-  final IconData selectedIcon;
+  final BizIcons icon;
 }
 
 /// A rounded navigation bar that floats above the page content.
 ///
 /// On narrow screens (phones) it shows icons only; every item still has a
 /// tooltip and a screen-reader label. Wider screens also show the labels.
+/// Colours follow the design's nav: muted items, teal on teal-light when
+/// active.
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
-    this.highContrast = false,
   });
 
   /// Below this width only icons are shown.
@@ -35,20 +36,18 @@ class FloatingNavBar extends StatelessWidget {
   final List<FloatingNavItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool highContrast;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final borderColor = highContrast ? Colors.black : const Color(0xFFD3E0E1);
-    final background = highContrast
+    final p = context.palette;
+    final background = p.highContrast
         ? Colors.white
-        : Colors.white.withValues(alpha: 0.82);
+        : Colors.white.withValues(alpha: 0.9);
     final radius = BorderRadius.circular(_barHeightWithLabels / 2);
 
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: BizAbleSpacing.unit * 1.5),
+      minimum: const EdgeInsets.only(bottom: 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final showLabels = constraints.maxWidth >= labelBreakpoint;
@@ -57,9 +56,7 @@ class FloatingNavBar extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _maxBarWidth),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: BizAbleSpacing.unit * 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: radius,
@@ -82,15 +79,13 @@ class FloatingNavBar extends StatelessWidget {
                               ? _barHeightWithLabels
                               : _barHeight,
                         ),
-                        padding: const EdgeInsets.all(
-                          BizAbleSpacing.unit * 0.75,
-                        ),
+                        padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
                           color: background,
                           borderRadius: radius,
                           border: Border.all(
-                            color: borderColor,
-                            width: highContrast ? 1.5 : 1,
+                            color: p.border,
+                            width: p.highContrast ? 1.5 : 1,
                           ),
                         ),
                         child: IntrinsicHeight(
@@ -103,13 +98,6 @@ class FloatingNavBar extends StatelessWidget {
                                     item: items[i],
                                     selected: i == selectedIndex,
                                     showLabel: showLabels,
-                                    selectedColor: colors.primary,
-                                    unselectedColor: highContrast
-                                        ? Colors.black
-                                        : BizAbleColors.muted,
-                                    indicatorColor: highContrast
-                                        ? const Color(0xFFCDEFEA)
-                                        : BizAbleColors.tealSurface,
                                     onTap: () => onSelected(i),
                                   ),
                                 ),
@@ -134,33 +122,28 @@ class _NavButton extends StatelessWidget {
     required this.item,
     required this.selected,
     required this.showLabel,
-    required this.selectedColor,
-    required this.unselectedColor,
-    required this.indicatorColor,
     required this.onTap,
   });
 
   final FloatingNavItem item;
   final bool selected;
   final bool showLabel;
-  final Color selectedColor;
-  final Color unselectedColor;
-  final Color indicatorColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 220);
-    final color = selected ? selectedColor : unselectedColor;
-    final shape = const StadiumBorder();
+    final color = selected ? p.teal : p.muted;
+    const shape = StadiumBorder();
 
     final icon = AnimatedScale(
       scale: selected ? 1.08 : 1,
       duration: duration,
       curve: Curves.easeOutCubic,
-      child: Icon(selected ? item.selectedIcon : item.icon, color: color),
+      child: BizIcon(item.icon, size: 21, color: color),
     );
 
     final content = showLabel
@@ -168,14 +151,15 @@ class _NavButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon,
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 item.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                style: TextStyle(
+                  fontSize: 12,
                   color: color,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? BizType.heavy : BizType.semibold,
                 ),
               ),
             ],
@@ -198,8 +182,10 @@ class _NavButton extends StatelessWidget {
             duration: duration,
             curve: Curves.easeOutCubic,
             decoration: ShapeDecoration(
-              shape: shape,
-              color: selected ? indicatorColor : Colors.transparent,
+              shape: selected && p.highContrast
+                  ? StadiumBorder(side: BorderSide(color: p.teal, width: 2))
+                  : shape,
+              color: selected ? p.tealLight : Colors.transparent,
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -207,9 +193,7 @@ class _NavButton extends StatelessWidget {
                 customBorder: shape,
                 onTap: onTap,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: BizAbleSpacing.minControlHeight,
-                  ),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Center(child: content),
                 ),
               ),

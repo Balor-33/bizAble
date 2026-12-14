@@ -1,0 +1,699 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/app_state.dart';
+import '../../app/biz_able_theme.dart';
+import '../../app/biz_scaffold.dart';
+import '../../app/format.dart';
+import '../../domain/business_metrics.dart';
+import '../../domain/product.dart';
+import '../../ui/biz_icon.dart';
+import '../../ui/transaction_row.dart';
+import '../../ui/widgets.dart';
+import '../inventory/inventory_screen.dart' show productTint;
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key, required this.appState});
+
+  final AppState appState;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final m = appState.metrics;
+    final simple = appState.simple;
+    final today = m.todayTotals;
+    final month = m.monthToDate;
+    final lastMonth = m.lastMonthToDate;
+    final months = m.months();
+    final low = appState.lowStockProducts;
+    final recent = m.todayTransactions.take(3).toList();
+
+    return ListView(
+      padding: EdgeInsets.only(bottom: scrollBottomPadding(context)),
+      children: [
+        _Header(appState: appState, months: months),
+        Transform.translate(
+          offset: const Offset(0, -17),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: BizSpacing.page),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SimplifiedDetails(
+                  simple: simple,
+                  label: 'Sales, revenue, and expenses',
+                  child: _MetricGrid(
+                    oneColumn: appState.largeText,
+                    cards: [
+                      _MetricCard(
+                        icon: BizIcons.transactions,
+                        tint: (p.blue, p.blueText),
+                        label: 'Today’s sales',
+                        value: Fmt.rs(today.sales),
+                        note: '${today.saleCount} sales',
+                      ),
+                      _MetricCard(
+                        icon: BizIcons.chart,
+                        tint: (p.yellowLight, const Color(0xFF815E08)),
+                        label: 'Monthly revenue',
+                        value: Fmt.rs(month.sales),
+                        note: Fmt.change(
+                          BusinessMetrics.change(lastMonth.sales, month.sales),
+                        ),
+                        positive: month.sales >= lastMonth.sales,
+                      ),
+                      _MetricCard(
+                        icon: BizIcons.minus,
+                        tint: (p.errorLight, p.error),
+                        label: 'Expenses',
+                        value: Fmt.rs(month.expenses),
+                        note: 'This month',
+                        wide: true,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _AssistantBanner(
+                  simple: simple,
+                  onTap: () => appState.selectTab(MainTab.assistant),
+                ),
+                const SectionHeading(
+                  title: 'Quick actions',
+                  subtitle: 'Common business tasks',
+                ),
+                _QuickActions(appState: appState),
+                SimplifiedDetails(
+                  simple: simple,
+                  label: 'Stock alerts and recent activity',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeading(
+                        title: 'Inventory alerts',
+                        subtitle: low.isEmpty
+                            ? 'All products are in stock'
+                            : '${low.length} ${low.length == 1 ? 'item needs' : 'items need'} attention',
+                        trailing: BizTextButton(
+                          label: 'View all',
+                          onPressed: () =>
+                              appState.selectTab(MainTab.inventory),
+                        ),
+                      ),
+                      if (low.isNotEmpty)
+                        _AlertCard(
+                          product: low.first,
+                          onUpdate: () => appState.selectTab(MainTab.inventory),
+                        ),
+                      SectionHeading(
+                        title: 'Recent transactions',
+                        subtitle: 'Today',
+                        trailing: BizTextButton(
+                          label: 'See all',
+                          onPressed: () =>
+                              appState.selectTab(MainTab.transactions),
+                        ),
+                      ),
+                      if (recent.isEmpty)
+                        BizCard(
+                          child: Text(
+                            'No sales or expenses yet today.',
+                            style: TextStyle(color: p.muted),
+                          ),
+                        )
+                      else
+                        GroupedList(
+                          children: [
+                            for (final t in recent)
+                              TransactionRow(transaction: t),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.appState, required this.months});
+
+  final AppState appState;
+  final List<MonthPoint> months;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final current = months.last.totals.profit;
+    final previous = months[months.length - 2].totals.profit;
+    final change = BusinessMetrics.change(previous, current);
+    final maxProfit = months
+        .map((m) => m.totals.profit)
+        .fold<int>(1, (a, b) => b > a ? b : a);
+    const white78 = Color(0xC7FFFFFF);
+    return Container(
+      decoration: BoxDecoration(
+        color: p.teal,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: p.yellow,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Text(
+                      appState.business.initials,
+                      style: const TextStyle(
+                        color: Color(0xFF172B3A),
+                        fontWeight: BizType.heavy,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Guest mode · Sample business',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: BizType.readable,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            appState.simple
+                                ? 'Your dashboard'
+                                : 'Here’s your business today',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  BizIconButton(
+                    icon: BizIcons.bell,
+                    label: 'Notifications',
+                    light: true,
+                    badge: appState.lowStockProducts.isNotEmpty,
+                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          appState.lowStockProducts.isEmpty
+                              ? 'No new notifications.'
+                              : '${appState.lowStockProducts.length} products are running low.',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      label:
+                          'Estimated profit this month, ${Fmt.spokenRs(current)}. '
+                          '${change == null ? '' : '${change.abs().toStringAsFixed(1)} percent ${change >= 0 ? 'more' : 'less'} than last month.'}',
+                      excludeSemantics: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Estimated profit',
+                            style: TextStyle(
+                              color: white78,
+                              fontSize: BizType.readable,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            Fmt.rs(current),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 31,
+                              fontWeight: BizType.bold,
+                              letterSpacing: -0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              const BizIcon(
+                                BizIcons.insights,
+                                size: 16,
+                                color: Color(0xFFC3EBD0),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  change == null
+                                      ? 'First month of records'
+                                      : '${change.abs().toStringAsFixed(1)}% '
+                                            '${change >= 0 ? 'more than' : 'less than'} last month',
+                                  style: const TextStyle(
+                                    color: Color(0xFFC3EBD0),
+                                    fontSize: BizType.readable,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  ExcludeSemantics(
+                    child: SizedBox(
+                      height: 65,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (var i = 0; i < months.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 5),
+                            Container(
+                              width: 8,
+                              height: (62 * months[i].totals.profit / maxProfit)
+                                  .clamp(8, 62)
+                                  .toDouble(),
+                              decoration: BoxDecoration(
+                                color: i == months.length - 1
+                                    ? p.yellow
+                                    : (p.highContrast
+                                          ? Colors.white
+                                          : Colors.white.withValues(
+                                              alpha: 0.3,
+                                            )),
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(5),
+                                  bottom: Radius.circular(2),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricGrid extends StatelessWidget {
+  const _MetricGrid({required this.cards, required this.oneColumn});
+
+  final List<_MetricCard> cards;
+  final bool oneColumn;
+
+  @override
+  Widget build(BuildContext context) {
+    if (oneColumn) {
+      return Column(
+        children: [
+          for (final c in cards)
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: c),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: cards[0]),
+              const SizedBox(width: 10),
+              Expanded(child: cards[1]),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        cards[2],
+      ],
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.icon,
+    required this.tint,
+    required this.label,
+    required this.value,
+    required this.note,
+    this.positive,
+    this.wide = false,
+  });
+
+  final BizIcons icon;
+  final (Color, Color) tint;
+  final String label;
+  final String value;
+  final String note;
+  final bool? positive;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final tile = IconTile(icon: icon, background: tint.$1, foreground: tint.$2);
+    final noteStyle = TextStyle(
+      fontSize: BizType.readable,
+      color: positive == null ? p.muted : (positive! ? p.success : p.error),
+      fontWeight: positive == null ? FontWeight.w400 : BizType.bold,
+    );
+    final labelText = Text(
+      label,
+      style: TextStyle(color: p.muted, fontSize: BizType.readable),
+    );
+    final valueText = Text(
+      value,
+      style: TextStyle(fontSize: 19, fontWeight: BizType.bold, color: p.text),
+    );
+    return BizCard(
+      shadow: true,
+      child: Semantics(
+        container: true,
+        label: '$label, $value, $note',
+        excludeSemantics: true,
+        child: wide
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 62),
+                child: Row(
+                  children: [
+                    tile,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [labelText, valueText],
+                      ),
+                    ),
+                    Text(note, style: noteStyle),
+                  ],
+                ),
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 106),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    tile,
+                    const SizedBox(height: 12),
+                    labelText,
+                    const SizedBox(height: 2),
+                    valueText,
+                    const SizedBox(height: 4),
+                    Text(note, style: noteStyle),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _AssistantBanner extends StatelessWidget {
+  const _AssistantBanner({required this.simple, required this.onTap});
+
+  final bool simple;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      label:
+          'BizAble AI Assistant. ${simple ? 'Get help' : 'What can I help you with?'}',
+      excludeSemantics: true,
+      child: BizCard(
+        onTap: onTap,
+        color: p.teal,
+        borderColor: Colors.transparent,
+        radius: 18,
+        padding: const EdgeInsets.all(15),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 66),
+          child: Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.15),
+                  ),
+                ),
+                child: const Center(
+                  child: BizIcon(BizIcons.spark, size: 28, color: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'BIZABLE AI ASSISTANT',
+                      style: TextStyle(
+                        color: Color(0xFFBFE2E4),
+                        fontSize: BizType.readable,
+                        fontWeight: BizType.bold,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      simple ? 'Get help' : 'What can I help you with?',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: BizType.bold,
+                      ),
+                    ),
+                    if (!simple) ...[
+                      const SizedBox(height: 3),
+                      const Text(
+                        'Speak or type in नेपाली or English',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: BizType.readable,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: p.yellow,
+                  shape: BoxShape.circle,
+                ),
+                child: const Center(
+                  child: BizIcon(BizIcons.mic, color: Color(0xFF172B3A)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({required this.appState});
+
+  final AppState appState;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final actions = [
+      (BizIcons.plus, 'Add sale', () => appState.selectTab(MainTab.assistant)),
+      (
+        BizIcons.minus,
+        'Add expense',
+        () => appState.selectTab(MainTab.assistant),
+      ),
+      (
+        BizIcons.marketing,
+        'Create post',
+        () => openMarketing(context, appState),
+      ),
+      (
+        BizIcons.insights,
+        'View insights',
+        () => openInsights(context, appState),
+      ),
+    ];
+    Widget tile((BizIcons, String, VoidCallback) a) => BizCard(
+      shadow: true,
+      radius: BizRadius.sm,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      onTap: a.$3,
+      child: Semantics(
+        button: true,
+        label: a.$2,
+        excludeSemantics: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconTile(
+                icon: a.$1,
+                background: p.tealLight,
+                foreground: p.teal,
+                size: 36,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                a.$2,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: BizType.semibold,
+                  fontSize: BizType.readable,
+                  color: p.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (appState.simple) {
+      return Column(
+        children: [
+          for (final a in actions)
+            Padding(padding: const EdgeInsets.only(bottom: 6), child: tile(a)),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < actions.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: tile(actions[i])),
+                  const SizedBox(width: 6),
+                  Expanded(child: tile(actions[i + 1])),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _AlertCard extends StatelessWidget {
+  const _AlertCard({required this.product, required this.onUpdate});
+
+  final Product product;
+  final VoidCallback onUpdate;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return BizCard(
+      color: p.yellowLight,
+      borderColor: const Color(0xFFEEDB9E),
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          IconTile(
+            icon: BizIcons.box,
+            background: productTint(product.visual),
+            foreground: p.teal,
+            size: 48,
+            radius: 12,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.name,
+                  style: TextStyle(
+                    fontWeight: BizType.bold,
+                    fontSize: BizType.readable,
+                    color: p.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Only ${product.stock} left',
+                        style: TextStyle(
+                          color: p.yellowText,
+                          fontWeight: BizType.bold,
+                        ),
+                      ),
+                      const TextSpan(text: ' · Low stock'),
+                    ],
+                  ),
+                  style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                ),
+              ],
+            ),
+          ),
+          BizButton(
+            label: 'Update',
+            style: BizButtonStyle.small,
+            semanticLabel: 'Update ${product.name} stock',
+            onPressed: onUpdate,
+          ),
+        ],
+      ),
+    );
+  }
+}

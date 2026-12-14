@@ -12,6 +12,7 @@ class BusinessTransaction {
     this.unit,
     this.unitPrice,
     this.paymentMethod,
+    this.productId,
   });
 
   final String id;
@@ -27,4 +28,7 @@ class BusinessTransaction {
   final String? unit;
   final int? unitPrice;
   final String? paymentMethod;
+
+  /// Inventory product this line refers to, when it is a product sale.
+  final String? productId;
 }

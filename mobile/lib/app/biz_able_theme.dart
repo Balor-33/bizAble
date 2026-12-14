@@ -1,93 +1,177 @@
 import 'package:material_ui/material_ui.dart';
 
-abstract final class BizAbleColors {
-  static const teal = Color(0xFF075B63);
-  static const blue = Color(0xFFDCEAF7);
-  static const yellow = Color(0xFFF4C95D);
-  static const background = Color(0xFFF8FAFC);
-  static const text = Color(0xFF172B3A);
-  static const success = Color(0xFF246B45);
-  static const error = Color(0xFFB42318);
-  static const muted = Color(0xFF506373);
-  static const tealSurface = Color(0xFFE8F2F0);
+/// Design tokens from the BizAble Figma Make design (bizable.css `:root`).
+///
+/// Widgets read colours through [BizPalette] (`context.palette`) so the
+/// High Contrast preset can swap them, exactly like the design's
+/// `.high-contrast` class does.
+@immutable
+class BizPalette extends ThemeExtension<BizPalette> {
+  const BizPalette({
+    required this.teal,
+    required this.tealDark,
+    required this.tealLight,
+    required this.text,
+    required this.muted,
+    required this.border,
+    required this.background,
+    required this.highContrast,
+  });
+
+  static const standard = BizPalette(
+    teal: Color(0xFF075B63),
+    tealDark: Color(0xFF04464D),
+    tealLight: Color(0xFFE1F0EF),
+    text: Color(0xFF172B3A),
+    muted: Color(0xFF4E626F),
+    border: Color(0xFFDCE4E8),
+    background: Color(0xFFF8FAFC),
+    highContrast: false,
+  );
+
+  static const contrast = BizPalette(
+    teal: Color(0xFF003F46),
+    tealDark: Color(0xFF05131C),
+    tealLight: Color(0xFFE1F0EF),
+    text: Color(0xFF07151D),
+    muted: Color(0xFF243640),
+    border: Color(0xFF51646D),
+    background: Color(0xFFFFFFFF),
+    highContrast: true,
+  );
+
+  final Color teal;
+  final Color tealDark;
+  final Color tealLight;
+  final Color text;
+  final Color muted;
+  final Color border;
+  final Color background;
+  final bool highContrast;
+
+  // Colours the design keeps the same in both modes.
+  Color get surface => Colors.white;
+  Color get blue => const Color(0xFFDCEAF7);
+  Color get blueText => const Color(0xFF225D8D);
+  Color get blueStrong => const Color(0xFF8EBADD);
+  Color get yellow => const Color(0xFFF4C95D);
+  Color get yellowLight => const Color(0xFFFFF6D7);
+  Color get yellowText => const Color(0xFF795700);
+  Color get success => const Color(0xFF246B45);
+  Color get successLight => const Color(0xFFE4F3EA);
+  Color get error => const Color(0xFFB42318);
+  Color get errorLight => const Color(0xFFFEEBE8);
+  Color get purple => const Color(0xFF6849A8);
+  Color get purpleLight => const Color(0xFFEEE9FA);
+  Color get selectedSurface => const Color(0xFFF4FBFA);
+  Color get track => const Color(0xFFE8EEF1);
+
+  List<BoxShadow> get shadowSoft => const [
+    BoxShadow(color: Color(0x12172B3A), blurRadius: 12, offset: Offset(0, 3)),
+  ];
+  List<BoxShadow> get shadow => const [
+    BoxShadow(color: Color(0x17172B3A), blurRadius: 30, offset: Offset(0, 10)),
+  ];
+
+  @override
+  BizPalette copyWith() => this;
+
+  @override
+  BizPalette lerp(BizPalette? other, double t) =>
+      t < 0.5 || other == null ? this : other;
 }
 
-abstract final class BizAbleSpacing {
-  static const unit = 8.0;
-  static const page = 24.0;
-  static const cardRadius = 16.0;
-  static const minControlHeight = 48.0;
+extension BizPaletteContext on BuildContext {
+  BizPalette get palette =>
+      Theme.of(this).extension<BizPalette>() ?? BizPalette.standard;
+}
+
+abstract final class BizRadius {
+  static const sm = 10.0;
+  static const md = 16.0;
+  static const lg = 24.0;
+}
+
+abstract final class BizSpacing {
+  static const page = 20.0;
+  static const minTouch = 44.0;
+}
+
+/// Type scale. The design sets most secondary text to a 14px "readable"
+/// size and body text to 16px; both grow with the app's text-size setting
+/// through MediaQuery's text scaler.
+abstract final class BizType {
+  static const readable = 14.0;
+  static const body = 16.0;
+  static const bold = FontWeight.w700;
+  static const semibold = FontWeight.w600;
+  static const heavy = FontWeight.w800;
 }
 
 abstract final class BizAbleTheme {
   static ThemeData light({bool highContrast = false}) {
-    final foreground = highContrast
-        ? const Color(0xFF000000)
-        : BizAbleColors.text;
-    final primary = highContrast ? const Color(0xFF00383D) : BizAbleColors.teal;
-    final pageBackground = highContrast
-        ? Colors.white
-        : BizAbleColors.background;
-    final colorScheme =
+    final p = highContrast ? BizPalette.contrast : BizPalette.standard;
+    final scheme =
         ColorScheme.fromSeed(
-          seedColor: primary,
+          seedColor: p.teal,
           brightness: Brightness.light,
         ).copyWith(
-          primary: primary,
+          primary: p.teal,
           onPrimary: Colors.white,
-          secondary: BizAbleColors.yellow,
-          onSecondary: BizAbleColors.text,
-          surface: pageBackground,
-          onSurface: foreground,
-          onSurfaceVariant: foreground,
-          error: BizAbleColors.error,
+          secondary: p.yellow,
+          onSecondary: p.text,
+          surface: p.background,
+          onSurface: p.text,
+          onSurfaceVariant: p.muted,
+          outline: p.border,
+          error: p.error,
           onError: Colors.white,
         );
 
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: pageBackground,
-      appBarTheme: AppBarTheme(
-        backgroundColor: pageBackground,
-        foregroundColor: foreground,
-        centerTitle: false,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        height: 88,
-        backgroundColor: pageBackground,
-        indicatorColor: highContrast
-            ? const Color(0xFFCDEFEA)
-            : BizAbleColors.tealSurface,
+    final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+    return base.copyWith(
+      extensions: [p],
+      scaffoldBackgroundColor: p.background,
+      textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
+      iconTheme: IconThemeData(color: p.text),
+      dividerColor: p.border,
+      focusColor: p.tealDark.withValues(alpha: 0.18),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: p.text,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BizRadius.sm),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: pageBackground,
+        fillColor: Colors.white,
+        hintStyle: TextStyle(color: p.muted),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 13,
+          vertical: 12,
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BizAbleSpacing.cardRadius),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: p.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BizAbleSpacing.cardRadius),
-          borderSide: BorderSide(
-            color: highContrast ? Colors.black : const Color(0xFF667778),
-            width: highContrast ? 1.5 : 1,
-          ),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(BizAbleSpacing.cardRadius),
-          borderSide: BorderSide(color: primary, width: highContrast ? 3 : 2),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: p.tealDark, width: 3),
         ),
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(BizAbleSpacing.cardRadius),
-          ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: false,
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../features/onboarding/onboarding_screen.dart';
 import 'app_state.dart';
 import 'biz_able_theme.dart';
 import 'main_shell.dart';
@@ -11,8 +12,8 @@ class BizAbleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: appState,
+    return ListenableBuilder(
+      listenable: appState,
       builder: (context, _) => MaterialApp(
         title: 'BizAble',
         debugShowCheckedModeBanner: false,
@@ -29,7 +30,9 @@ class BizAbleApp extends StatelessWidget {
             child: child ?? const SizedBox.shrink(),
           );
         },
-        home: MainShell(appState: appState),
+        home: appState.onboarded
+            ? MainShell(appState: appState)
+            : OnboardingScreen(appState: appState),
       ),
     );
   }

@@ -1,17 +1,59 @@
+import 'dart:math';
+
 import '../domain/business_profile.dart';
 import '../domain/business_transaction.dart';
+import '../domain/product.dart';
 import 'business_repository.dart';
 
+/// Sample business from the design: Sarita Handicrafts in Pokhara.
+///
+/// Today's entries match the design's mockups; six months of history are
+/// generated from a fixed seed so charts and insights look the same on
+/// every launch.
 class DemoBusinessRepository implements BusinessRepository {
-  DemoBusinessRepository({DateTime? now})
-    : _business = const BusinessProfile(
-        name: 'Maya Handmade',
-        ownerName: 'Maya',
-      ),
-      _transactions = _seedTransactions(now ?? DateTime.now());
+  DemoBusinessRepository({DateTime? now}) : _products = [..._seedProducts] {
+    _transactions = _seedTransactions(now ?? DateTime.now());
+  }
 
-  final BusinessProfile _business;
-  final List<BusinessTransaction> _transactions;
+  static const _business = BusinessProfile(
+    name: 'Sarita Handicrafts',
+    ownerName: 'Sarita Adhikari',
+    location: 'Pokhara, Nepal',
+  );
+
+  static const _seedProducts = [
+    Product(
+      id: 'dhaka-tote',
+      name: 'Dhaka tote bag',
+      price: 800,
+      stock: 3,
+      visual: ProductVisual.bag,
+    ),
+    Product(
+      id: 'felt-sleeve',
+      name: 'Felt laptop sleeve',
+      price: 1800,
+      stock: 18,
+      visual: ProductVisual.sleeve,
+    ),
+    Product(
+      id: 'coin-purse',
+      name: 'Woven coin purse',
+      price: 550,
+      stock: 9,
+      visual: ProductVisual.purse,
+    ),
+    Product(
+      id: 'lokta-journal',
+      name: 'Lokta paper journal',
+      price: 650,
+      stock: 2,
+      visual: ProductVisual.journal,
+    ),
+  ];
+
+  final List<Product> _products;
+  late final List<BusinessTransaction> _transactions;
 
   @override
   BusinessProfile get business => _business;
@@ -21,131 +63,119 @@ class DemoBusinessRepository implements BusinessRepository {
       List<BusinessTransaction>.unmodifiable(_transactions);
 
   @override
+  List<Product> get products => List<Product>.unmodifiable(_products);
+
+  @override
   void addTransaction(BusinessTransaction transaction) {
     _transactions.insert(0, transaction);
+    _transactions.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+  }
+
+  @override
+  void updateProduct(Product product) {
+    final index = _products.indexWhere((p) => p.id == product.id);
+    if (index == -1) {
+      _products.add(product);
+    } else {
+      _products[index] = product;
+    }
   }
 
   static List<BusinessTransaction> _seedTransactions(DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
-    final transactions = <BusinessTransaction>[
+    DateTime at(int hour, int minute) =>
+        today.add(Duration(hours: hour, minutes: minute));
+
+    BusinessTransaction sale(
+      String id,
+      Product p,
+      int quantity,
+      DateTime when,
+    ) => BusinessTransaction(
+      id: id,
+      type: TransactionType.sale,
+      description: '$quantity × ${p.name}',
+      amount: quantity * p.price,
+      category: 'Sale',
+      occurredAt: when,
+      quantity: quantity,
+      unit: 'item',
+      unitPrice: p.price,
+      paymentMethod: 'Cash',
+      productId: p.id,
+    );
+
+    final tote = _seedProducts[0];
+    final sleeve = _seedProducts[1];
+    final purse = _seedProducts[2];
+    final journal = _seedProducts[3];
+
+    final list = <BusinessTransaction>[
+      sale('today-tote', tote, 5, at(10, 42)),
+      sale('today-sleeve', sleeve, 2, at(10, 5)),
       BusinessTransaction(
-        id: 'sale-totes',
-        type: TransactionType.sale,
-        description: 'Canvas tote bags',
-        amount: 4000,
-        category: 'Handmade goods',
-        occurredAt: today.add(const Duration(hours: 15)),
-        quantity: 5,
-        unit: 'bags',
-        unitPrice: 800,
-        paymentMethod: 'Cash',
-      ),
-      BusinessTransaction(
-        id: 'sale-2',
-        type: TransactionType.sale,
-        description: 'Market sale',
-        amount: 200,
-        category: 'Handmade goods',
-        occurredAt: today.add(const Duration(hours: 14)),
-        paymentMethod: 'Cash',
-      ),
-      BusinessTransaction(
-        id: 'sale-3',
-        type: TransactionType.sale,
-        description: 'Market sale',
-        amount: 200,
-        category: 'Handmade goods',
-        occurredAt: today.add(const Duration(hours: 13)),
-        paymentMethod: 'Cash',
-      ),
-      BusinessTransaction(
-        id: 'sale-4',
-        type: TransactionType.sale,
-        description: 'Custom order',
-        amount: 200,
-        category: 'Custom order',
-        occurredAt: today.add(const Duration(hours: 12)),
-        paymentMethod: 'Digital wallet',
-      ),
-      BusinessTransaction(
-        id: 'sale-5',
-        type: TransactionType.sale,
-        description: 'Keychain sale',
-        amount: 100,
-        category: 'Handmade goods',
-        occurredAt: today.add(const Duration(hours: 11)),
-        paymentMethod: 'Cash',
-      ),
-      BusinessTransaction(
-        id: 'sale-6',
-        type: TransactionType.sale,
-        description: 'Gift wrap add-on',
-        amount: 100,
-        category: 'Packaging',
-        occurredAt: today.add(const Duration(hours: 10)),
-        paymentMethod: 'Cash',
-      ),
-      BusinessTransaction(
-        id: 'expense-stock',
+        id: 'today-packaging',
         type: TransactionType.expense,
-        description: 'New stock',
-        amount: 800,
-        category: 'Materials',
-        occurredAt: today.add(const Duration(hours: 9)),
-        paymentMethod: 'Cash',
-      ),
-      BusinessTransaction(
-        id: 'expense-supplies',
-        type: TransactionType.expense,
-        description: 'Packaging supplies',
-        amount: 400,
+        description: 'Packaging materials',
+        amount: 1250,
         category: 'Supplies',
-        occurredAt: today.add(const Duration(hours: 8)),
+        occurredAt: at(9, 15),
         paymentMethod: 'Cash',
       ),
+      sale('today-purse', purse, 4, at(8, 48)),
     ];
 
-    // Three completed weeks make the insights screen useful on first launch.
-    // The current-day fixtures above continue to drive the dashboard totals.
-    final historical = <(int, TransactionType, String, int, String)>[
-      (
-        21,
-        TransactionType.sale,
-        'Weekly market sales',
-        12000,
-        'Handmade goods',
-      ),
-      (19, TransactionType.sale, 'Custom orders', 10000, 'Custom order'),
-      (17, TransactionType.expense, 'Materials restock', 8000, 'Materials'),
-      (
-        14,
-        TransactionType.sale,
-        'Weekly market sales',
-        14000,
-        'Handmade goods',
-      ),
-      (12, TransactionType.sale, 'Custom orders', 14000, 'Custom order'),
-      (10, TransactionType.expense, 'Materials restock', 10000, 'Materials'),
-      (7, TransactionType.sale, 'Weekly market sales', 17000, 'Handmade goods'),
-      (5, TransactionType.sale, 'Custom orders', 17000, 'Custom order'),
-      (3, TransactionType.expense, 'Materials restock', 14000, 'Materials'),
-    ];
-    for (var index = 0; index < historical.length; index++) {
-      final entry = historical[index];
-      transactions.add(
-        BusinessTransaction(
-          id: 'history-$index',
-          type: entry.$2,
-          description: entry.$3,
-          amount: entry.$4,
-          category: entry.$5,
-          occurredAt: today
-              .subtract(Duration(days: entry.$1))
-              .add(const Duration(hours: 12)),
-          paymentMethod: 'Cash',
-        ),
-      );
+    // History: from the 1st of the month five months ago until yesterday.
+    final random = Random(42);
+    final weighted = [tote, tote, tote, sleeve, purse, purse, journal];
+    final start = DateTime(now.year, now.month - 5);
+    var day = start;
+    var index = 0;
+    while (day.isBefore(today)) {
+      // Months later in the range sell a little more, so trends rise.
+      final monthIndex = (day.year - start.year) * 12 + day.month - start.month;
+      final salesToday = random.nextDouble() < 0.35 + 0.08 * monthIndex ? 2 : 1;
+      for (var s = 0; s < salesToday; s++) {
+        final product = weighted[random.nextInt(weighted.length)];
+        list.add(
+          sale(
+            'h${index++}',
+            product,
+            1 + random.nextInt(4),
+            day.add(Duration(hours: 10 + random.nextInt(7))),
+          ),
+        );
+      }
+      if (day.weekday == DateTime.sunday) {
+        list.add(
+          BusinessTransaction(
+            id: 'h${index++}',
+            type: TransactionType.expense,
+            description: 'Materials restock',
+            amount: 5000 + random.nextInt(25) * 100,
+            category: 'Materials',
+            occurredAt: day.add(const Duration(hours: 9)),
+            paymentMethod: 'Cash',
+          ),
+        );
+      }
+      if (day.day == 10 || day.day == 25) {
+        list.add(
+          BusinessTransaction(
+            id: 'h${index++}',
+            type: TransactionType.expense,
+            description: 'Packaging materials',
+            amount: 1000 + random.nextInt(6) * 100,
+            category: 'Supplies',
+            occurredAt: day.add(const Duration(hours: 9, minutes: 30)),
+            paymentMethod: 'Cash',
+          ),
+        );
+      }
+      day = DateTime(day.year, day.month, day.day + 1);
     }
-    return transactions;
+
+    list.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    return list;
   }
 }

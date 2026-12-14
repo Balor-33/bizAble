@@ -1,5 +1,6 @@
-import '../../domain/transaction_draft.dart';
 import '../../domain/business_transaction.dart';
+import '../../domain/product.dart';
+import '../../domain/transaction_draft.dart';
 
 class DemoEntryInterpreter {
   const DemoEntryInterpreter._();
@@ -122,4 +123,77 @@ class DemoEntryInterpreter {
     }
     return lastWord.isEmpty ? 'item' : lastWord;
   }
+}
+
+/// Matches drafts to inventory products and understands the design's
+/// romanized Nepali sample. Stands in for the backend's language model
+/// endpoint (see BACKEND_API.md, POST /assistant/interpret).
+class ProductAwareInterpreter {
+  const ProductAwareInterpreter._();
+
+  /// Romanized Nepali words for products in the sample business.
+  static const _nepaliProductWords = {
+    'jhola': 'dhaka-tote',
+    'jholaa': 'dhaka-tote',
+    'batuwa': 'coin-purse',
+    'kapi': 'lokta-journal',
+  };
+
+  static TransactionDraft? interpret(String phrase, List<Product> products) {
+    final input = phrase.trim();
+    if (input.isEmpty) return null;
+
+    // e.g. "Aaja 5 ota jhola 800 rupaiya ko dar le beche."
+    final nepali = RegExp(
+      r'(\d+)\s*ota\s+([a-z]+).*?(\d+)\s*(?:rupaiya|rupaiyaa|rs|rupees)',
+      caseSensitive: false,
+    ).firstMatch(input);
+    if (nepali != null) {
+      final productId = _nepaliProductWords[nepali.group(2)!.toLowerCase()];
+      final product = products.where((p) => p.id == productId).firstOrNull;
+      final quantity = int.parse(nepali.group(1)!);
+      final price = int.parse(nepali.group(3)!);
+      if (product != null) return _productSale(product, quantity, price);
+    }
+
+    final draft = DemoEntryInterpreter.interpret(input);
+    if (draft == null) return null;
+    if (draft.type != TransactionType.sale) return draft;
+
+    final words = draft.description.toLowerCase();
+    for (final product in products) {
+      final keywords = product.name
+          .toLowerCase()
+          .split(' ')
+          .where((w) => w.length > 3);
+      if (keywords.any(
+        (k) =>
+            words.contains(k) ||
+            words.contains(k.replaceAll(RegExp(r's$'), '')),
+      )) {
+        return _productSale(
+          product,
+          draft.quantity ?? 1,
+          draft.unitPrice ?? product.price,
+        );
+      }
+    }
+    return draft;
+  }
+
+  static TransactionDraft _productSale(
+    Product product,
+    int quantity,
+    int price,
+  ) => TransactionDraft(
+    type: TransactionType.sale,
+    description: '$quantity × ${product.name}',
+    category: 'Sale',
+    amount: quantity * price,
+    quantity: quantity,
+    unit: 'item',
+    unitPrice: price,
+    paymentMethod: 'Cash',
+    productId: product.id,
+  );
 }

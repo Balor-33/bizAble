@@ -1,0 +1,183 @@
+import 'business_transaction.dart';
+import 'product.dart';
+
+class Totals {
+  const Totals({this.sales = 0, this.expenses = 0, this.saleCount = 0});
+
+  final int sales;
+  final int expenses;
+  final int saleCount;
+
+  int get profit => sales - expenses;
+
+  Totals add(BusinessTransaction t) => t.type == TransactionType.sale
+      ? Totals(
+          sales: sales + t.amount,
+          expenses: expenses,
+          saleCount: saleCount + 1,
+        )
+      : Totals(
+          sales: sales,
+          expenses: expenses + t.amount,
+          saleCount: saleCount,
+        );
+}
+
+class MonthPoint {
+  const MonthPoint(this.month, this.totals, {this.estimated = false});
+
+  final DateTime month;
+  final Totals totals;
+
+  /// True for the current month, scaled up from the days so far.
+  final bool estimated;
+}
+
+class DayPoint {
+  const DayPoint(this.day, this.totals);
+
+  final DateTime day;
+  final Totals totals;
+}
+
+class TopProduct {
+  const TopProduct(this.product, this.revenue, this.share);
+
+  final Product product;
+  final int revenue;
+
+  /// Fraction (0–1) of this month's sales revenue.
+  final double share;
+}
+
+/// Read-only business numbers computed from the transaction list.
+///
+/// Everything is relative to [now] so screens and tests agree. The backend
+/// can later return these from a summary endpoint instead.
+class BusinessMetrics {
+  BusinessMetrics(this.transactions, {DateTime? now})
+    : now = now ?? DateTime.now();
+
+  final List<BusinessTransaction> transactions;
+  final DateTime now;
+
+  DateTime get today => DateTime(now.year, now.month, now.day);
+
+  Totals between(DateTime start, DateTime endExclusive) {
+    var totals = const Totals();
+    for (final t in transactions) {
+      if (!t.occurredAt.isBefore(start) &&
+          t.occurredAt.isBefore(endExclusive)) {
+        totals = totals.add(t);
+      }
+    }
+    return totals;
+  }
+
+  Totals get todayTotals => between(today, today.add(const Duration(days: 1)));
+
+  List<BusinessTransaction> get todayTransactions => transactions
+      .where(
+        (t) =>
+            !t.occurredAt.isBefore(today) &&
+            t.occurredAt.isBefore(today.add(const Duration(days: 1))),
+      )
+      .toList();
+
+  /// From the 1st of this month up to the end of today.
+  Totals get monthToDate => between(
+    DateTime(now.year, now.month),
+    today.add(const Duration(days: 1)),
+  );
+
+  /// The same days of last month, for a like-for-like comparison.
+  Totals get lastMonthToDate {
+    final start = DateTime(now.year, now.month - 1);
+    final lastDay = DateTime(now.year, now.month, 0).day;
+    final end = DateTime(
+      start.year,
+      start.month,
+      (now.day).clamp(1, lastDay),
+    ).add(const Duration(days: 1));
+    return between(start, end);
+  }
+
+  /// Percentage change from [before] to [after]; null when there is no base.
+  static double? change(int before, int after) =>
+      before == 0 ? null : (after - before) * 100 / before.abs();
+
+  int get daysInMonth => DateTime(now.year, now.month + 1, 0).day;
+
+  /// The last [count] months, oldest first. The current month is projected
+  /// from the days so far and marked [MonthPoint.estimated].
+  List<MonthPoint> months({int count = 6}) {
+    final points = <MonthPoint>[];
+    for (var back = count - 1; back >= 0; back--) {
+      final start = DateTime(now.year, now.month - back);
+      if (back == 0) {
+        final soFar = monthToDate;
+        final factor = daysInMonth / now.day;
+        points.add(
+          MonthPoint(
+            start,
+            Totals(
+              sales: (soFar.sales * factor).round(),
+              expenses: (soFar.expenses * factor).round(),
+              saleCount: soFar.saleCount,
+            ),
+            estimated: true,
+          ),
+        );
+      } else {
+        points.add(
+          MonthPoint(
+            start,
+            between(start, DateTime(start.year, start.month + 1)),
+          ),
+        );
+      }
+    }
+    return points;
+  }
+
+  /// The last 7 days including today, oldest first.
+  List<DayPoint> lastSevenDays() => [
+    for (var back = 6; back >= 0; back--)
+      DayPoint(
+        today.subtract(Duration(days: back)),
+        between(
+          today.subtract(Duration(days: back)),
+          today.subtract(Duration(days: back - 1)),
+        ),
+      ),
+  ];
+
+  Totals get thisWeek => between(
+    today.subtract(const Duration(days: 6)),
+    today.add(const Duration(days: 1)),
+  );
+
+  Totals get previousWeek => between(
+    today.subtract(const Duration(days: 13)),
+    today.subtract(const Duration(days: 6)),
+  );
+
+  TopProduct? topProductThisMonth(List<Product> products) {
+    final start = DateTime(now.year, now.month);
+    final byProduct = <String, int>{};
+    var total = 0;
+    for (final t in transactions) {
+      if (t.type != TransactionType.sale || t.occurredAt.isBefore(start)) {
+        continue;
+      }
+      total += t.amount;
+      final id = t.productId;
+      if (id != null) byProduct[id] = (byProduct[id] ?? 0) + t.amount;
+    }
+    if (byProduct.isEmpty || total == 0) return null;
+    final best = byProduct.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    final product = products.where((p) => p.id == best.key).firstOrNull;
+    if (product == null) return null;
+    return TopProduct(product, best.value, best.value / total);
+  }
+}
