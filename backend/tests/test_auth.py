@@ -59,3 +59,12 @@ async def test_delete_me_removes_business(client, owner):
     assert (await client.delete("/v1/me", headers=owner)).status_code == 204
     headers = await sign_in(client)
     assert (await client.get("/v1/business", headers=headers)).status_code == 404
+
+
+async def test_delete_me_with_paid_invoice(client, owner):
+    from .test_invoices import worked_example
+
+    inv, *_ = await worked_example(client, owner)
+    r = await client.post(f"/v1/invoices/{inv['id']}/mark-paid", json={"method": "cash"}, headers=owner)
+    assert r.status_code == 200
+    assert (await client.delete("/v1/me", headers=owner)).status_code == 204
