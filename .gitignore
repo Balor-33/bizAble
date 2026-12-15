@@ -16,3 +16,8 @@
 demo-videos/
 docs/
 .claude/
+
+# Firebase app config: holds a Google API key that secret scanners flag
+mobile/android/app/google-services.json
+mobile/ios/Runner/GoogleService-Info.plist
+mobile/macos/Runner/GoogleService-Info.plist
