@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Demo messenger · BizAble{% endblock %}
+{% block banner %}<div class="demo-banner">Demo messenger · shows bills shared from the BizAble app · test data only</div>{% endblock %}
+{% block nav %}<nav><a href="/demo">Demo home</a><a href="/demo/dealer">Dealer portal</a></nav>{% endblock %}
+{% block head %}
+<style>
+  .phone { max-width: 420px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 26px; overflow: hidden; min-height: 640px; display: flex; flex-direction: column; box-shadow: 0 10px 30px #1d243314; }
+  .phone header { background: #33415c; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+  .phone header button { background: transparent; padding: 0 6px; font-size: 20px; }
+  .chat { flex: 1; overflow: auto; padding: 14px; background: #eef1f6; }
+  .bubble { background: #fff; border-radius: 4px 14px 14px 14px; padding: 12px 14px; margin-bottom: 12px; max-width: 92%; box-shadow: 0 1px 1px #0000000d; }
+  .bubble .from { font-size: 12px; color: var(--brand); font-weight: 700; margin-bottom: 4px; }
+  .bubble dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 10px; font-size: 14px; }
+  .bubble dt { color: var(--muted); } .bubble dd { margin: 0; font-weight: 600; }
+  .bubble time { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .convo { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #dbe3f4; display: grid; place-items: center; font-weight: 700; color: #33415c; flex: 0 0 auto; }
+  .badge { background: var(--brand); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; margin-left: auto; align-self: center; }
+</style>
+{% endblock %}
+{% block body %}
+<main>
+  <div class="phone">
+    <header><button id="back" hidden aria-label="Back">‹</button><div><strong id="title">Chats</strong><div style="font-size:12px;opacity:.8" id="subtitle">Customers' phone</div></div></header>
+    <div id="list" style="flex:1;overflow:auto"></div>
+    <div id="chat" class="chat" hidden aria-live="polite"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let open = null, messages = new Map();
+async function get(path) { const r = await fetch("/demo/api/messenger" + path); return r.json(); }
+async function showList() {
+  open = null; $("back").hidden = true; $("chat").hidden = true; $("list").hidden = false;
+  $("title").textContent = "Chats"; $("subtitle").textContent = "Customers' phone";
+  const convos = await get("/conversations");
+  $("list").innerHTML = convos.length ? convos.map(c => `
+    <div class="convo" data-phone="${esc(c.phone)}" data-name="${esc(c.name)}" data-local="${esc(c.localPhone)}">
+      <div class="avatar">${esc(c.name.slice(0, 1))}</div>
+      <div style="min-width:0"><strong>${esc(c.name)}</strong> <span class="muted">${esc(c.localPhone)}</span>
+        <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.lastMessage)}</div></div>
+      ${c.unpaid ? `<span class="badge">${c.unpaid} to pay</span>` : ""}
+    </div>`).join("") : '<p class="muted" style="padding:16px">No messages yet. In the app, share an invoice to the demo messenger.</p>';
+  $("list").querySelectorAll(".convo").forEach(el => el.onclick = () => showChat(el.dataset.phone, el.dataset.name, el.dataset.local));
+}
+function bubble(m) {
+  const paid = m.status === "paid", cancelled = m.status === "cancelled";
+  return `<div class="bubble" id="m${m.id}">
+    <div class="from">${esc(m.shopName)}</div>
+    <div>Bill <strong>${esc(m.number)}</strong></div>
+    <dl><dt>For</dt><dd>${esc(m.toName)}</dd><dt>Number</dt><dd>${esc(m.toPhone.replace(/^\+977/, ""))}</dd>
+        <dt>Amount</dt><dd>${esc(m.totalText)}</dd></dl>
+    ${paid ? '<span class="pill paid">Paid</span>' : cancelled ? '<span class="pill cancelled">Cancelled</span>'
+           : `<a class="btn block" href="${esc(m.payUrl)}" target="_blank" rel="noopener">Pay ${esc(m.totalText)} with eSewa</a>`}
+    <time>${new Date(m.createdAt).toLocaleString()}</time></div>`;
+}
+async function showChat(phone, name, local) {
+  open = phone; $("list").hidden = true; $("chat").hidden = false; $("back").hidden = false;
+  $("title").textContent = name; $("subtitle").textContent = local;
+  const list = await get("/conversations/" + encodeURIComponent(phone));
+  list.forEach(m => messages.set(m.id, m));
+  $("chat").innerHTML = list.map(bubble).join(""); $("chat").scrollTop = $("chat").scrollHeight;
+}
+$("back").onclick = showList;
+const source = new EventSource(`/demo/api/messenger/events`);
+source.addEventListener("message", (e) => {
+  const m = JSON.parse(e.data); messages.set(m.id, m);
+  if (open === m.toPhone) { $("chat").insertAdjacentHTML("beforeend", bubble(m)); $("chat").scrollTop = $("chat").scrollHeight; }
+  else if (!open) showList();
+});
+source.addEventListener("status", (e) => {
+  const s = JSON.parse(e.data);
+  for (const m of messages.values()) if (m.invoiceId === s.invoiceId) {
+    m.status = s.status; const el = $("m" + m.id); if (el) el.outerHTML = bubble(m);
+  }
+  if (!open) showList();
+});
+showList();
+</script>
+{% endblock %}

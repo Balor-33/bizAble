@@ -1,0 +1,67 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from .catalog import ProductOut
+from .common import CamelModel, OutModel, PositiveQty, Unit
+
+PaymentMethodApi = Literal["Cash", "eSewa", "Khalti", "Bank"]
+METHOD_TO_DB = {"Cash": "cash", "eSewa": "esewa", "Khalti": "khalti", "Bank": "bank"}
+METHOD_TO_API = {v: k for k, v in METHOD_TO_DB.items()}
+
+
+class TransactionIn(CamelModel):
+    type: Literal["sale", "expense"]
+    description: str = Field(min_length=1, max_length=300)
+    category: str = Field(min_length=1, max_length=80)
+    amount_paisa: int = Field(gt=0)
+    occurred_at: datetime | None = None
+    quantity: PositiveQty | None = None
+    unit: Unit | None = None
+    unit_price_paisa: int | None = Field(default=None, ge=0)
+    payment_method: PaymentMethodApi | None = None
+    product_id: str | None = None
+    source: Literal["manual", "assistant_text", "assistant_voice"] = "manual"
+    allow_negative_stock: bool = False
+
+    @model_validator(mode="after")
+    def _product_sale(self):
+        if self.occurred_at is not None and self.occurred_at.tzinfo is None:
+            raise ValueError("occurredAt needs a time zone offset, such as +05:45")
+        if self.product_id and self.type != "sale":
+            raise ValueError("Only a sale can name a product")
+        if self.product_id and self.quantity is None:
+            raise ValueError("A product sale needs a quantity")
+        return self
+
+
+class TransactionPatch(CamelModel):
+    description: str | None = Field(default=None, min_length=1, max_length=300)
+    category: str | None = Field(default=None, min_length=1, max_length=80)
+    amount_paisa: int | None = Field(default=None, gt=0)
+    occurred_at: datetime | None = None
+    payment_method: PaymentMethodApi | None = None
+    unit_price_paisa: int | None = Field(default=None, ge=0)
+
+
+class TransactionOut(OutModel):
+    id: str
+    type: str
+    description: str
+    category: str
+    amount_paisa: int
+    occurred_at: str
+    quantity: str | None
+    unit: str | None
+    unit_price_paisa: int | None
+    payment_method: str | None
+    product_id: str | None
+    invoice_id: str | None
+    source: str
+    created_at: str
+
+
+class TransactionWithProduct(OutModel):
+    transaction: TransactionOut
+    product: ProductOut | None = None

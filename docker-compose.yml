@@ -1,0 +1,16 @@
+# Local PostgreSQL for anyone not using a Neon branch:  docker compose up -d db
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: bizable
+      POSTGRES_DB: bizable
+      # Local only: no password, and the port is reachable from this machine only.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/scripts/create-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+volumes:
+  pgdata:

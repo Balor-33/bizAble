@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="narrow">
+  <div class="card">
+    <h1>BizAble API</h1>
+    <p class="muted">The API lives under <code>/v1</code>. Its reference is at <a href="/docs">/docs</a>.</p>
+    {% if demo %}<p><a class="btn" href="/demo">Open the demo web app</a></p>{% endif %}
+  </div>
+</main>
+{% endblock %}

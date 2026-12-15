@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Dealer portal · BizAble demo{% endblock %}
+{% block banner %}<div class="demo-banner">Demo dealer portal · test data only</div>{% endblock %}
+{% block nav %}<nav><a href="/demo">Demo home</a><a href="/demo/messenger">Messenger</a></nav>{% endblock %}
+{% block body %}
+<main class="wide">
+  <div class="card row">
+    <div><label for="dealer">You are</label><select id="dealer"></select></div>
+    <div class="muted" id="dealerInfo"></div>
+  </div>
+  <div class="grid3">
+    <section class="card">
+      <h2>Shops on BizAble</h2>
+      <div id="shops" class="muted">Loading…</div>
+    </section>
+    <section>
+      <div class="card">
+        <h2>New bill <span class="muted" id="toShop"></span></h2>
+        <table id="lines">
+          <thead><tr><th>Item</th><th style="width:80px">Qty</th><th style="width:90px">Unit</th><th style="width:100px">Rate (Rs)</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p><button class="secondary small" id="addLine">Add item</button></p>
+        <div class="row">
+          <div><label for="discType">Discount</label>
+            <select id="discType"><option value="">None</option><option value="percent">Percent</option><option value="amount">Rupees</option></select></div>
+          <div><label for="discValue">Value</label><input id="discValue" inputmode="decimal" placeholder="0"></div>
+          <div><label for="note">Note</label><input id="note" placeholder="Optional"></div>
+        </div>
+        <table style="margin-top:12px">
+          <tr><td>Subtotal</td><td class="num" id="subtotal">Rs 0</td></tr>
+          <tr><td>Discount</td><td class="num" id="discount">Rs 0</td></tr>
+          <tr class="total-row"><td>Total</td><td class="num" id="total">Rs 0</td></tr>
+        </table>
+        <p class="muted">The server works out the final sums. These are a preview.</p>
+        <button class="block" id="send" disabled>Choose a shop first</button>
+        <p id="sendMsg" role="status" class="muted"></p>
+      </div>
+      <div class="card">
+        <h2>Sent bills</h2>
+        <div id="bills" class="muted">None yet.</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Alerts</h2>
+      <div id="feed" class="feed" aria-live="polite"><div class="muted">Waiting for shops to respond…</div></div>
+    </section>
+  </div>
+</main>
+<script>
+const UNITS = ["pcs","dozen","packet","kg","g","l","ml","m","hour","session","job"];
+const $ = (id) => document.getElementById(id);
+let dealers = [], dealerId = null, shopId = null, shops = [], source = null;
+const rs = (paisa) => {
+  const neg = paisa < 0; paisa = Math.abs(Math.round(paisa));
+  const r = Math.floor(paisa / 100), p = paisa % 100;
+  let s = String(r); if (s.length > 3) { let head = s.slice(0, -3), tail = s.slice(-3); head = head.replace(/\B(?=(\d{2})+(?!\d))/g, ","); s = head + "," + tail; }
+  return "Rs " + (neg ? "-" : "") + s + (p ? "." + String(p).padStart(2, "0") : "");
+};
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path, opts = {}) {
+  const r = await fetch("/demo/api" + path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const body = r.status === 204 ? null : await r.json();
+  if (!r.ok) throw new Error(body && body.error ? body.error.message : "Something went wrong.");
+  return body;
+}
+function addLine(desc = "", qty = "1", unit = "pcs", rate = "") {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input class="d" placeholder="Item" value="${esc(desc)}"></td>
+    <td><input class="q" inputmode="decimal" value="${esc(qty)}"></td>
+    <td><select class="u">${UNITS.map(u => `<option${u === unit ? " selected" : ""}>${u}</option>`).join("")}</select></td>
+    <td><input class="r" inputmode="decimal" placeholder="0" value="${esc(rate)}"></td>
+    <td class="num a">Rs 0</td><td><button class="secondary small" title="Remove">✕</button></td>`;
+  tr.querySelector("button").onclick = () => { tr.remove(); preview(); };
+  tr.querySelectorAll("input,select").forEach(el => el.oninput = preview);
+  $("lines").querySelector("tbody").appendChild(tr); preview();
+}
+function readLines() {
+  return [...$("lines").querySelectorAll("tbody tr")].map(tr => ({
+    description: tr.querySelector(".d").value.trim(), quantity: tr.querySelector(".q").value.trim(),
+    unit: tr.querySelector(".u").value, ratePaisa: Math.round(parseFloat(tr.querySelector(".r").value || "0") * 100), tr,
+  }));
+}
+function preview() {
+  let sub = 0;
+  for (const l of readLines()) { const t = Math.round((parseFloat(l.quantity) || 0) * l.ratePaisa); sub += t; l.tr.querySelector(".a").textContent = rs(t); }
+  const type = $("discType").value, v = parseFloat($("discValue").value || "0") || 0;
+  const disc = type === "percent" ? Math.round(sub * v / 100) : type === "amount" ? Math.round(v * 100) : 0;
+  $("subtotal").textContent = rs(sub); $("discount").textContent = "− " + rs(disc); $("total").textContent = rs(sub - disc);
+}
+async function loadShops() {
+  shops = await api("/shops");
+  $("shops").innerHTML = shops.length ? "" : "No shops yet. Sign in to the app to create one.";
+  for (const s of shops) {
+    const d = document.createElement("div"); d.className = "list-item" + (s.id === shopId ? " active" : "");
+    d.innerHTML = `<strong>${esc(s.name)}</strong><div class="muted">${esc(s.ownerName || "")}${s.location ? " · " + esc(s.location) : ""}</div>
+      <div class="muted">${s.openBills} open bill${s.openBills === 1 ? "" : "s"}${s.hasOwner ? " · signed in on a phone" : " · no one signed in"}</div>`;
+    d.onclick = () => { shopId = s.id; $("toShop").textContent = "for " + s.name; $("send").disabled = false; $("send").textContent = "Send bill to " + s.name; loadShops(); };
+    $("shops").appendChild(d);
+  }
+}
+async function loadBills() {
+  if (!dealerId) return;
+  const bills = await api(`/dealers/${dealerId}/bills`);
+  if (!bills.length) { $("bills").innerHTML = "None yet."; return; }
+  $("bills").innerHTML = bills.map(b => `
+    <div class="list-item" style="cursor:default">
+      <div class="row" style="align-items:center"><div><strong>${esc(b.number)}</strong> · ${esc(b.shopName)}<div class="muted">${b.lines.map(l => esc(l.quantity + " " + l.unit + " " + l.description)).join(", ")}</div></div>
+      <div style="text-align:right;flex:0 0 auto"><div><strong>${esc(b.totalText)}</strong></div><span class="pill ${b.status}">${b.status}</span></div></div>
+      ${b.rejectReason ? `<div class="notice bad" style="margin:8px 0 0">Rejected: ${esc(b.rejectReason)}</div>` : ""}
+      ${b.status === "accepted" ? `<div class="row" style="margin-top:10px;align-items:center"><img class="qr" alt="QR code to pay ${esc(b.number)}" src="${esc(b.qrUrl)}">
+          <div class="muted">The shop scans this to pay ${esc(b.totalText)} with eSewa.<br><a href="${esc(b.payUrl)}" target="_blank">Open pay page</a></div></div>` : ""}
+      ${b.status === "pending" ? `<p><button class="danger small" data-withdraw="${b.id}">Take back</button></p>` : ""}
+      ${b.status === "paid" ? `<div class="muted">Paid ${b.paymentMethod === "esewa" ? "with eSewa" : "in cash"}</div>` : ""}
+    </div>`).join("");
+  $("bills").querySelectorAll("[data-withdraw]").forEach(btn => btn.onclick = async () => {
+    btn.disabled = true;
+    try { await api(`/dealers/${dealerId}/bills/${btn.dataset.withdraw}/withdraw`, { method: "POST" }); } catch (e) { alert(e.message); }
+    loadBills(); loadShops();
+  });
+}
+function feed(text) {
+  const first = $("feed").querySelector(".muted"); if (first) first.remove();
+  const d = document.createElement("div"); d.textContent = new Date().toLocaleTimeString() + " · " + text; $("feed").prepend(d);
+}
+function listen() {
+  if (source) source.close();
+  source = new EventSource(`/demo/api/dealers/${dealerId}/events`);
+  source.addEventListener("bill", (e) => { const ev = JSON.parse(e.data); if (ev.type !== "bill_sent") feed(ev.message); loadBills(); loadShops(); });
+}
+async function chooseDealer(id) {
+  dealerId = id; const d = dealers.find(x => x.id === id);
+  $("dealerInfo").textContent = `${d.category} · ${d.location} · bills numbered ${d.code}-0001…`;
+  $("feed").innerHTML = '<div class="muted">Waiting for shops to respond…</div>';
+  loadBills(); listen();
+}
+$("addLine").onclick = () => addLine();
+$("discType").oninput = preview; $("discValue").oninput = preview;
+$("send").onclick = async () => {
+  const lines = readLines().filter(l => l.description).map(({ tr, ...l }) => l);
+  if (!lines.length) { $("sendMsg").textContent = "Add at least one item."; return; }
+  const type = $("discType").value, v = $("discValue").value.trim();
+  const discount = !type || !v ? null : type === "percent" ? { type, value: v } : { type, valuePaisa: Math.round(parseFloat(v) * 100) };
+  $("send").disabled = true; $("sendMsg").textContent = "Sending…";
+  try {
+    const b = await api(`/dealers/${dealerId}/bills`, { method: "POST", body: JSON.stringify({ shopId, lines, discount, note: $("note").value || null }) });
+    $("sendMsg").textContent = `Sent ${b.number} (${b.totalText}). The shop's phone gets an alert.`;
+    feed(`Sent ${b.number} to ${b.shopName}: ${b.totalText}`); loadBills(); loadShops();
+  } catch (e) { $("sendMsg").textContent = e.message; }
+  $("send").disabled = false;
+};
+(async () => {
+  dealers = await api("/dealers");
+  $("dealer").innerHTML = dealers.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  $("dealer").onchange = () => chooseDealer($("dealer").value);
+  addLine("Jeera masino rice", "10", "kg", "120"); addLine("Mustard oil", "5", "l", "320");
+  await loadShops();
+  if (dealers.length) chooseDealer(dealers[0].id); else $("dealerInfo").textContent = "No dealers. Run: python -m app.seed";
+})();
+</script>
+{% endblock %}

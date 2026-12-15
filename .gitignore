@@ -12,3 +12,7 @@
 .env
 .env.*
 !.env.example
+
+demo-videos/
+docs/
+.claude/

@@ -1,0 +1,39 @@
+# Render blueprint for the BizAble API. See docs/BACKEND_PLAN.md and backend/README.md.
+services:
+  - type: web
+    name: bizable-api
+    runtime: python
+    region: singapore
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_DIRECT
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: PAYMENT_PROVIDER
+        value: esewa
+      - key: ESEWA_PRODUCT_CODE
+        value: EPAYTEST
+      - key: ESEWA_SECRET_KEY
+        sync: false
+      - key: ESEWA_FORM_URL
+        value: https://rc-epay.esewa.com.np/api/epay/main/v2/form
+      - key: ESEWA_STATUS_URL
+        value: https://rc.esewa.com.np/api/epay/transaction/status/
+      - key: FIREBASE_CREDENTIALS_FILE
+        value: /etc/secrets/firebase.json
+      - key: DEMO_MODE
+        value: "true"

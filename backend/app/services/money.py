@@ -1,0 +1,71 @@
+"""Every sum in paisa. Decimal with ROUND_HALF_UP, never floats."""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from ..errors import validation
+
+QTY_PLACES = Decimal("0.001")
+
+
+def to_paisa(value: Decimal) -> int:
+    return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def line_total(quantity: Decimal, rate_paisa: int) -> int:
+    return to_paisa(quantity * rate_paisa)
+
+
+def discount(subtotal_paisa: int, kind: str | None, percent: Decimal | None, amount_paisa: int | None) -> int:
+    if kind == "percent":
+        assert percent is not None
+        return to_paisa(subtotal_paisa * percent / 100)
+    if kind == "amount":
+        assert amount_paisa is not None
+        if amount_paisa > subtotal_paisa:
+            raise validation("The discount is more than the subtotal.", discount="Must not be more than the subtotal")
+        return amount_paisa
+    return 0
+
+
+def esewa_amount(paisa: int) -> str:
+    """99000 → "990.00", the form eSewa expects."""
+    return f"{paisa // 100}.{paisa % 100:02d}"
+
+
+def parse_amount(text: str) -> int:
+    """eSewa's "990.0" or "1,000.0" → paisa."""
+    return to_paisa(Decimal(text.replace(",", "")) * 100)
+
+
+def _group_indian(n: int) -> str:
+    s = str(n)
+    if len(s) <= 3:
+        return s
+    head, tail = s[:-3], s[-3:]
+    parts = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return ",".join(parts) + "," + tail
+
+
+def format_rs(paisa: int) -> str:
+    """99000 → "Rs 990"; 12460050 → "Rs 1,24,600.50"."""
+    sign = "-" if paisa < 0 else ""
+    paisa = abs(paisa)
+    rupees, rest = divmod(paisa, 100)
+    text = f"Rs {sign}{_group_indian(rupees)}"
+    if rest:
+        text += f".{rest:02d}"
+    return text
+
+
+def qty_str(value: Decimal | None) -> str | None:
+    """Decimal → the API's string form, without trailing zeros: 2.500 → "2.5"."""
+    if value is None:
+        return None
+    value = value.quantize(QTY_PLACES)
+    text = format(value.normalize(), "f")
+    return text if text != "-0" else "0"
