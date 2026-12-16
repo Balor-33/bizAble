@@ -35,6 +35,7 @@ class Invoice(Base):
     discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     discount_paisa: Mapped[int] = mapped_column(default=0)
     total_paisa: Mapped[int] = mapped_column(default=0)
+    returned_paisa: Mapped[int] = mapped_column(default=0)
     note: Mapped[str | None]
     pay_token: Mapped[str | None]
     payment_method: Mapped[str | None]
@@ -51,6 +52,14 @@ class Invoice(Base):
     lines: Mapped[list["InvoiceLine"]] = relationship(
         order_by="InvoiceLine.position", cascade="all, delete-orphan", lazy="raise"
     )
+    returns: Mapped[list["Return"]] = relationship(
+        order_by="Return.created_at", cascade="all, delete-orphan", lazy="raise"
+    )
+
+    @property
+    def amount_due_paisa(self) -> int:
+        """What is still to be paid: the total less what was returned before paying."""
+        return self.total_paisa - self.returned_paisa
 
 
 class InvoiceLine(Base):
@@ -66,6 +75,32 @@ class InvoiceLine(Base):
     line_total_paisa: Mapped[int]
     accept_action: Mapped[str | None]
     stock_quantity: Mapped[Decimal | None]
+    returned_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal(0))
+
+
+class Return(Base):
+    """Goods coming back on an invoice (from a customer) or going back on a bill (to a dealer)."""
+    __tablename__ = "returns"
+    id: Mapped[UUID] = pk()
+    business_id: Mapped[UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
+    invoice_id: Mapped[UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"))
+    amount_paisa: Mapped[int]
+    refund_method: Mapped[str]
+    reason: Mapped[str | None]
+    transaction_id: Mapped[UUID | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created()
+
+    lines: Mapped[list["ReturnLine"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class ReturnLine(Base):
+    __tablename__ = "return_lines"
+    id: Mapped[UUID] = pk()
+    return_id: Mapped[UUID] = mapped_column(ForeignKey("returns.id", ondelete="CASCADE"))
+    invoice_line_id: Mapped[UUID] = mapped_column(ForeignKey("invoice_lines.id", ondelete="CASCADE"))
+    quantity: Mapped[Decimal]
+    amount_paisa: Mapped[int]
 
 
 class Payment(Base):

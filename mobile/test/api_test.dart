@@ -96,7 +96,7 @@ class FakeApi {
       case 'GET /transactions':
         return _json({'items': transactions, 'nextCursor': null});
       case 'POST /transactions':
-        final quantity = body['quantity'] as num;
+        final quantity = num.parse('${body['quantity']}');
         stock = (num.parse(stock) - quantity).toStringAsFixed(3);
         final t = {
           'id': 't${transactions.length + 1}',

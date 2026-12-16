@@ -62,9 +62,12 @@ class DemoBillOut(OutModel):
     number: str
     shop_id: str
     shop_name: str
-    status: Literal["pending", "accepted", "rejected", "withdrawn", "paid"]
+    status: Literal["pending", "accepted", "rejected", "withdrawn", "paid", "returned"]
     total_paisa: int
     total_text: str
+    returned_paisa: int = 0
+    returned_text: str | None = None
+    due_text: str = ""
     reject_reason: str | None
     payment_method: str | None
     issued_at: str | None
@@ -80,11 +83,15 @@ def _bill_out(bill: Invoice, shop: Business) -> DemoBillOut:
     return DemoBillOut(
         id=str(bill.id), number=bill.number or "", shop_id=str(shop.id), shop_name=shop.name, status=bill.status,
         total_paisa=bill.total_paisa, total_text=money.format_rs(bill.total_paisa), reject_reason=bill.reject_reason,
+        returned_paisa=bill.returned_paisa,
+        returned_text=money.format_rs(bill.returned_paisa) if bill.returned_paisa else None,
+        due_text=money.format_rs(bill.amount_due_paisa),
         payment_method=bill.payment_method, issued_at=iso(bill.issued_at), decided_at=iso(bill.decided_at),
         paid_at=iso(bill.paid_at), pay_url=url,
         qr_url=f"{get_settings().base_url}/pay/{bill.pay_token}/qr.png" if bill.pay_token else None,
         lines=[{"description": l.description, "quantity": money.qty_str(l.quantity), "unit": l.unit,
-                "ratePaisa": l.rate_paisa, "lineTotalPaisa": l.line_total_paisa} for l in bill.lines],
+                "ratePaisa": l.rate_paisa, "lineTotalPaisa": l.line_total_paisa,
+                "returnedQuantity": money.qty_str(l.returned_quantity) or "0"} for l in bill.lines],
     )
 
 
@@ -213,9 +220,10 @@ class MessageOut(OutModel):
     to_name: str
     to_phone: str
     body: str
+    kind: str                   # bill | return
     invoice_id: str
     number: str
-    total_text: str
+    total_text: str             # still to pay
     status: str
     pay_url: str | None
     created_at: str
@@ -248,7 +256,8 @@ async def _messages(session, *conditions) -> list[MessageOut]:
         .execution_options(populate_existing=True)
     )).all()
     return [MessageOut(id=m.id, shop_name=b.name, to_name=m.to_name, to_phone=m.to_phone, body=m.body,
-                       invoice_id=str(i.id), number=i.number or "", total_text=money.format_rs(i.total_paisa),
+                       kind=m.kind, invoice_id=str(i.id), number=i.number or "",
+                       total_text=money.format_rs(i.amount_due_paisa),
                        status=i.status, pay_url=invoices.pay_url(i), created_at=iso(m.created_at) or "")
             for m, i, b in rows]
 

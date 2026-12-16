@@ -18,20 +18,28 @@ class Invoice {
     this.rejectReason,
     this.paymentMethod,
     this.payUrl,
-  });
+    this.returnedPaisa = 0,
+    int? amountDuePaisa,
+    this.returns = const [],
+  }) : amountDuePaisa = amountDuePaisa ?? totalPaisa - returnedPaisa;
 
   factory Invoice.fromJson(Map<String, dynamic> j) => Invoice(
     id: j['id'] as String,
     number: j['number'] as String?,
     status: j['status'] as String,
-    party: Party.fromJson(((j['customer'] ?? j['dealer']) as Map?)?.cast<String, dynamic>()),
+    party: Party.fromJson(
+      ((j['customer'] ?? j['dealer']) as Map?)?.cast<String, dynamic>(),
+    ),
     lines: [
-      for (final l in (j['lines'] as List)) InvoiceLine.fromJson((l as Map).cast<String, dynamic>()),
+      for (final l in (j['lines'] as List))
+        InvoiceLine.fromJson((l as Map).cast<String, dynamic>()),
     ],
     subtotalPaisa: j['subtotalPaisa'] as int,
     discountPaisa: j['discountPaisa'] as int,
     totalPaisa: j['totalPaisa'] as int,
-    discount: j['discount'] == null ? null : Discount.fromJson((j['discount'] as Map).cast<String, dynamic>()),
+    discount: j['discount'] == null
+        ? null
+        : Discount.fromJson((j['discount'] as Map).cast<String, dynamic>()),
     note: j['note'] as String?,
     createdAt: DateTime.parse(j['createdAt'] as String),
     issuedAt: _date(j['issuedAt']),
@@ -39,6 +47,12 @@ class Invoice {
     rejectReason: j['rejectReason'] as String?,
     paymentMethod: j['paymentMethod'] as String?,
     payUrl: j['payUrl'] as String?,
+    returnedPaisa: j['returnedPaisa'] as int? ?? 0,
+    amountDuePaisa: j['amountDuePaisa'] as int?,
+    returns: [
+      for (final r in (j['returns'] as List?) ?? const [])
+        ReturnRecord.fromJson((r as Map).cast<String, dynamic>()),
+    ],
   );
 
   final String id;
@@ -46,8 +60,8 @@ class Invoice {
   /// INV-0001 for invoices, the dealer's number for bills. Null for a draft.
   final String? number;
 
-  /// Invoices: draft, unpaid, paid, cancelled.
-  /// Bills: pending, accepted, rejected, paid, withdrawn.
+  /// Invoices: draft, unpaid, paid, cancelled, returned.
+  /// Bills: pending, accepted, rejected, paid, withdrawn, returned.
   final String status;
 
   /// The customer of an invoice, the dealer of a bill.
@@ -67,6 +81,18 @@ class Invoice {
   /// The public pay page the QR code holds.
   final String? payUrl;
 
+  /// The value of everything returned so far, after its share of the discount.
+  final int returnedPaisa;
+
+  /// What is still to be paid: the total less returns made before paying.
+  final int amountDuePaisa;
+  final List<ReturnRecord> returns;
+
+  /// Something on it can still be returned: an issued invoice or an accepted bill, paid or not.
+  bool get canReturn =>
+      const {'unpaid', 'paid', 'accepted'}.contains(status) &&
+      lines.any((l) => l.returnableQty > 0);
+
   String get title => number ?? 'Draft';
   DateTime get date => issuedAt ?? createdAt;
 }
@@ -76,7 +102,11 @@ class Party {
 
   factory Party.fromJson(Map<String, dynamic>? j) => j == null
       ? const Party(id: '', name: 'Unknown')
-      : Party(id: j['id'] as String, name: j['name'] as String, phone: j['phone'] as String?);
+      : Party(
+          id: j['id'] as String,
+          name: j['name'] as String,
+          phone: j['phone'] as String?,
+        );
 
   final String id;
   final String name;
@@ -86,8 +116,11 @@ class Party {
 class Discount {
   const Discount({required this.type, this.value, this.valuePaisa});
 
-  factory Discount.fromJson(Map<String, dynamic> j) =>
-      Discount(type: j['type'] as String, value: j['value'] as String?, valuePaisa: j['valuePaisa'] as int?);
+  factory Discount.fromJson(Map<String, dynamic> j) => Discount(
+    type: j['type'] as String,
+    value: j['value'] as String?,
+    valuePaisa: j['valuePaisa'] as int?,
+  );
 
   /// "percent" or "amount".
   final String type;
@@ -107,6 +140,7 @@ class InvoiceLine {
     this.match,
     this.acceptAction,
     this.stockQuantity,
+    this.returnedQuantity = '0',
   });
 
   factory InvoiceLine.fromJson(Map<String, dynamic> j) => InvoiceLine(
@@ -117,9 +151,12 @@ class InvoiceLine {
     unit: j['unit'] as String,
     ratePaisa: j['ratePaisa'] as int,
     lineTotalPaisa: j['lineTotalPaisa'] as int,
-    match: j['match'] == null ? null : LineMatch.fromJson((j['match'] as Map).cast<String, dynamic>()),
+    match: j['match'] == null
+        ? null
+        : LineMatch.fromJson((j['match'] as Map).cast<String, dynamic>()),
     acceptAction: j['acceptAction'] as String?,
     stockQuantity: j['stockQuantity'] as String?,
+    returnedQuantity: j['returnedQuantity'] as String? ?? '0',
   );
 
   final String id;
@@ -134,10 +171,61 @@ class InvoiceLine {
   final LineMatch? match;
   final String? acceptAction;
   final String? stockQuantity;
+
+  /// How much of this line has come back (customer) or gone back (dealer).
+  final String returnedQuantity;
+
+  /// How much can still be returned, rounded to the backend's 3 decimal places.
+  num get returnableQty {
+    final left =
+        (num.tryParse(quantity) ?? 0) - (num.tryParse(returnedQuantity) ?? 0);
+    return (left * 1000).round() / 1000;
+  }
+}
+
+/// One return: goods back from a customer, or back to a dealer.
+class ReturnRecord {
+  const ReturnRecord({
+    required this.id,
+    required this.amountPaisa,
+    required this.refundMethod,
+    required this.lines,
+    required this.createdAt,
+    this.reason,
+  });
+
+  factory ReturnRecord.fromJson(Map<String, dynamic> j) => ReturnRecord(
+    id: j['id'] as String,
+    amountPaisa: j['amountPaisa'] as int,
+    refundMethod: j['refundMethod'] as String,
+    reason: j['reason'] as String?,
+    createdAt: DateTime.parse(j['createdAt'] as String),
+    lines: [
+      for (final l in (j['lines'] as List))
+        (
+          description: (l as Map)['description'] as String,
+          quantity: l['quantity'] as String,
+          unit: l['unit'] as String,
+        ),
+    ],
+  );
+
+  final String id;
+  final int amountPaisa;
+
+  /// cash or esewa: money went back. none: it came off what was still owed.
+  final String refundMethod;
+  final String? reason;
+  final DateTime createdAt;
+  final List<({String description, String quantity, String unit})> lines;
 }
 
 class LineMatch {
-  const LineMatch({required this.productId, required this.productName, required this.reason});
+  const LineMatch({
+    required this.productId,
+    required this.productName,
+    required this.reason,
+  });
 
   factory LineMatch.fromJson(Map<String, dynamic> j) => LineMatch(
     productId: j['productId'] as String,
@@ -156,7 +244,12 @@ class LineMatch {
 enum AcceptAction { addToProduct, createProduct, noStock }
 
 class AcceptLine {
-  const AcceptLine({required this.lineId, required this.action, this.productId, this.stockQuantity});
+  const AcceptLine({
+    required this.lineId,
+    required this.action,
+    this.productId,
+    this.stockQuantity,
+  });
 
   final String lineId;
   final AcceptAction action;
@@ -179,7 +272,13 @@ class AcceptLine {
 
 /// A line of the invoice form.
 class InvoiceLineDraft {
-  InvoiceLineDraft({this.productId, this.description = '', this.quantity = '1', this.unit = 'pcs', this.ratePaisa});
+  InvoiceLineDraft({
+    this.productId,
+    this.description = '',
+    this.quantity = '1',
+    this.unit = 'pcs',
+    this.ratePaisa,
+  });
 
   String? productId;
   String description;
@@ -203,7 +302,11 @@ class InvoiceLineDraft {
 
 /// Opening eSewa: in the browser (ePay) or the eSewa app (Intent).
 class Checkout {
-  const Checkout({required this.paymentId, required this.url, required this.flow});
+  const Checkout({
+    required this.paymentId,
+    required this.url,
+    required this.flow,
+  });
 
   factory Checkout.fromJson(Map<String, dynamic> j) => Checkout(
     paymentId: j['paymentId'] as String,
@@ -266,4 +369,5 @@ class Outstanding {
   final int billCount;
 }
 
-DateTime? _date(Object? value) => value == null ? null : DateTime.parse(value as String);
+DateTime? _date(Object? value) =>
+    value == null ? null : DateTime.parse(value as String);

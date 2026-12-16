@@ -130,7 +130,7 @@ class ApiBusinessRepository implements BusinessRepository {
       'category': draft.category,
       'amountPaisa': draft.amount * 100,
       'occurredAt': now.toUtc().toIso8601String(),
-      'quantity': ?draft.quantity,
+      if (draft.quantity != null) 'quantity': qtyText(draft.quantity!),
       if (unit != null && apiUnits.contains(unit)) 'unit': unit,
       if (draft.unitPrice != null) 'unitPricePaisa': draft.unitPrice! * 100,
       'paymentMethod': ?draft.paymentMethod,
@@ -152,7 +152,7 @@ class ApiBusinessRepository implements BusinessRepository {
         'name': product.name,
         'pricePaisa': product.price * 100,
         'unit': apiUnits.contains(product.unit) ? product.unit : 'pcs',
-        if (product.stock > 0) 'stock': product.stock,
+        if (product.stock > 0) 'stock': qtyText(product.stock),
         'lowStockThreshold': product.lowStockThreshold,
       }) as Map;
     } else {
@@ -161,10 +161,10 @@ class ApiBusinessRepository implements BusinessRepository {
         'name': product.name,
         'pricePaisa': product.price * 100,
       }) as Map;
-      final delta = product.stock - before.stock;
+      final delta = roundQty(product.stock - before.stock)!;
       if (delta != 0 && product.tracksStock) {
         data = await api.post('/products/${product.id}/stock-adjustments', {
-          'delta': delta,
+          'delta': qtyText(delta),
           'reason': delta > 0 ? 'restock' : 'correction',
         }) as Map;
       }

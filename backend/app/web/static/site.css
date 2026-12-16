@@ -21,6 +21,7 @@ h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0 0 12px;
 .pill.pending, .pill.unpaid { background: var(--warn-bg); color: var(--warn); }
 .pill.accepted { background: #e7eefc; color: var(--brand); }
 .pill.paid { background: var(--ok-bg); color: var(--ok); }
+.pill.returned { background: #f1ecf8; color: #6b4f9a; }
 .pill.rejected, .pill.cancelled, .pill.withdrawn { background: var(--bad-bg); color: var(--bad); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }

@@ -62,7 +62,9 @@ class PublicInvoice(OutModel):
     subtotal_paisa: int
     discount_paisa: int
     total_paisa: int
-    total_text: str
+    returned_paisa: int = 0
+    amount_due_paisa: int = 0
+    total_text: str             # the amount to pay now (after any returns)
     issued_at: str | None
     paid_at: str | None
     payment_method: str | None
@@ -107,7 +109,8 @@ def public_out(invoice: Invoice, business: Business) -> PublicInvoice:
         lines=[PublicLine(description=l.description, quantity=money.qty_str(l.quantity) or "0", unit=l.unit,
                           rate_paisa=l.rate_paisa, line_total_paisa=l.line_total_paisa) for l in invoice.lines],
         subtotal_paisa=invoice.subtotal_paisa, discount_paisa=invoice.discount_paisa,
-        total_paisa=invoice.total_paisa, total_text=money.format_rs(invoice.total_paisa),
+        total_paisa=invoice.total_paisa, returned_paisa=invoice.returned_paisa,
+        amount_due_paisa=invoice.amount_due_paisa, total_text=money.format_rs(invoice.amount_due_paisa),
         issued_at=iso(invoice.issued_at, business.timezone), paid_at=iso(invoice.paid_at, business.timezone),
         payment_method=invoice.payment_method, can_pay=invoices.payable(invoice),
     )

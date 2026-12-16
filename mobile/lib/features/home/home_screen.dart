@@ -166,6 +166,7 @@ class _MoneyCards extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Invoices and dealer bills need a Google account.'),
+          persist: false,
           action: SnackBarAction(
             label: 'Profile',
             onPressed: () => appState.selectTab(MainTab.profile),

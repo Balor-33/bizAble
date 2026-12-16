@@ -14,11 +14,15 @@ class InvoiceApi {
   // ---- Invoices ----
 
   Future<List<Invoice>> invoices({String? status}) async {
-    final data = await api.get('/invoices', query: {'limit': '200', 'status': ?status}) as Map;
+    final data = await api.get(
+      '/invoices',
+      query: {'limit': '200', 'status': ?status},
+    ) as Map;
     return [for (final j in data['items'] as List) _invoice(j)];
   }
 
-  Future<Invoice> invoice(String id) async => _invoice(await api.get('/invoices/$id'));
+  Future<Invoice> invoice(String id) async =>
+      _invoice(await api.get('/invoices/$id'));
 
   /// Saves a new invoice; [issue] numbers it and takes products out of stock.
   Future<Invoice> createInvoice({
@@ -32,7 +36,8 @@ class InvoiceApi {
     final data = await api.post('/invoices', {
       'customer': {
         'name': customerName,
-        if (customerPhone != null && customerPhone.trim().isNotEmpty) 'phone': customerPhone.trim(),
+        if (customerPhone != null && customerPhone.trim().isNotEmpty)
+          'phone': customerPhone.trim(),
       },
       'lines': [for (final l in lines) l.toJson()],
       if (discount != null)
@@ -47,19 +52,59 @@ class InvoiceApi {
     return _invoice(data['invoice'] ?? data);
   }
 
-  Future<Invoice> issue(String id) async => _invoice(await api.post('/invoices/$id/issue', {}));
+  Future<Invoice> issue(String id) async =>
+      _invoice(await api.post('/invoices/$id/issue', {}));
 
-  Future<Invoice> cancel(String id) async => _invoice(await api.post('/invoices/$id/cancel'));
+  Future<Invoice> cancel(String id) async =>
+      _invoice(await api.post('/invoices/$id/cancel'));
 
   Future<Invoice> markPaid(String id) async =>
       _invoice(await api.post('/invoices/$id/mark-paid', {'method': 'cash'}));
 
   /// The message to share and the pay link inside it.
-  Future<({String text, String payUrl})> share(String id, {bool demoMessenger = false}) async {
+  Future<({String text, String payUrl})> share(
+    String id, {
+    bool demoMessenger = false,
+  }) async {
     final data = await api.post('/invoices/$id/share', {
       'channel': demoMessenger ? 'demo_messenger' : 'native',
     }) as Map;
     return (text: data['text'] as String, payUrl: data['payUrl'] as String);
+  }
+
+  // ---- Returns ----
+
+  /// Records a return on an invoice ([bill] false: the customer brings goods back) or a bill
+  /// ([bill] true: goods go back to the dealer). [lines] maps line ids to quantities.
+  /// [refundMethod] ("Cash" or "eSewa") is needed once it was paid.
+  Future<
+    ({
+      Invoice invoice,
+      ReturnRecord record,
+      String? messageText,
+      bool customerMessaged,
+    })
+  >
+  createReturn(
+    String id, {
+    required bool bill,
+    required Map<String, String> lines,
+    String? refundMethod,
+    String? reason,
+  }) async {
+    final data = await api.post('/${bill ? 'bills' : 'invoices'}/$id/returns', {
+      'lines': [
+        for (final e in lines.entries) {'lineId': e.key, 'quantity': e.value},
+      ],
+      'refundMethod': ?refundMethod,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    }) as Map;
+    return (
+      invoice: _invoice(data['invoice']),
+      record: ReturnRecord.fromJson((data['returnRecord'] as Map).cast()),
+      messageText: data['messageText'] as String?,
+      customerMessaged: data['customerMessaged'] as bool? ?? false,
+    );
   }
 
   // ---- Bills ----
@@ -69,12 +114,16 @@ class InvoiceApi {
     return [for (final j in data['items'] as List) _invoice(j)];
   }
 
-  Future<Invoice> bill(String id) async => _invoice(await api.get('/bills/$id'));
+  Future<Invoice> bill(String id) async =>
+      _invoice(await api.get('/bills/$id'));
 
   /// Accepts a bill: puts its lines into stock and, with [payNow], starts
   /// an eSewa payment.
-  Future<({Invoice bill, Checkout? payment})> accept(String id, List<AcceptLine> lines,
-      {bool payNow = false}) async {
+  Future<({Invoice bill, Checkout? payment})> accept(
+    String id,
+    List<AcceptLine> lines, {
+    bool payNow = false,
+  }) async {
     final data = await api.post('/bills/$id/accept', {
       'lines': [for (final l in lines) l.toJson()],
       'payNow': payNow,
@@ -82,7 +131,9 @@ class InvoiceApi {
     final payment = data['payment'];
     return (
       bill: _invoice(data['bill']),
-      payment: payment == null ? null : Checkout.fromJson((payment as Map).cast()),
+      payment: payment == null
+          ? null
+          : Checkout.fromJson((payment as Map).cast()),
     );
   }
 
@@ -94,7 +145,9 @@ class InvoiceApi {
 
   /// Starts an eSewa payment for a bill. [intent] opens the eSewa app on a phone.
   Future<Checkout> payBill(String id, {bool intent = false}) async {
-    final data = await api.post('/bills/$id/payments/esewa${intent ? '?flow=intent' : ''}');
+    final data = await api.post(
+      '/bills/$id/payments/esewa${intent ? '?flow=intent' : ''}',
+    );
     return Checkout.fromJson((data as Map).cast());
   }
 
@@ -110,7 +163,8 @@ class InvoiceApi {
     final data = await api.get('/notifications') as Map;
     return (
       items: [
-        for (final j in data['items'] as List) AppNotification.fromJson((j as Map).cast()),
+        for (final j in data['items'] as List)
+          AppNotification.fromJson((j as Map).cast()),
       ],
       unread: data['unreadCount'] as int,
     );
@@ -123,5 +177,6 @@ class InvoiceApi {
   Future<void> registerDevice(String token, String platform) =>
       api.post('/devices', {'token': token, 'platform': platform});
 
-  Future<void> unregisterDevice(String token) => api.delete('/devices/${Uri.encodeComponent(token)}');
+  Future<void> unregisterDevice(String token) =>
+      api.delete('/devices/${Uri.encodeComponent(token)}');
 }

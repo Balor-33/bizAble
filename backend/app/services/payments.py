@@ -30,7 +30,7 @@ async def start_esewa(session: AsyncSession, invoice: Invoice, *, user_id: UUID 
     if not invoices.payable(invoice):
         raise invoices.not_payable(invoice)
     payment = Payment(invoice_id=invoice.id, provider="esewa_intent" if flow == "intent" else "esewa",
-                      amount_paisa=invoice.total_paisa, status="initiated", created_by=user_id)
+                      amount_paisa=invoice.amount_due_paisa, status="initiated", created_by=user_id)
     session.add(payment)
     await session.flush()
     return payment
@@ -74,7 +74,7 @@ async def pay_cash(session: AsyncSession, invoice: Invoice, *, user_id: UUID) ->
     if not invoices.payable(invoice):
         raise invoices.not_payable(invoice)
     now = datetime.now(UTC)
-    payment = Payment(invoice_id=invoice.id, provider="cash", amount_paisa=invoice.total_paisa,
+    payment = Payment(invoice_id=invoice.id, provider="cash", amount_paisa=invoice.amount_due_paisa,
                       status="complete", created_by=user_id, completed_at=now)
     session.add(payment)
     await session.flush()

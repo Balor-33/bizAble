@@ -12,6 +12,7 @@ import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../returns/return_screen.dart';
 
 Future<void> openInvoices(BuildContext context, AppState appState) {
   appState.speech.stop();
@@ -40,11 +41,15 @@ class StatusChip extends StatelessWidget {
       'rejected' => ('Rejected', p.errorLight, p.error),
       'cancelled' => ('Cancelled', p.track, p.muted),
       'withdrawn' => ('Withdrawn', p.track, p.muted),
+      'returned' => ('Returned', p.track, p.muted),
       _ => (status, p.track, p.muted),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Text(
         label,
         style: TextStyle(color: fg, fontWeight: BizType.bold, fontSize: 13),
@@ -78,7 +83,11 @@ class InvoiceTile extends StatelessWidget {
               children: [
                 Text(
                   invoice.party.name,
-                  style: TextStyle(fontWeight: BizType.bold, fontSize: BizType.body, color: p.text),
+                  style: TextStyle(
+                    fontWeight: BizType.bold,
+                    fontSize: BizType.body,
+                    color: p.text,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -93,8 +102,12 @@ class InvoiceTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                Fmt.paisa(invoice.totalPaisa),
-                style: TextStyle(fontWeight: BizType.bold, fontSize: BizType.body, color: p.text),
+                Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa),
+                style: TextStyle(
+                  fontWeight: BizType.bold,
+                  fontSize: BizType.body,
+                  color: p.text,
+                ),
               ),
               const SizedBox(height: 4),
               StatusChip(invoice.status),
@@ -115,7 +128,12 @@ class InvoiceLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    Widget row(String left, String right, {bool strong = false, String? detail}) => Padding(
+    Widget row(
+      String left,
+      String right, {
+      bool strong = false,
+      String? detail,
+    }) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,7 +151,13 @@ class InvoiceLines extends StatelessWidget {
                   ),
                 ),
                 if (detail != null)
-                  Text(detail, style: TextStyle(color: p.muted, fontSize: BizType.readable)),
+                  Text(
+                    detail,
+                    style: TextStyle(
+                      color: p.muted,
+                      fontSize: BizType.readable,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -155,7 +179,9 @@ class InvoiceLines extends StatelessWidget {
             row(
               l.description,
               Fmt.paisa(l.lineTotalPaisa),
-              detail: '${Fmt.qty(l.quantity)} ${l.unit} × ${Fmt.paisa(l.ratePaisa)}',
+              detail:
+                  '${Fmt.qty(l.quantity)} ${l.unit} × ${Fmt.paisa(l.ratePaisa)}'
+                  '${l.returnedQuantity == '0' ? '' : ' · ${Fmt.qty(l.returnedQuantity)} ${l.unit} returned'}',
             ),
           Divider(color: p.border),
           if (invoice.discountPaisa > 0) ...[
@@ -167,7 +193,21 @@ class InvoiceLines extends StatelessWidget {
               '− ${Fmt.paisa(invoice.discountPaisa)}',
             ),
           ],
-          row('Total', Fmt.paisa(invoice.totalPaisa), strong: true),
+          row(
+            'Total',
+            Fmt.paisa(invoice.totalPaisa),
+            strong: invoice.returnedPaisa == 0,
+          ),
+          if (invoice.returnedPaisa > 0) ...[
+            row('Returned', '− ${Fmt.paisa(invoice.returnedPaisa)}'),
+            row(
+              const {'unpaid', 'accepted'}.contains(invoice.status)
+                  ? 'Still to pay'
+                  : 'After returns',
+              Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa),
+              strong: true,
+            ),
+          ],
         ],
       ),
     );
@@ -258,7 +298,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final invoices = _invoices;
     return BizScaffold(
       appState: app,
-      summary: 'Invoices. ${invoices == null ? 'Loading.' : '${invoices.length} shown.'}',
+      summary:
+          'Invoices. ${invoices == null ? 'Loading.' : '${invoices.length} shown.'}',
       body: Column(
         children: [
           PageHeader(
@@ -275,10 +316,19 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(BizSpacing.page, 14, BizSpacing.page, 0),
+            padding: const EdgeInsets.fromLTRB(
+              BizSpacing.page,
+              14,
+              BizSpacing.page,
+              0,
+            ),
             child: Segmented<_Filter>(
               label: 'Show',
-              options: const [(_Filter.unpaid, 'Unpaid'), (_Filter.paid, 'Paid'), (_Filter.all, 'All')],
+              options: const [
+                (_Filter.unpaid, 'Unpaid'),
+                (_Filter.paid, 'Paid'),
+                (_Filter.all, 'All'),
+              ],
               selected: _filter,
               onChanged: (f) {
                 setState(() {
@@ -308,10 +358,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else if (invoices.isEmpty)
-                    const _Empty('No invoices here yet. Tap New to bill a customer.')
+                    const _Empty(
+                      'No invoices here yet. Tap New to bill a customer.',
+                    )
                   else
                     for (final invoice in invoices) ...[
-                      InvoiceTile(invoice: invoice, onTap: () => _open(invoice)),
+                      InvoiceTile(
+                        invoice: invoice,
+                        onTap: () => _open(invoice),
+                      ),
                       const SizedBox(height: 10),
                     ],
                 ],
@@ -367,7 +422,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       () => _lines.add(
         product == null
             ? InvoiceLineDraft()
-            : InvoiceLineDraft(productId: product.id, unit: product.unit, ratePaisa: product.price * 100),
+            : InvoiceLineDraft(
+                productId: product.id,
+                unit: product.unit,
+                ratePaisa: product.price * 100,
+              ),
       ),
     );
   }
@@ -389,7 +448,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         customerName: _customer.text.trim(),
         customerPhone: _phone.text,
         lines: _lines,
-        discount: percent.isEmpty || percent == '0' ? null : Discount(type: 'percent', value: percent),
+        discount: percent.isEmpty || percent == '0'
+            ? null
+            : Discount(type: 'percent', value: percent),
         note: _note.text,
       ),
     );
@@ -403,7 +464,8 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    String? required(String? v) => v == null || v.trim().isEmpty ? 'Please fill this in' : null;
+    String? required(String? v) =>
+        v == null || v.trim().isEmpty ? 'Please fill this in' : null;
     return BizScaffold(
       appState: app,
       summary: 'New invoice. Total ${Fmt.paisa(_subtotal - _discountPaisa)}.',
@@ -429,7 +491,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   TextFormField(
                     controller: _customer,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(labelText: 'Customer name'),
+                    decoration: const InputDecoration(
+                      labelText: 'Customer name',
+                    ),
                     validator: required,
                   ),
                   const SizedBox(height: 10),
@@ -448,30 +512,44 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       line: line,
                       products: app.products,
                       onChanged: () => setState(() {}),
-                      onRemove: _lines.length == 1 ? null : () => setState(() => _lines.removeAt(i)),
+                      onRemove: _lines.length == 1
+                          ? null
+                          : () => setState(() => _lines.removeAt(i)),
                     ),
                     const SizedBox(height: 10),
                   ],
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: BizTextButton(label: 'Add another item', icon: BizIcons.plus, onPressed: _addLine),
+                    child: BizTextButton(
+                      label: 'Add another item',
+                      icon: BizIcons.plus,
+                      onPressed: _addLine,
+                    ),
                   ),
                   const GroupLabel('Discount and note'),
                   TextFormField(
                     controller: _discount,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Discount % (optional)'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Discount % (optional)',
+                    ),
                     onChanged: (_) => setState(() {}),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) return null;
                       final d = double.tryParse(v.trim());
-                      return d == null || d < 0 || d > 100 ? 'Enter 0 to 100' : null;
+                      return d == null || d < 0 || d > 100
+                          ? 'Enter 0 to 100'
+                          : null;
                     },
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: _note,
-                    decoration: const InputDecoration(labelText: 'Note (optional)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Note (optional)',
+                    ),
                   ),
                   const SizedBox(height: 18),
                   BizCard(
@@ -481,12 +559,20 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         Expanded(
                           child: Text(
                             'Total',
-                            style: TextStyle(fontWeight: BizType.bold, fontSize: BizType.body, color: p.text),
+                            style: TextStyle(
+                              fontWeight: BizType.bold,
+                              fontSize: BizType.body,
+                              color: p.text,
+                            ),
                           ),
                         ),
                         Text(
                           Fmt.paisa(_subtotal - _discountPaisa),
-                          style: TextStyle(fontWeight: BizType.heavy, fontSize: 20, color: p.teal),
+                          style: TextStyle(
+                            fontWeight: BizType.heavy,
+                            fontSize: 20,
+                            color: p.teal,
+                          ),
                         ),
                       ],
                     ),
@@ -527,10 +613,14 @@ class _LineEditor extends StatefulWidget {
 }
 
 class _LineEditorState extends State<_LineEditor> {
-  late final _description = TextEditingController(text: widget.line.description);
+  late final _description = TextEditingController(
+    text: widget.line.description,
+  );
   late final _quantity = TextEditingController(text: widget.line.quantity);
   late final _rate = TextEditingController(
-    text: widget.line.ratePaisa == null ? '' : Fmt.qty((widget.line.ratePaisa! / 100).toStringAsFixed(2)),
+    text: widget.line.ratePaisa == null
+        ? ''
+        : Fmt.qty((widget.line.ratePaisa! / 100).toStringAsFixed(2)),
   );
 
   InvoiceLineDraft get line => widget.line;
@@ -571,9 +661,14 @@ class _LineEditorState extends State<_LineEditor> {
                     for (final product in widget.products)
                       DropdownMenuItem(
                         value: product.id,
-                        child: Text('${product.name} · ${Fmt.rs(product.price)}'),
+                        child: Text(
+                          '${product.name} · ${Fmt.rs(product.price)}',
+                        ),
                       ),
-                    const DropdownMenuItem(value: null, child: Text('Something else')),
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('Something else'),
+                    ),
                   ],
                   onChanged: _pick,
                 ),
@@ -594,7 +689,8 @@ class _LineEditorState extends State<_LineEditor> {
               controller: _description,
               decoration: const InputDecoration(labelText: 'Description'),
               onChanged: (v) => line.description = v,
-              validator: (v) => line.productId == null && (v == null || v.trim().isEmpty)
+              validator: (v) =>
+                  line.productId == null && (v == null || v.trim().isEmpty)
                   ? 'Describe the item'
                   : null,
             ),
@@ -605,27 +701,41 @@ class _LineEditorState extends State<_LineEditor> {
               Expanded(
                 child: TextFormField(
                   controller: _quantity,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: 'Quantity (${line.unit})'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Quantity (${line.unit})',
+                  ),
                   onChanged: (v) {
                     line.quantity = v.trim();
                     widget.onChanged();
                   },
-                  validator: (v) => (double.tryParse(v?.trim() ?? '') ?? 0) <= 0 ? 'Above 0' : null,
+                  validator: (v) => (double.tryParse(v?.trim() ?? '') ?? 0) <= 0
+                      ? 'Above 0'
+                      : null,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
                   controller: _rate,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Price each (रु)'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Price each (रु)',
+                  ),
                   onChanged: (v) {
                     final rupees = double.tryParse(v.trim());
-                    line.ratePaisa = rupees == null ? null : (rupees * 100).round();
+                    line.ratePaisa = rupees == null
+                        ? null
+                        : (rupees * 100).round();
                     widget.onChanged();
                   },
-                  validator: (v) => double.tryParse(v?.trim() ?? '') == null ? 'Enter a price' : null,
+                  validator: (v) => double.tryParse(v?.trim() ?? '') == null
+                      ? 'Enter a price'
+                      : null,
                 ),
               ),
             ],
@@ -639,7 +749,11 @@ class _LineEditorState extends State<_LineEditor> {
 // ---------------------------------------------------------------- Detail --
 
 class InvoiceDetailScreen extends StatefulWidget {
-  const InvoiceDetailScreen({super.key, required this.appState, required this.invoice});
+  const InvoiceDetailScreen({
+    super.key,
+    required this.appState,
+    required this.invoice,
+  });
 
   final AppState appState;
   final Invoice invoice;
@@ -681,9 +795,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   }
 
   Future<void> _share() async {
-    final shared = await attempt(context, () => app.backend!.invoices.share(_invoice.id));
+    final shared = await attempt(
+      context,
+      () => app.backend!.invoices.share(_invoice.id),
+    );
     if (shared == null || !mounted) return;
-    await SharePlus.instance.share(ShareParams(text: shared.text, subject: 'Invoice ${_invoice.title}'));
+    await SharePlus.instance.share(
+      ShareParams(text: shared.text, subject: 'Invoice ${_invoice.title}'),
+    );
   }
 
   Future<void> _sendToMessenger() => attempt(
@@ -692,15 +811,56 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     done: 'Sent to ${_invoice.party.name} in the demo messenger.',
   );
 
-  Future<void> _confirm(String title, String body, String yes, VoidCallback onYes) async {
+  Future<void> _return() async {
+    final saved = await openReturn(context, app, _invoice, bill: false);
+    if (saved == null || !mounted) return;
+    setState(() => _invoice = saved.invoice);
+    final text = saved.messageText;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved.customerMessaged
+              ? 'Return saved. ${_invoice.party.name} was told in the demo messenger.'
+              : 'Return saved.',
+        ),
+        // With an action a snack bar stays until closed and holds back later ones.
+        persist: false,
+        duration: const Duration(seconds: 6),
+        action: text == null
+            ? null
+            : SnackBarAction(
+                label: 'Share message',
+                onPressed: () => SharePlus.instance.share(
+                  ShareParams(
+                    text: text,
+                    subject: 'Return on ${_invoice.title}',
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Future<void> _confirm(
+    String title,
+    String body,
+    String yes,
+    VoidCallback onYes,
+  ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Not now')),
-          TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(yes)),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(yes),
+          ),
         ],
       ),
     );
@@ -715,8 +875,9 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final unpaid = invoice.status == 'unpaid';
     return BizScaffold(
       appState: app,
-      summary: 'Invoice ${invoice.title} for ${invoice.party.name}, '
-          '${Fmt.paisa(invoice.totalPaisa)}, ${invoice.status}.',
+      summary:
+          'Invoice ${invoice.title} for ${invoice.party.name}, '
+          '${Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa)}, ${invoice.status}.',
       body: Column(
         children: [
           PageHeader(
@@ -743,11 +904,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         child: Text(
                           [
                             _date(invoice.date),
-                            if (invoice.party.phone != null) invoice.party.phone!,
+                            if (invoice.party.phone != null)
+                              invoice.party.phone!,
                             if (invoice.paidAt != null)
                               'paid ${_date(invoice.paidAt!)}${invoice.paymentMethod == null ? '' : ' by ${invoice.paymentMethod == 'esewa' ? 'eSewa' : invoice.paymentMethod}'}',
                           ].join(' · '),
-                          style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                          style: TextStyle(
+                            color: p.muted,
+                            fontSize: BizType.readable,
+                          ),
                         ),
                       ),
                     ],
@@ -756,8 +921,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   InvoiceLines(invoice: invoice),
                   if (invoice.note != null) ...[
                     const SizedBox(height: 10),
-                    Text(invoice.note!, style: TextStyle(color: p.muted, fontSize: BizType.body)),
+                    Text(
+                      invoice.note!,
+                      style: TextStyle(color: p.muted, fontSize: BizType.body),
+                    ),
                   ],
+                  if (invoice.returns.isNotEmpty)
+                    ReturnHistory(invoice: invoice, bill: false),
                   if (unpaid && invoice.payUrl != null) ...[
                     const GroupLabel('Pay with eSewa'),
                     BizCard(
@@ -775,19 +945,37 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           Text(
                             'The customer scans this, or opens the link you share, to pay with eSewa.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                            style: TextStyle(
+                              color: p.muted,
+                              fontSize: BizType.readable,
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ],
                   const SizedBox(height: 16),
+                  if (invoice.canReturn) ...[
+                    BizButton(
+                      label: 'Customer returned items',
+                      icon: BizIcons.arrow,
+                      style: BizButtonStyle.secondary,
+                      expand: true,
+                      onPressed: _working ? null : _return,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (invoice.status == 'draft')
                     BizButton(
                       label: 'Send this invoice',
                       icon: BizIcons.send,
                       expand: true,
-                      onPressed: _working ? null : () => _do(() => api.issue(invoice.id), 'Invoice sent.'),
+                      onPressed: _working
+                          ? null
+                          : () => _do(
+                              () => api.issue(invoice.id),
+                              'Invoice sent.',
+                            ),
                     ),
                   if (unpaid) ...[
                     BizButton(
@@ -815,10 +1003,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           ? null
                           : () => _confirm(
                               'Mark paid in cash?',
-                              '${invoice.party.name} paid ${Fmt.paisa(invoice.totalPaisa)} in cash. '
+                              '${invoice.party.name} paid ${Fmt.paisa(invoice.amountDuePaisa)} in cash. '
                                   'This records the sale.',
                               'Mark paid',
-                              () => _do(() => api.markPaid(invoice.id), 'Marked paid.'),
+                              () => _do(
+                                () => api.markPaid(invoice.id),
+                                'Marked paid.',
+                              ),
                             ),
                     ),
                     const SizedBox(height: 4),
@@ -832,7 +1023,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               'Cancel this invoice?',
                               'Its items go back into stock and the pay link stops working.',
                               'Cancel invoice',
-                              () => _do(() => api.cancel(invoice.id), 'Invoice cancelled.'),
+                              () => _do(
+                                () => api.cancel(invoice.id),
+                                'Invoice cancelled.',
+                              ),
                             ),
                     ),
                   ],

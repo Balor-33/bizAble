@@ -85,7 +85,7 @@ async def _totals(session, biz_id, start: datetime, end: datetime) -> Totals:
         select(
             func.coalesce(func.sum(case((Transaction.type == "sale", Transaction.amount_paisa), else_=0)), 0),
             func.coalesce(func.sum(case((Transaction.type == "expense", Transaction.amount_paisa), else_=0)), 0),
-            func.count().filter(Transaction.type == "sale"),
+            func.count().filter(Transaction.type == "sale", Transaction.amount_paisa > 0),
         ).where(Transaction.business_id == biz_id, Transaction.deleted_at.is_(None),
                 Transaction.occurred_at >= start, Transaction.occurred_at < end)
     )).one()
@@ -148,11 +148,11 @@ async def dashboard(biz: CurrentBiz, session: Session) -> Dashboard:
                                            estimated=current))
 
     collect = (await session.execute(
-        select(func.coalesce(func.sum(Invoice.total_paisa), 0), func.count())
+        select(func.coalesce(func.sum(Invoice.total_paisa - Invoice.returned_paisa), 0), func.count())
         .where(Invoice.business_id == biz.id, Invoice.direction == "sale", Invoice.status == "unpaid")
     )).one()
     pay = (await session.execute(
-        select(func.coalesce(func.sum(Invoice.total_paisa), 0), func.count())
+        select(func.coalesce(func.sum(Invoice.total_paisa - Invoice.returned_paisa), 0), func.count())
         .where(Invoice.business_id == biz.id, Invoice.direction == "purchase", Invoice.status == "accepted")
     )).one()
 

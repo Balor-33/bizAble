@@ -348,6 +348,7 @@ An invoice is the bill an owner gives a customer.
 | `POST` | `/invoices/{id}/issue` | Draft → unpaid. Gives it a number, takes stock out, makes the pay link |
 | `POST` | `/invoices/{id}/mark-paid` | The customer paid in cash: `{ "method": "cash" }` |
 | `POST` | `/invoices/{id}/cancel` | Unpaid → cancelled. Puts the stock back |
+| `POST` | `/invoices/{id}/returns` | The customer brought goods back. See [Returns](#returns) |
 | `POST` | `/invoices/{id}/share` | Message text, pay link and QR for sharing. `{ "channel": "native" \| "demo_messenger" }` |
 | `GET` | `/invoices/{id}/qr.png` | QR image of the pay link, for the share sheet |
 
@@ -437,7 +438,38 @@ the dealer takes back while pending becomes `withdrawn`.
 | `POST` | `/bills/{id}/accept` | Accept it and add its lines to stock. With `"payNow": true` the response also has an eSewa checkout link |
 | `POST` | `/bills/{id}/reject` | `{ "reason": "Wrong quantity" }`. Nothing changes in stock |
 | `POST` | `/bills/{id}/mark-paid` | Paid in cash: `{ "method": "cash" }` |
+| `POST` | `/bills/{id}/returns` | Goods go back to the dealer. See [Returns](#returns) |
 | `POST` | `/bills/{id}/payments/esewa` | Start paying with eSewa; returns `{ "paymentId", "flow", "checkoutUrl" }`. `?flow=intent` books with eSewa and `checkoutUrl` opens the eSewa app |
+
+### Returns
+
+A return works on an issued invoice (unpaid or paid) or an accepted or paid bill. Send the
+lines and how much of each comes back; the same line can come back over several returns.
+
+```json
+{
+  "lines": [{ "lineId": "…", "quantity": "1.5" }],
+  "refundMethod": "Cash",
+  "reason": "Too much"
+}
+```
+
+- `refundMethod` (`"Cash"` or `"eSewa"`) is needed once it was paid; the app records how the
+  money went back, it does not move it.
+- The value is each line's share of its total, less the same share of the discount. The return
+  that brings back the last of everything takes exactly what is left.
+- **Before paying**, the value comes off what is owed: `amountDuePaisa` drops, and the pay link,
+  the share text and eSewa ask for the new amount. **After paying**, it is written as a minus
+  sale (customer) or a minus expense (dealer), so every report subtracts it.
+- Stock goes back in for a customer, out for a dealer (`409 insufficient_stock` if it is no
+  longer there). When every line is back, the status becomes `returned`.
+- The customer gets the message in the demo messenger (if they have a phone number) and
+  `messageText` to share; the dealer portal gets a `goods_returned` alert.
+- `409 payment_in_progress` while an eSewa payment for it is still open.
+
+Response: `{ "invoice", "returnRecord", "messageText", "customerMessaged" }`. Every invoice and
+bill also carries `returnedPaisa`, `amountDuePaisa`, `returns` and, on each line,
+`returnedQuantity`.
 
 A bill has the same shape as an invoice, with `dealer` in place of
 `customer` and each line carrying a `match`:

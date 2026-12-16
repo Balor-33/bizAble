@@ -91,8 +91,14 @@ class _TransactionFormState extends State<_TransactionForm> {
 
   bool get _isSale => _type == TransactionType.sale;
 
-  int get _saleTotal =>
-      (int.tryParse(_quantity.text) ?? 0) * (int.tryParse(_price.text) ?? 0);
+  num? get _qty => num.tryParse(_quantity.text.trim());
+
+  int get _saleTotal => ((_qty ?? 0) * (int.tryParse(_price.text) ?? 0)).round();
+
+  String? _positiveQty(String? value) {
+    final n = num.tryParse((value ?? '').trim());
+    return n == null || n <= 0 ? 'Enter an amount above zero.' : null;
+  }
 
   String? _positive(String? value) {
     final n = int.tryParse((value ?? '').trim());
@@ -104,15 +110,16 @@ class _TransactionFormState extends State<_TransactionForm> {
     final TransactionDraft draft;
     if (_isSale) {
       final product = _product!;
-      final quantity = int.parse(_quantity.text.trim());
+      final quantity = _qty!;
       final price = int.parse(_price.text.trim());
+      final shown = product.unit == 'pcs' ? '$quantity' : '$quantity ${product.unit}';
       draft = TransactionDraft(
         type: TransactionType.sale,
-        description: '$quantity × ${product.name}',
+        description: '$shown × ${product.name}',
         category: 'Sale',
-        amount: quantity * price,
+        amount: (quantity * price).round(),
         quantity: quantity,
-        unit: 'item',
+        unit: product.unit,
         unitPrice: price,
         paymentMethod: 'Cash',
         productId: product.id,
@@ -198,10 +205,16 @@ class _TransactionFormState extends State<_TransactionForm> {
                   Expanded(
                     child: TextFormField(
                       controller: _quantity,
-                      decoration: _decoration('Quantity'),
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      validator: _positive,
+                      decoration: _decoration(
+                        _product == null || _product!.unit == 'pcs'
+                            ? 'Quantity'
+                            : 'Quantity (${_product!.unit})',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}')),
+                      ],
+                      validator: _positiveQty,
                       onChanged: (_) => setState(() {}),
                     ),
                   ),

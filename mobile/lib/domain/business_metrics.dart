@@ -14,7 +14,8 @@ class Totals {
       ? Totals(
           sales: sales + t.amount,
           expenses: expenses,
-          saleCount: saleCount + 1,
+          // A refund (a minus sale) lowers the money but is not a sale.
+          saleCount: t.amount > 0 ? saleCount + 1 : saleCount,
         )
       : Totals(
           sales: sales,

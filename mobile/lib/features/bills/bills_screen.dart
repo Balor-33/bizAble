@@ -15,18 +15,26 @@ import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart';
+import '../returns/return_screen.dart';
 
-Future<void> openBills(BuildContext context, AppState appState, {String? billId}) {
+Future<void> openBills(
+  BuildContext context,
+  AppState appState, {
+  String? billId,
+}) {
   appState.speech.stop();
   return Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => BillsScreen(appState: appState, openBillId: billId)),
+    MaterialPageRoute<void>(
+      builder: (_) => BillsScreen(appState: appState, openBillId: billId),
+    ),
   );
 }
 
 /// On a phone, eSewa's app (Intent); elsewhere, the eSewa website (ePay).
 bool get _useEsewaApp =>
     !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 // ------------------------------------------------------------------ List --
 
@@ -74,7 +82,9 @@ class _BillsScreenState extends State<BillsScreen> {
 
   Future<void> _open(Invoice bill) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => BillDetailScreen(appState: app, bill: bill)),
+      MaterialPageRoute<void>(
+        builder: (_) => BillDetailScreen(appState: app, bill: bill),
+      ),
     );
     _load();
   }
@@ -83,11 +93,16 @@ class _BillsScreenState extends State<BillsScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final bills = _bills;
-    final open = bills?.where((b) => b.status == 'pending' || b.status == 'accepted').toList() ?? [];
+    final open =
+        bills
+            ?.where((b) => b.status == 'pending' || b.status == 'accepted')
+            .toList() ??
+        [];
     final closed = bills?.where((b) => !open.contains(b)).toList() ?? [];
     return BizScaffold(
       appState: app,
-      summary: 'Bills from dealers. ${bills == null ? 'Loading.' : '${open.length} need your action.'}',
+      summary:
+          'Bills from dealers. ${bills == null ? 'Loading.' : '${open.length} need your action.'}',
       body: Column(
         children: [
           PageHeader(
@@ -107,7 +122,10 @@ class _BillsScreenState extends State<BillsScreen> {
                 ),
                 children: [
                   if (_error != null)
-                    Text(_error!, style: TextStyle(color: p.error, fontSize: BizType.body))
+                    Text(
+                      _error!,
+                      style: TextStyle(color: p.error, fontSize: BizType.body),
+                    )
                   else if (bills == null)
                     const Padding(
                       padding: EdgeInsets.all(40),
@@ -119,7 +137,10 @@ class _BillsScreenState extends State<BillsScreen> {
                       child: Text(
                         'No bills yet. When a dealer sends you a bill, it appears here.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: p.muted, fontSize: BizType.body),
+                        style: TextStyle(
+                          color: p.muted,
+                          fontSize: BizType.body,
+                        ),
                       ),
                     )
                   else ...[
@@ -155,7 +176,11 @@ class _LineChoice {
 }
 
 class BillDetailScreen extends StatefulWidget {
-  const BillDetailScreen({super.key, required this.appState, required this.bill});
+  const BillDetailScreen({
+    super.key,
+    required this.appState,
+    required this.bill,
+  });
 
   final AppState appState;
   final Invoice bill;
@@ -170,12 +195,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   bool _working = false;
 
   AppState get app => widget.appState;
-  List<Product> get _stockProducts => app.products.where((p) => p.tracksStock).toList();
+  List<Product> get _stockProducts =>
+      app.products.where((p) => p.tracksStock).toList();
 
   Map<String, _LineChoice> _defaultChoices() => {
     for (final line in _bill.lines)
       line.id: _LineChoice(
-        line.match != null && _stockProducts.any((p) => p.id == line.match!.productId)
+        line.match != null &&
+                _stockProducts.any((p) => p.id == line.match!.productId)
             ? 'p:${line.match!.productId}'
             : 'new',
       ),
@@ -196,7 +223,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         for (final line in fresh.lines) {
           final match = line.match;
           final choice = _choices[line.id];
-          if (choice != null && match != null && _stockProducts.any((p) => p.id == match.productId)) {
+          if (choice != null &&
+              match != null &&
+              _stockProducts.any((p) => p.id == match.productId)) {
             choice.value = 'p:${match.productId}';
           }
         }
@@ -219,21 +248,31 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         final quantity = choice.stockQuantity.trim();
         if (needsQuantity && (double.tryParse(quantity) ?? 0) <= 0) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Say how many ${product.unit} of ${product.name} the bill adds.')),
+            SnackBar(
+              content: Text(
+                'Say how many ${product.unit} of ${product.name} the bill adds.',
+              ),
+            ),
           );
           return null;
         }
-        lines.add(AcceptLine(
-          lineId: line.id,
-          action: AcceptAction.addToProduct,
-          productId: product.id,
-          stockQuantity: needsQuantity ? quantity : null,
-        ));
+        lines.add(
+          AcceptLine(
+            lineId: line.id,
+            action: AcceptAction.addToProduct,
+            productId: product.id,
+            stockQuantity: needsQuantity ? quantity : null,
+          ),
+        );
       } else {
-        lines.add(AcceptLine(
-          lineId: line.id,
-          action: choice.value == 'new' ? AcceptAction.createProduct : AcceptAction.noStock,
-        ));
+        lines.add(
+          AcceptLine(
+            lineId: line.id,
+            action: choice.value == 'new'
+                ? AcceptAction.createProduct
+                : AcceptAction.noStock,
+          ),
+        );
       }
     }
     return lines;
@@ -270,8 +309,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           decoration: const InputDecoration(labelText: 'Reason for the dealer'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Not now')),
-          TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Reject')),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Reject'),
+          ),
         ],
       ),
     );
@@ -279,11 +324,25 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     reason.dispose();
     if (ok != true || !mounted) return;
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please give a reason.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Please give a reason.')));
       return;
     }
-    final rejected = await attempt(context, () => app.backend!.invoices.reject(_bill.id, text), done: 'Bill rejected.');
+    final rejected = await attempt(
+      context,
+      () => app.backend!.invoices.reject(_bill.id, text),
+      done: 'Bill rejected.',
+    );
     if (rejected != null && mounted) setState(() => _bill = rejected);
+  }
+
+  Future<void> _return() async {
+    final saved = await openReturn(context, app, _bill, bill: true);
+    if (saved == null || !mounted) return;
+    setState(() => _bill = saved.invoice);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Return saved. ${_bill.party.name} was told.')),
+    );
   }
 
   Future<void> _paidInCash() async {
@@ -300,21 +359,29 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   /// Opens eSewa, then waits here for the payment to finish.
   Future<void> _pay() async {
     setState(() => _working = true);
-    final checkout = await attempt(context, () => app.backend!.invoices.payBill(_bill.id, intent: _useEsewaApp));
+    final checkout = await attempt(
+      context,
+      () => app.backend!.invoices.payBill(_bill.id, intent: _useEsewaApp),
+    );
     if (!mounted) return;
     setState(() => _working = false);
     if (checkout == null) return;
-    final opened = await launchUrl(Uri.parse(checkout.url), mode: LaunchMode.externalApplication);
+    final opened = await launchUrl(
+      Uri.parse(checkout.url),
+      mode: LaunchMode.externalApplication,
+    );
     if (!mounted) return;
     if (!opened) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open eSewa.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Could not open eSewa.')));
       return;
     }
     final status = await showModalBottomSheet<String>(
       context: context,
       isDismissible: false,
       enableDrag: false,
-      builder: (_) => _PaymentWait(appState: app, paymentId: checkout.paymentId),
+      builder: (_) =>
+          _PaymentWait(appState: app, paymentId: checkout.paymentId),
     );
     if (!mounted) return;
     await _reload();
@@ -323,10 +390,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (!mounted) return;
     final message = switch (status) {
       'complete' => 'Paid with eSewa. ${_bill.party.name} has been told.',
-      'failed' || 'canceled' || 'expired' => 'The eSewa payment did not go through.',
+      'failed' ||
+      'canceled' ||
+      'expired' => 'The eSewa payment did not go through.',
       _ => 'eSewa has not confirmed the payment yet. It updates here when it does.',
     };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -337,7 +407,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final accepted = bill.status == 'accepted';
     return BizScaffold(
       appState: app,
-      summary: 'Bill ${bill.title} from ${bill.party.name}, ${Fmt.paisa(bill.totalPaisa)}, ${bill.status}.',
+      summary:
+          'Bill ${bill.title} from ${bill.party.name}, '
+          '${Fmt.paisa(bill.totalPaisa - bill.returnedPaisa)}, ${bill.status}.',
       body: Column(
         children: [
           PageHeader(
@@ -359,14 +431,22 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   Row(children: [StatusChip(bill.status)]),
                   if (bill.rejectReason != null) ...[
                     const SizedBox(height: 8),
-                    Text('Rejected: ${bill.rejectReason}', style: TextStyle(color: p.muted, fontSize: BizType.body)),
+                    Text(
+                      'Rejected: ${bill.rejectReason}',
+                      style: TextStyle(color: p.muted, fontSize: BizType.body),
+                    ),
                   ],
                   const SizedBox(height: 14),
                   InvoiceLines(invoice: bill),
                   if (bill.note != null) ...[
                     const SizedBox(height: 10),
-                    Text(bill.note!, style: TextStyle(color: p.muted, fontSize: BizType.body)),
+                    Text(
+                      bill.note!,
+                      style: TextStyle(color: p.muted, fontSize: BizType.body),
+                    ),
                   ],
+                  if (bill.returns.isNotEmpty)
+                    ReturnHistory(invoice: bill, bill: true),
                   if (pending) ...[
                     const GroupLabel('Into your stock'),
                     for (final line in bill.lines) ...[
@@ -403,7 +483,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   if (accepted) ...[
                     const SizedBox(height: 16),
                     BizButton(
-                      label: 'Pay ${Fmt.paisa(bill.totalPaisa)} with eSewa',
+                      label: 'Pay ${Fmt.paisa(bill.amountDuePaisa)} with eSewa',
                       icon: BizIcons.send,
                       expand: true,
                       onPressed: _working ? null : _pay,
@@ -414,6 +494,16 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       style: BizButtonStyle.secondary,
                       expand: true,
                       onPressed: _working ? null : _paidInCash,
+                    ),
+                  ],
+                  if (bill.canReturn) ...[
+                    SizedBox(height: accepted ? 10 : 16),
+                    BizButton(
+                      label: 'Return items to ${bill.party.name}',
+                      icon: BizIcons.arrow,
+                      style: BizButtonStyle.secondary,
+                      expand: true,
+                      onPressed: _working ? null : _return,
                     ),
                   ],
                   if (_working) ...[
@@ -455,7 +545,11 @@ class _LineChoiceCard extends StatelessWidget {
         children: [
           Text(
             '${line.description} · ${Fmt.qty(line.quantity)} ${line.unit}',
-            style: TextStyle(fontWeight: BizType.bold, fontSize: BizType.body, color: p.text),
+            style: TextStyle(
+              fontWeight: BizType.bold,
+              fontSize: BizType.body,
+              color: p.text,
+            ),
           ),
           if (line.match != null)
             Text(
@@ -471,9 +565,18 @@ class _LineChoiceCard extends StatelessWidget {
             decoration: const InputDecoration(labelText: 'Put it into'),
             items: [
               for (final x in products)
-                DropdownMenuItem(value: 'p:${x.id}', child: Text('Add to ${x.name}')),
-              DropdownMenuItem(value: 'new', child: Text('New product: ${line.description}')),
-              const DropdownMenuItem(value: 'none', child: Text('Not for stock')),
+                DropdownMenuItem(
+                  value: 'p:${x.id}',
+                  child: Text('Add to ${x.name}'),
+                ),
+              DropdownMenuItem(
+                value: 'new',
+                child: Text('New product: ${line.description}'),
+              ),
+              const DropdownMenuItem(
+                value: 'none',
+                child: Text('Not for stock'),
+              ),
             ],
             onChanged: (v) {
               if (v == null) return;
@@ -485,10 +588,13 @@ class _LineChoiceCard extends StatelessWidget {
             const SizedBox(height: 8),
             TextFormField(
               initialValue: choice.stockQuantity,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: 'How many ${product.unit} is that?',
-                helperText: 'The bill counts in ${line.unit}; ${product.name} is counted in ${product.unit}.',
+                helperText:
+                    'The bill counts in ${line.unit}; ${product.name} is counted in ${product.unit}.',
               ),
               onChanged: (v) => choice.stockQuantity = v,
             ),
@@ -528,10 +634,14 @@ class _PaymentWaitState extends State<_PaymentWait> {
 
   Future<void> _check() async {
     try {
-      final status = await widget.appState.backend!.invoices.paymentStatus(widget.paymentId);
+      final status = await widget.appState.backend!.invoices.paymentStatus(
+        widget.paymentId,
+      );
       if (!mounted) return;
       _status = status;
-      if (status != 'initiated' && status != 'ambiguous') Navigator.of(context).pop(status);
+      if (status != 'initiated' && status != 'ambiguous') {
+        Navigator.of(context).pop(status);
+      }
     } on ApiException {
       // Try again on the next tick.
     }
