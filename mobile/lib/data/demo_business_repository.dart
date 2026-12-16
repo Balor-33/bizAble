@@ -2,7 +2,9 @@ import 'dart:math';
 
 import '../domain/business_profile.dart';
 import '../domain/business_transaction.dart';
+import '../domain/invoice.dart';
 import '../domain/product.dart';
+import '../domain/transaction_draft.dart';
 import 'business_repository.dart';
 
 /// Sample business from the design: Sarita Handicrafts in Pokhara.
@@ -66,19 +68,46 @@ class DemoBusinessRepository implements BusinessRepository {
   List<Product> get products => List<Product>.unmodifiable(_products);
 
   @override
-  void addTransaction(BusinessTransaction transaction) {
+  Outstanding get outstanding => const Outstanding();
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<BusinessTransaction> recordDraft(TransactionDraft draft, DateTime now) async {
+    final transaction = BusinessTransaction(
+      id: 'local-${now.microsecondsSinceEpoch}',
+      type: draft.type,
+      description: draft.description,
+      amount: draft.amount,
+      category: draft.category,
+      occurredAt: now,
+      quantity: draft.quantity,
+      unit: draft.unit,
+      unitPrice: draft.unitPrice,
+      paymentMethod: draft.paymentMethod,
+      productId: draft.productId,
+    );
     _transactions.insert(0, transaction);
     _transactions.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    final index = _products.indexWhere((p) => p.id == draft.productId);
+    if (index != -1 && draft.type == TransactionType.sale) {
+      final product = _products[index];
+      final left = product.stock - (draft.quantity ?? 0);
+      _products[index] = product.copyWith(stock: left < 0 ? 0 : left);
+    }
+    return transaction;
   }
 
   @override
-  void updateProduct(Product product) {
+  Future<Product> saveProduct(Product product, {required bool isNew}) async {
     final index = _products.indexWhere((p) => p.id == product.id);
     if (index == -1) {
       _products.add(product);
     } else {
       _products[index] = product;
     }
+    return product;
   }
 
   static List<BusinessTransaction> _seedTransactions(DateTime now) {

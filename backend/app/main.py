@@ -43,6 +43,11 @@ def create_app() -> FastAPI:
     logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s")
     app = FastAPI(title="BizAble API", version="1.0.0", lifespan=lifespan)
     errors.install(app)
+    if settings.allow_dev_login:
+        # Local only: lets `flutter run -d chrome` (any localhost port) call the API.
+        from fastapi.middleware.cors import CORSMiddleware
+        app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+                           allow_methods=["*"], allow_headers=["*"])
 
     @app.middleware("http")
     async def request_log(request: Request, call_next):

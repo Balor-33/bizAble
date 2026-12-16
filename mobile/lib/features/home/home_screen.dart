@@ -9,7 +9,10 @@ import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
+import '../bills/bills_screen.dart';
+import '../invoices/invoices_screen.dart';
 import '../inventory/inventory_screen.dart' show productTint;
+import '../notifications/notifications_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.appState});
@@ -28,7 +31,7 @@ class HomeScreen extends StatelessWidget {
     final low = appState.lowStockProducts;
     final recent = m.todayTransactions.take(3).toList();
 
-    return ListView(
+    final list = ListView(
       padding: EdgeInsets.only(bottom: scrollBottomPadding(context)),
       children: [
         _Header(appState: appState, months: months),
@@ -73,6 +76,10 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (appState.connected) ...[
+                  const SizedBox(height: 14),
+                  _MoneyCards(appState: appState),
+                ],
                 const SizedBox(height: 14),
                 _AssistantBanner(
                   simple: simple,
@@ -137,6 +144,90 @@ class HomeScreen extends StatelessWidget {
         ),
       ],
     );
+    if (!appState.connected) return list;
+    return RefreshIndicator(
+      onRefresh: () async {
+        await appState.refresh();
+        await appState.refreshNotifications();
+      },
+      child: list,
+    );
+  }
+}
+
+/// "To collect" from customers and "To pay" to dealers.
+class _MoneyCards extends StatelessWidget {
+  const _MoneyCards({required this.appState});
+
+  final AppState appState;
+
+  void _open(BuildContext context, bool invoices) {
+    if (!appState.canInvoice) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Invoices and dealer bills need a Google account.'),
+          action: SnackBarAction(
+            label: 'Profile',
+            onPressed: () => appState.selectTab(MainTab.profile),
+          ),
+        ),
+      );
+      return;
+    }
+    invoices ? openInvoices(context, appState) : openBills(context, appState);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final o = appState.outstanding;
+    Widget card(String label, int paisa, String note, (Color, Color) tint, BizIcons icon, bool invoices) =>
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: '$label, ${Fmt.paisa(paisa)}, $note',
+            excludeSemantics: true,
+            child: BizCard(
+              shadow: true,
+              onTap: () => _open(context, invoices),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  IconTile(icon: icon, background: tint.$1, foreground: tint.$2, size: 34, iconSize: 19),
+                  const SizedBox(height: 10),
+                  Text(label, style: TextStyle(color: p.muted, fontSize: BizType.readable)),
+                  const SizedBox(height: 2),
+                  Text(
+                    Fmt.paisa(paisa),
+                    style: TextStyle(color: p.text, fontSize: 19, fontWeight: BizType.bold),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(note, style: TextStyle(color: p.muted, fontSize: 13)),
+                ],
+              ),
+            ),
+          ),
+        );
+    final collect = card(
+      'To collect',
+      o.toCollectPaisa,
+      '${o.invoiceCount} unpaid ${o.invoiceCount == 1 ? 'invoice' : 'invoices'}',
+      (p.successLight, p.success),
+      BizIcons.send,
+      true,
+    );
+    final pay = card(
+      'To pay',
+      o.toPayPaisa,
+      '${o.billCount} ${o.billCount == 1 ? 'bill' : 'bills'} from dealers',
+      (p.yellowLight, p.yellowText),
+      BizIcons.box,
+      false,
+    );
+    if (appState.largeText) {
+      return Column(children: [Row(children: [collect]), const SizedBox(height: 10), Row(children: [pay])]);
+    }
+    return Row(children: [collect, const SizedBox(width: 10), pay]);
   }
 }
 
@@ -191,8 +282,12 @@ class _Header extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Guest mode · Sample business',
+                        Text(
+                          !appState.connected
+                              ? 'Guest mode · Sample business'
+                              : appState.isGuest
+                              ? 'Guest · ${appState.business.name}'
+                              : appState.business.name,
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: BizType.readable,
@@ -219,8 +314,12 @@ class _Header extends StatelessWidget {
                     icon: BizIcons.bell,
                     label: 'Notifications',
                     light: true,
-                    badge: appState.lowStockProducts.isNotEmpty,
-                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                    badge: appState.connected
+                        ? appState.unreadNotifications > 0
+                        : appState.lowStockProducts.isNotEmpty,
+                    onPressed: () => appState.connected
+                        ? openNotifications(context, appState)
+                        : ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           appState.lowStockProducts.isEmpty
@@ -672,7 +771,7 @@ class _AlertCard extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: 'Only ${product.stock} left',
+                        text: 'Only ${product.stockLabel} left',
                         style: TextStyle(
                           color: p.yellowText,
                           fontWeight: BizType.bold,

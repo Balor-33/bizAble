@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
+import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
+import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
 
 /// Three-step welcome: language, accessibility presets, then sign up or
@@ -20,7 +22,21 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  int _step = 0;
+  late int _step = widget.appState.needsBusiness ? 2 : 0;
+  final _devEmail = TextEditingController(text: 'owner@example.com');
+  final _businessForm = GlobalKey<FormState>();
+  final _businessName = TextEditingController();
+  late final _ownerName = TextEditingController(text: widget.appState.user?.name ?? '');
+  final _location = TextEditingController();
+
+  @override
+  void dispose() {
+    _devEmail.dispose();
+    _businessName.dispose();
+    _ownerName.dispose();
+    _location.dispose();
+    super.dispose();
+  }
 
   AppState get app => widget.appState;
 
@@ -32,8 +48,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String get _stepSpeech => [
     'Welcome to BizAble. Choose a language and continue.',
     'Choose your accessibility presets. You can combine High Contrast, Voice Assisted, and Simplified.',
-    'Your setup uses ${app.presetSummary}. Google sign-up is not connected. '
-        'Choose Continue as guest to explore the sample dashboard without an account.',
+    app.needsBusiness
+        ? 'Tell us about your business: its name, your name, and where it is.'
+        : app.connected
+        ? 'Your setup uses ${app.presetSummary}. Sign in with Google to keep your records '
+              'and send invoices, or continue as a guest to try a sample business.'
+        : 'Your setup uses ${app.presetSummary}. Google sign-up is not connected. '
+              'Choose Continue as guest to explore the sample dashboard without an account.',
   ][_step];
 
   @override
@@ -137,6 +158,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ...switch (_step) {
                         0 => _languageStep(context),
                         1 => _presetStep(context),
+                        _ when app.needsBusiness => _businessStep(context),
+                        _ when app.connected => _signInStep(context),
                         _ => _readyStep(context),
                       },
                     ],
@@ -147,7 +170,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(height: 20),
                       Row(
                         children: [
-                          if (_step > 0)
+                          if (_step > 0 && !app.busy)
                             BizButton(
                               label: 'Back',
                               style: BizButtonStyle.ghost,
@@ -240,6 +263,168 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
     PresetOptions(appState: app),
   ];
+
+  Future<void> _signIn(Future<void> Function() signIn) async {
+    app.speech.stop();
+    await attempt(context, signIn);
+  }
+
+  Widget _setupSummary(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: p.tealLight,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          BizIcon(BizIcons.accessibility, color: p.teal),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your setup',
+                  style: TextStyle(fontWeight: BizType.bold, color: p.teal, fontSize: BizType.body),
+                ),
+                Text(
+                  '${app.language.label} · ${app.presetSummary}',
+                  style: TextStyle(color: p.muted, fontSize: BizType.body),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// With a backend: Google, guest, and (local builds) dev sign-in.
+  List<Widget> _signInStep(BuildContext context) {
+    final p = context.palette;
+    final busy = app.busy;
+    final google = app.backend!.auth.googleAvailable;
+    return [
+      ..._intro(
+        'Ready for you',
+        'Get started with BizAble',
+        'Sign in with Google to keep your records safe and send invoices. '
+            'Or try BizAble as a guest with a sample business.',
+      ),
+      if (google) ...[
+        BizButton(
+          label: 'Sign in with Google',
+          icon: BizIcons.profile,
+          trailingIcon: BizIcons.arrow,
+          expand: true,
+          onPressed: busy ? null : () => _signIn(app.signInWithGoogle),
+        ),
+        const SizedBox(height: 12),
+      ],
+      BizButton(
+        label: 'Continue as guest',
+        style: google ? BizButtonStyle.secondary : BizButtonStyle.primary,
+        icon: BizIcons.profile,
+        expand: true,
+        onPressed: busy ? null : () => _signIn(app.continueAsGuest),
+      ),
+      const SizedBox(height: 12),
+      Text(
+        'A guest gets a sample business on this phone. Sign in with Google '
+        'later to keep it, send invoices and receive bills from dealers.',
+        style: TextStyle(color: p.muted, fontSize: BizType.body),
+      ),
+      if (ApiConfig.devLogin) ...[
+        const SizedBox(height: 18),
+        GroupLabel('Developer sign-in (local server only)'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _devEmail,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'Email'),
+        ),
+        const SizedBox(height: 8),
+        BizButton(
+          label: 'Sign in with this email',
+          style: BizButtonStyle.small,
+          onPressed: busy
+              ? null
+              : () => _signIn(() => app.devSignIn(_devEmail.text.trim(), '')),
+        ),
+      ],
+      if (busy) ...[
+        const SizedBox(height: 18),
+        Center(child: CircularProgressIndicator(color: p.teal)),
+      ],
+      const SizedBox(height: 18),
+      _setupSummary(context),
+    ];
+  }
+
+  /// After a first Google sign-in: name the business.
+  List<Widget> _businessStep(BuildContext context) {
+    final p = context.palette;
+    String? required(String? v) =>
+        v == null || v.trim().isEmpty ? 'Please fill this in' : null;
+    return [
+      ..._intro(
+        'Almost done',
+        'About your business',
+        'This shows on your invoices and dashboard. You can change it later in Profile.',
+      ),
+      Form(
+        key: _businessForm,
+        child: Column(
+          children: [
+            TextFormField(
+              controller: _businessName,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Business name', hintText: 'Sarita Handicrafts'),
+              validator: required,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _ownerName,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Your name'),
+              validator: required,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _location,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Location', hintText: 'Pokhara, Nepal'),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 18),
+      BizButton(
+        label: 'Open my dashboard',
+        trailingIcon: BizIcons.arrow,
+        expand: true,
+        onPressed: app.busy
+            ? null
+            : () {
+                if (!_businessForm.currentState!.validate()) return;
+                _signIn(
+                  () => app.createBusiness(
+                    name: _businessName.text.trim(),
+                    ownerName: _ownerName.text.trim(),
+                    location: _location.text.trim(),
+                  ),
+                );
+              },
+      ),
+      if (app.busy) ...[
+        const SizedBox(height: 18),
+        Center(child: CircularProgressIndicator(color: p.teal)),
+      ],
+    ];
+  }
 
   List<Widget> _readyStep(BuildContext context) {
     final p = context.palette;

@@ -6,6 +6,7 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/product.dart';
+import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 
@@ -44,9 +45,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (_) => _ProductSheet(product: product),
     );
     if (saved == null || !mounted) return;
-    app.updateProduct(saved);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${saved.name} saved.')));
+    await attempt(context, () => app.saveProduct(saved), done: '${saved.name} saved.');
   }
 
   @override
@@ -214,7 +213,7 @@ class _ProductCard extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            '${product.name}, ${Fmt.spokenRs(product.price)}, ${product.stock} in stock, '
+            '${product.name}, ${Fmt.spokenRs(product.price)}, ${product.stockLabel} in stock, '
             '${low ? 'low stock' : 'in stock'}.',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -323,7 +322,7 @@ class _ProductCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            '${product.stock} in stock · ${low ? 'Low stock' : 'In stock'}',
+                            '${product.stockLabel} in stock · ${low ? 'Low stock' : 'In stock'}',
                             style: TextStyle(
                               color: stockColor,
                               fontSize: BizType.readable,
@@ -357,7 +356,7 @@ class _ProductSheetState extends State<_ProductSheet> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _price;
-  late int _stock;
+  late num _stock;
 
   @override
   void initState() {

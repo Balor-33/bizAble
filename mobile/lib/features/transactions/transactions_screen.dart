@@ -6,6 +6,7 @@ import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/business_metrics.dart';
 import '../../domain/business_transaction.dart';
+import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
@@ -61,9 +62,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _add() async {
     final draft = await showTransactionForm(context, appState: app);
     if (draft == null || !mounted) return;
-    app.recordDraft(draft);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${draft.description} saved.')));
+    await attempt(context, () => app.recordDraft(draft), done: '${draft.description} saved.');
   }
 
   Future<void> _chooseFilter() async {

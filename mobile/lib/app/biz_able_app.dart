@@ -4,6 +4,7 @@ import '../features/onboarding/onboarding_screen.dart';
 import 'app_state.dart';
 import 'biz_able_theme.dart';
 import 'main_shell.dart';
+import '../ui/widgets.dart';
 
 class BizAbleApp extends StatelessWidget {
   const BizAbleApp({super.key, required this.appState});
@@ -30,9 +31,56 @@ class BizAbleApp extends StatelessWidget {
             child: child ?? const SizedBox.shrink(),
           );
         },
-        home: appState.onboarded
-            ? MainShell(appState: appState)
-            : OnboardingScreen(appState: appState),
+        home: switch (appState.status) {
+          AppStatus.starting => const _Launch(),
+          AppStatus.failed => _Launch(error: appState.startError, onRetry: appState.start),
+          AppStatus.ready when appState.onboarded => MainShell(appState: appState),
+          AppStatus.ready => OnboardingScreen(appState: appState),
+        },
+      ),
+    );
+  }
+}
+
+/// While a saved sign-in is checked, or when the server could not be reached.
+class _Launch extends StatelessWidget {
+  const _Launch({this.error, this.onRetry});
+
+  final String? error;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const LogoMark(size: 64),
+                const SizedBox(height: 20),
+                if (error == null) ...[
+                  Semantics(
+                    label: 'Opening BizAble',
+                    child: CircularProgressIndicator(color: p.teal),
+                  ),
+                ] else ...[
+                  Text(
+                    error!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: p.text, fontSize: BizType.body),
+                  ),
+                  const SizedBox(height: 16),
+                  BizButton(label: 'Try again', onPressed: onRetry),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

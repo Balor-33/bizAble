@@ -13,6 +13,7 @@ class BusinessTransaction {
     this.unitPrice,
     this.paymentMethod,
     this.productId,
+    this.invoiceId,
   });
 
   final String id;
@@ -24,11 +25,14 @@ class BusinessTransaction {
 
   final String category;
   final DateTime occurredAt;
-  final int? quantity;
+  final num? quantity;
   final String? unit;
   final int? unitPrice;
   final String? paymentMethod;
 
   /// Inventory product this line refers to, when it is a product sale.
   final String? productId;
+
+  /// Set when this sale or expense came from a paid invoice or bill.
+  final String? invoiceId;
 }

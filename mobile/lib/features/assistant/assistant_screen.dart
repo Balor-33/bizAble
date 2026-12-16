@@ -8,6 +8,7 @@ import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/transaction_draft.dart';
+import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/widgets.dart';
@@ -135,7 +136,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       return _ReplyTurn(
         low.isEmpty
             ? 'All your products are in stock.'
-            : 'Running low: ${low.map((p) => '${p.name} (${p.stock} left)').join(', ')}.',
+            : 'Running low: ${low.map((p) => '${p.name} (${p.stockLabel} left)').join(', ')}.',
       );
     }
     return _ReplyTurn(
@@ -157,8 +158,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
         '${d.description}, ${Fmt.grouped(d.amount)} rupees.';
   }
 
-  void _confirm(_DraftTurn turn) {
-    app.recordDraft(turn.draft);
+  Future<void> _confirm(_DraftTurn turn) async {
+    final saved = await attempt(context, () => app.recordDraft(turn.draft));
+    if (saved == null || !mounted) return;
     setState(() => turn.status = _DraftStatus.confirmed);
     _scrollToEnd();
   }

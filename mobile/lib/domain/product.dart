@@ -9,26 +9,41 @@ class Product {
     required this.stock,
     required this.visual,
     this.lowStockThreshold = 5,
+    this.unit = 'pcs',
+    this.tracksStock = true,
   });
 
   final String id;
   final String name;
 
-  /// Selling price per item in whole rupees.
+  /// Selling price per unit in whole rupees.
   final int price;
 
-  final int stock;
+  /// How many are in stock, in [unit]. Can be a decimal (2.5 kg); a whole
+  /// number is an `int`, so it reads "3", not "3.0".
+  final num stock;
   final ProductVisual visual;
-  final int lowStockThreshold;
+  final num lowStockThreshold;
 
-  bool get isLowStock => stock <= lowStockThreshold;
+  /// pcs, kg, l, hour, … (the backend's units).
+  final String unit;
 
-  Product copyWith({String? name, int? price, int? stock}) => Product(
+  /// False for services such as an hour of work.
+  final bool tracksStock;
+
+  bool get isLowStock => tracksStock && stock <= lowStockThreshold;
+
+  /// "3" for pieces, "2.5 kg" otherwise.
+  String get stockLabel => unit == 'pcs' ? '$stock' : '$stock $unit';
+
+  Product copyWith({String? name, int? price, num? stock, num? lowStockThreshold}) => Product(
     id: id,
     name: name ?? this.name,
     price: price ?? this.price,
     stock: stock ?? this.stock,
     visual: visual,
-    lowStockThreshold: lowStockThreshold,
+    lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
+    unit: unit,
+    tracksStock: tracksStock,
   );
 }

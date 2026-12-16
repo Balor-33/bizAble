@@ -662,6 +662,9 @@ These routes are served at the root of the service, outside `/v1`.
 
 ## What the app has to change when this lands
 
+Done in `mobile/` except item 5 (the assistant and marketing endpoints are
+not built yet) and item 7's `tracksStock` editing. See `mobile/README.md`.
+
 1. Add an `http` client and an `ApiBusinessRepository`. Make the repository
    methods `Future`-based, and show loading and error states in the
    screens (they currently read synchronously).
