@@ -1,8 +1,9 @@
 """Payment status for the app, the public pay API and eSewa's return addresses."""
 
+from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -11,7 +12,7 @@ from ..config import get_settings
 from ..deps import GoogleBiz, Session
 from ..errors import AppError, not_found
 from ..models import Business, Invoice, Payment
-from ..schemas.common import OutModel, iso
+from ..schemas.common import CamelModel, OutModel, iso
 from ..schemas.invoices import PaymentOut
 from ..services import esewa, invoices, money, payments, push
 from ..services.ratelimit import limit
@@ -68,10 +69,17 @@ class PublicInvoice(OutModel):
     can_pay: bool
 
 
-class EsewaForm(OutModel):
+class StartIn(CamelModel):
+    # "epay": eSewa's web checkout. "intent": opens the eSewa app (phones).
+    flow: Literal["epay", "intent"] = "epay"
+
+
+class EsewaStart(OutModel):
     payment_id: str
-    form_url: str
-    fields: dict[str, str]
+    flow: str
+    form_url: str | None = None          # ePay: post `fields` here
+    fields: dict[str, str] | None = None
+    deeplink: str | None = None          # Intent: open this
 
 
 async def invoice_by_token(session, token: str, *, lock: bool = False) -> tuple[Invoice, Business]:
@@ -109,7 +117,7 @@ async def refresh_open_attempts(session, invoice_id: UUID) -> list:
     """The pay page asks; check any open attempt (at most every 5 s each)."""
     ids = (await session.execute(
         select(Payment.id).where(Payment.invoice_id == invoice_id, Payment.status.in_(payments.OPEN),
-                                 Payment.provider == "esewa")
+                                 Payment.provider.in_(payments.ESEWA))
     )).scalars().all()
     notes = []
     for pid in ids:
@@ -129,14 +137,20 @@ async def public_invoice(token: str, request: Request, session: Session,
     return public_out(invoice, business)
 
 
-@router.post("/public/pay/{token}/esewa", response_model=EsewaForm, status_code=201)
-async def public_start_esewa(token: str, request: Request, session: Session) -> EsewaForm:
+@router.post("/public/pay/{token}/esewa", response_model=EsewaStart, status_code=201)
+async def public_start_esewa(token: str, request: Request, session: Session,
+                             body: StartIn | None = Body(None)) -> EsewaStart:
     limit(request, "public-pay", 20)
-    invoice, _ = await invoice_by_token(session, token, lock=True)
-    payment = await payments.start_esewa(session, invoice, user_id=None)
+    flow = body.flow if body else "epay"
+    invoice, business = await invoice_by_token(session, token, lock=True)
+    payment = await payments.start_esewa(session, invoice, user_id=None, flow=flow)
+    properties = payments.intent_properties(invoice, business.name)
     await session.commit()
-    return EsewaForm(payment_id=str(payment.id), form_url=esewa.form_url(),
-                     fields=esewa.form_fields(str(payment.id), payment.amount_paisa))
+    if flow == "intent":
+        deeplink = await payments.book_intent(session, payment.id, properties)
+        return EsewaStart(payment_id=str(payment.id), flow=flow, deeplink=deeplink)
+    return EsewaStart(payment_id=str(payment.id), flow=flow, form_url=esewa.form_url(),
+                      fields=esewa.form_fields(str(payment.id), payment.amount_paisa))
 
 
 # ---- eSewa's return addresses ------------------------------------------------------------------
@@ -166,6 +180,34 @@ async def esewa_success(payment_id: UUID, request: Request, session: Session,
     result = "paid" if payment.status == "complete" and not payment.needs_refund else "pending"
     if payment.status in ("failed", "canceled", "expired"):
         result = "failed"
+    return await _back_to_pay_page(session, payment_id, result)
+
+
+@router.post("/payments/esewa/intent/callback/{payment_id}")
+async def esewa_intent_callback(payment_id: UUID, request: Request, session: Session,
+                                background: BackgroundTasks, body: dict[str, Any] = Body(...)) -> dict:
+    """eSewa (Intent) reports how a payment ended. A forged signature stops here; the status
+    API still decides."""
+    limit(request, "esewa-return", 60)
+    await payments.record_callback(session, payment_id, esewa.check_callback(body))
+    _, notes = await payments.reconcile(session, payment_id)
+    background.add_task(push.dispatch, [n.id for n in notes])
+    return {"received": True}
+
+
+@router.get("/payments/esewa/intent/return/{payment_id}")
+async def esewa_intent_return(payment_id: UUID, request: Request, session: Session,
+                              background: BackgroundTasks) -> RedirectResponse:
+    """Where the eSewa app sends the payer back to."""
+    limit(request, "esewa-return", 30)
+    payment, notes = await payments.reconcile(session, payment_id)
+    background.add_task(push.dispatch, [n.id for n in notes])
+    if payment is None:
+        raise not_found("payment")
+    result = {"complete": "paid", "canceled": "cancelled", "failed": "failed",
+              "expired": "failed"}.get(payment.status, "pending")
+    if payment.needs_refund:
+        result = "pending"
     return await _back_to_pay_page(session, payment_id, result)
 
 

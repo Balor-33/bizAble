@@ -23,16 +23,9 @@ services:
         sync: false
       - key: PUBLIC_BASE_URL
         sync: false
-      - key: PAYMENT_PROVIDER
-        value: esewa
-      - key: ESEWA_PRODUCT_CODE
-        value: EPAYTEST
-      - key: ESEWA_SECRET_KEY
-        sync: false
-      - key: ESEWA_FORM_URL
-        value: https://rc-epay.esewa.com.np/api/epay/main/v2/form
-      - key: ESEWA_STATUS_URL
-        value: https://rc.esewa.com.np/api/epay/transaction/status/
+      # standin until eSewa's test servers are reachable, then test.
+      - key: ESEWA_MODE
+        value: standin
       - key: FIREBASE_CREDENTIALS_FILE
         value: /etc/secrets/firebase.json
       - key: DEMO_MODE

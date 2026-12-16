@@ -437,7 +437,7 @@ the dealer takes back while pending becomes `withdrawn`.
 | `POST` | `/bills/{id}/accept` | Accept it and add its lines to stock. With `"payNow": true` the response also has an eSewa checkout link |
 | `POST` | `/bills/{id}/reject` | `{ "reason": "Wrong quantity" }`. Nothing changes in stock |
 | `POST` | `/bills/{id}/mark-paid` | Paid in cash: `{ "method": "cash" }` |
-| `POST` | `/bills/{id}/payments/esewa` | Start paying with eSewa; returns `{ "paymentId", "checkoutUrl" }` |
+| `POST` | `/bills/{id}/payments/esewa` | Start paying with eSewa; returns `{ "paymentId", "flow", "checkoutUrl" }`. `?flow=intent` books with eSewa and `checkoutUrl` opens the eSewa app |
 
 A bill has the same shape as an invoice, with `dealer` in place of
 `customer` and each line carrying a `match`:
@@ -473,9 +473,14 @@ A bill has the same shape as an invoice, with `dealer` in place of
 
 ## 12. Payments with eSewa — pay page, invoice and bill screens
 
-The pilot uses **eSewa ePay v2 in eSewa's test environment**. ePay is a web
-checkout: the payer's browser sends a signed form to eSewa, the payer logs
-in with an eSewa ID, and eSewa sends the browser back to BizAble. The QR on
+The pilot uses eSewa's two flows. **ePay** is a web checkout for computers:
+the payer's browser sends a signed form to eSewa, the payer logs in with an
+eSewa ID, and eSewa sends the browser back to BizAble. **Intent** is for
+phones: BizAble books the payment with eSewa and gets a link that opens the
+eSewa app, where the payer enters their MPIN; eSewa then calls BizAble back.
+Until eSewa's test servers can be reached, both go to BizAble's own stand-in
+for eSewa (`ESEWA_MODE=standin`, see `backend/README.md`), which follows
+eSewa's published rules. The QR on
 an invoice holds BizAble's pay link, which a phone camera opens. It is not
 a merchant QR for the eSewa app's scanner, which needs a registered
 merchant.
@@ -486,12 +491,15 @@ merchant.
    message, an owner from the **Pay** button on a bill or the dealer's QR.
 2. The pay page shows the business, bill number, items, total and status.
    **Pay with eSewa** asks the server for a new payment attempt with its own
-   `transaction_uuid`, then sends the signed form to eSewa.
-3. eSewa sends the browser to `success_url` with `?data=<base64 JSON>`, or
-   to `failure_url`.
-4. The server decodes `data`, checks its signature, then asks eSewa's
-   status API. Only `COMPLETE` with the same `transaction_uuid` and total
-   counts. **The redirect alone never marks anything paid.**
+   `transaction_uuid`. On a phone browser it uses Intent and opens the
+   returned link; anywhere else it sends ePay's signed form.
+3. ePay sends the browser to `success_url` with `?data=<base64 JSON>`, or to
+   `failure_url`. Intent posts a signed callback to BizAble and sends the
+   payer to the return address.
+4. The server checks the signature of `data` or the callback, then asks
+   eSewa's status API. Only ePay `COMPLETE` (same `transaction_uuid` and
+   total) or Intent `SUCCESS` counts. **A redirect or callback alone never
+   marks anything paid.**
 5. One database transaction marks the attempt complete and the invoice or
    bill paid, records the sale or expense, and queues the alerts. Then the
    push goes out.
@@ -502,7 +510,9 @@ merchant.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/public/pay/{token}` | The invoice or bill for the pay page. No sign-in |
-| `POST` | `/public/pay/{token}/esewa` | Start an attempt; returns `{ "paymentId", "formUrl", "fields": {…} }` |
+| `POST` | `/public/pay/{token}/esewa` | Start an attempt. Body `{ "flow": "epay" }` (default) returns `{ "paymentId", "flow", "formUrl", "fields": {…} }`; `{ "flow": "intent" }` returns `{ "paymentId", "flow", "deeplink" }` |
+| `POST` | `/payments/esewa/intent/callback/{paymentId}` | eSewa's Intent callback. Checks its signature, keeps it, asks the status API |
+| `GET` | `/payments/esewa/intent/return/{paymentId}` | Where the eSewa app sends the payer back. Asks the status API, then sends the browser to the pay page |
 | `GET` | `/payments/esewa/success/{paymentId}` | eSewa's return. Checks the `?data=` signature, asks the status API, then sends the browser back to the pay page |
 | `GET` | `/payments/esewa/failure/{paymentId}` | Asks the status API; an attempt eSewa never saw becomes `canceled`. Then sends the browser back |
 | `GET` | `/payments/{id}` | Status of one attempt. The app checks it after the browser closes |
@@ -529,15 +539,22 @@ Form fields sent to eSewa:
 | `signed_field_names` | `total_amount,transaction_uuid,product_code` |
 | `signature` | Base64 of HMAC-SHA256 over `total_amount=990.00,transaction_uuid=…,product_code=EPAYTEST` with `ESEWA_SECRET_KEY` |
 
-The test form is posted to `https://rc-epay.esewa.com.np/api/epay/main/v2/form`.
-Status checks go to
+With `ESEWA_MODE=test` the form is posted to
+`https://rc-epay.esewa.com.np/api/epay/main/v2/form` and status checks go to
 `https://rc.esewa.com.np/api/epay/transaction/status/?product_code=…&total_amount=…&transaction_uuid=…`.
-Status values include `COMPLETE`, `PENDING`, `FULL_REFUND`,
-`PARTIAL_REFUND`, `AMBIGUOUS`, `NOT_FOUND` and `CANCELED`. **Confirm these
-URLs, the signed fields and the test eSewa IDs on
-[developer.esewa.com.np](https://developer.esewa.com.np) before building.**
-They come from eSewa integration guides, because eSewa's own ePay v2 page
-could not be opened when this was written.
+ePay status values: `COMPLETE`, `PENDING`, `FULL_REFUND`, `PARTIAL_REFUND`,
+`AMBIGUOUS`, `NOT_FOUND` and `CANCELED`.
+
+Intent (`ESEWA_MODE=test`: `https://rc-checkout.esewa.com.np/api/client/intent/payment/{book,status,cancel}`):
+
+| Step | What BizAble sends |
+| --- | --- |
+| Book | `product_code` (`INTENT`), `amount` (a JSON number: `800`, `990.5`), `transaction_uuid`, `callback_url`, `redirect_url`, `properties` (`bill_number`, `pay_to`), signed over `product_code,amount,transaction_uuid` with `ESEWA_INTENT_KEY` |
+| Status | `booking_id`, `product_code`, `correlation_id`, signed over those three |
+
+Intent status values: `BOOKED`, `PENDING`, `SUCCESS`, `FAILED`, `CANCELED`
+and `REVERTED`. eSewa's callback is signed over
+`product_code,amount,reference_code,correlation_id,status`.
 
 **Rules**
 

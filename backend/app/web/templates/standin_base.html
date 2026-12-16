@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Simulated eSewa{% endblock %}</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <style>
+    .standin-top { background: #2b2f36; color: #fff; padding: 12px 18px; display: flex; align-items: center; gap: 10px; }
+    .standin-top b { font-size: 16px; }
+    .standin-top span { font-size: 12px; opacity: .8; margin-left: auto; }
+    .field { margin-bottom: 12px; }
+    .hint { background: #f1f3f7; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 14px; }
+    details { margin: 6px 0 14px; font-size: 14px; }
+    details summary { cursor: pointer; color: var(--muted); }
+    details select { margin-top: 8px; }
+    .big { font-size: 30px; font-weight: 800; letter-spacing: -.02em; margin: 6px 0; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; margin: 10px 0 0; }
+    dt { color: var(--muted); } dd { margin: 0; }
+    .row { align-items: stretch; }
+  </style>
+</head>
+<body>
+  <div class="standin-top"><b>{% block heading %}Simulated eSewa{% endblock %}</b><span>Stand-in for eSewa's test servers · no real money</span></div>
+  <main class="narrow">{% block body %}{% endblock %}</main>
+</body>
+</html>

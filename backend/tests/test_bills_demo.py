@@ -104,7 +104,7 @@ async def test_only_accepted_bills_can_be_paid_and_pay_now(client, owner, dealer
     payment = r.json()["payment"]
     assert payment["checkoutUrl"] == f"http://test/pay/checkout/{payment['paymentId']}"
     page = await client.get(f"/pay/checkout/{payment['paymentId']}")
-    assert page.status_code == 200 and "rc-epay.esewa.com.np" in page.text
+    assert page.status_code == 200 and "/esewa-standin/api/epay/main/v2/form" in page.text
     r = await client.post(f"/v1/bills/{bill['id']}/mark-paid", json={"method": "cash"}, headers=owner)
     assert r.json()["status"] == "paid" and r.json()["paymentMethod"] == "cash"
 

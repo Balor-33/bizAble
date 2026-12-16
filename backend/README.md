@@ -25,9 +25,9 @@ copy .env.example .env      # then fill in DATABASE_URL and JWT_SECRET
 .venv\Scripts\uvicorn app.main:app --reload
 ```
 
-Open <http://localhost:8000/demo>. With `PAYMENT_PROVIDER=simulator` (the
-`.env.example` default), payments go through a local stand-in page instead
-of eSewa, so the whole demo works offline.
+Open <http://localhost:8000/demo>. With `ESEWA_MODE=standin` (the
+`.env.example` default), payments go to this server's stand-in for eSewa,
+so the whole demo works without eSewa. See [eSewa](#esewa).
 
 ### Signing in without Google
 
@@ -87,7 +87,8 @@ unless `DEMO_MODE=true`.
      `https://bizable-api.onrender.com`. Pay links and eSewa's return
      addresses are built from it.
    - `GOOGLE_CLIENT_IDS`: the Android and web client IDs, separated by commas.
-   - `ESEWA_SECRET_KEY`: eSewa's test key.
+   - `ESEWA_MODE` is `standin` in the blueprint. Change it to `test` once
+     eSewa's test servers answer; no other change is needed.
 3. For push, add the Firebase service-account key as a **secret file** named
    `firebase.json`. Render puts it at `/etc/secrets/firebase.json`. Without
    it, notifications are still saved and listed; they are just not pushed.
@@ -106,8 +107,10 @@ unless `DEMO_MODE=true`.
 | `GOOGLE_CLIENT_IDS` | Accepted Google OAuth client IDs, comma-separated |
 | `ALLOW_DEV_LOGIN` | `true` enables `POST /v1/auth/dev`. Local only |
 | `PUBLIC_BASE_URL` | Base of pay links, QR codes and eSewa return addresses |
-| `PAYMENT_PROVIDER` | `esewa` (ePay v2) or `simulator` (local stand-in page) |
-| `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY`, `ESEWA_FORM_URL`, `ESEWA_STATUS_URL` | eSewa test settings |
+| `ESEWA_MODE` | `standin` (this server's stand-in), `test` (eSewa's test servers) or `live` |
+| `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY` | ePay merchant code and key. Empty key: eSewa's published test key |
+| `ESEWA_INTENT_PRODUCT_CODE`, `ESEWA_INTENT_KEY` | Intent merchant code and key. Empty key: eSewa's published test key |
+| `ESEWA_FORM_URL`, `ESEWA_STATUS_URL`, `ESEWA_INTENT_URL` | Optional overrides of the addresses `ESEWA_MODE` picks |
 | `PAYMENT_EXPIRY_MINUTES` | How long an unfinished payment attempt stays open (60) |
 | `FIREBASE_CREDENTIALS_FILE` | Path to the Firebase service-account key |
 | `DEMO_MODE` | `true` mounts `/demo` and allows `seed --reset` |
@@ -116,20 +119,42 @@ unless `DEMO_MODE=true`.
 
 ## eSewa
 
-The form signing follows ePay v2 and reproduces eSewa's published example
-signature (see `tests/test_money.py`). These details still need checking
-against [developer.esewa.com.np](https://developer.esewa.com.np) before a
-demo on eSewa's test environment:
+Two eSewa flows, both checked against eSewa's
+[ePay](https://developer.esewa.com.np/pages/Epay) and
+[Intent](https://developer.esewa.com.np/pages/Intent) pages (December 2026):
 
-- The form and status URLs in `.env.example` and `render.yaml`.
-- The status values: `COMPLETE`, `PENDING`, `NOT_FOUND`, `CANCELED`,
-  `AMBIGUOUS`, `FULL_REFUND` and `PARTIAL_REFUND`.
-- The test eSewa IDs and password used on the checkout page.
+- **ePay**, the web checkout, on computers. The browser posts a signed form;
+  eSewa sends it back to `/v1/payments/esewa/success|failure/{paymentId}`.
+- **Intent**, on phones. The server books the payment and gets a link that
+  opens the eSewa app; eSewa calls `/v1/payments/esewa/intent/callback/{paymentId}`
+  and sends the payer to `/v1/payments/esewa/intent/return/{paymentId}`.
 
-The return addresses carry the payment id in the path
-(`/v1/payments/esewa/success/{paymentId}`), because eSewa adds its own
-`?data=` to the success address. A redirect never marks anything paid on its
-own: the status API decides.
+The pay page picks the flow the way eSewa's guide does: a phone browser uses
+Intent (with a link to use the website instead), anything else uses ePay. In
+both, redirects and callbacks are only recorded: **eSewa's status API decides**
+whether a payment counts.
+
+### The stand-in
+
+eSewa's test servers (`rc-*.esewa.com.np`) were refusing all connections
+when this was built, so `ESEWA_MODE=standin` points both flows at
+`/esewa-standin`, a stand-in that follows the same published rules: the same
+endpoints and fields, the same signatures with eSewa's published test keys,
+the same status words, the same signed `?data=` reply and Intent callback.
+BizAble calls it over HTTP exactly as it calls eSewa, so `ESEWA_MODE=test`
+switches to eSewa with no code change. Its pages say "Simulated eSewa" and
+use no eSewa branding.
+
+- Test login: eSewa ID `9711111111` (or `…112`, `…113`), MPIN `1122`, as
+  eSewa publishes.
+- **Test scenario** on its pages: the payment succeeds, stays pending and
+  completes after 2 minutes, or fails. Cancel is a button.
+- It keeps its records in the `esewa_standin` table.
+
+Still to confirm with eSewa once their test servers answer: how Intent
+formats an amount with paisa in the signed message (`990.5` here), whether
+the Intent key is used as text (as here), and what the Intent `redirect_url`
+receives.
 
 ## What is built and what is not
 
@@ -142,8 +167,8 @@ Built, with tests:
 - Invoices: sums, draft, issue, cancel, cash payment, share text, QR codes.
 - Dealer bills: suggestions, accept with each action, reject, pay now or
   later.
-- Payments: the pay page, eSewa ePay v2 (or the simulator), status checks
-  on return, on request and every minute.
+- Payments: the pay page, eSewa ePay and Intent, the stand-in eSewa,
+  status checks on return, on callback, on request and every minute.
 - Notifications with FCM push, device registration.
 - Reports: dashboard (with "To collect" and "To pay"), weekly, monthly.
 - Demo web app: dealer portal and messenger with live updates, the seed.

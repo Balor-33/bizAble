@@ -16,7 +16,7 @@ from . import errors, jobs
 from .config import get_settings
 from .db import dispose_engine, get_engine
 from .routers import (
-    auth, bills, business, customers, demo, invoices, notifications, payments, products, reports, transactions, web,
+    auth, bills, business, customers, demo, esewa_standin, invoices, notifications, payments, products, reports, transactions, web,
 )
 
 log = logging.getLogger("bizable")
@@ -69,8 +69,8 @@ def create_app() -> FastAPI:
     if settings.demo_mode:
         app.include_router(demo.router)
         app.include_router(web.demo_pages)
-    if settings.payment_provider == "simulator":
-        app.include_router(web.simulator)
+    if settings.esewa_mode == "standin":
+        app.include_router(esewa_standin.router)
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "web" / "static")), name="static")
     return app
 

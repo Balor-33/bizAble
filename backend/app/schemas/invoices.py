@@ -176,6 +176,7 @@ class RejectIn(CamelModel):
 
 class CheckoutOut(OutModel):
     payment_id: str
+    flow: str = "epay"          # "epay": open checkout_url in a browser; "intent": it opens the eSewa app
     checkout_url: str
 
 

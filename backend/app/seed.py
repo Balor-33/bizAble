@@ -21,7 +21,7 @@ DEALERS = [
      "category": "Craft materials"},
 ]
 
-TABLES = ("demo_messages, demo_events, audit_log, idempotency_keys, notifications, stock_movements, "
+TABLES = ("esewa_standin, demo_messages, demo_events, audit_log, idempotency_keys, notifications, stock_movements, "
           "transactions, payments, invoice_lines, invoices, counterparties, demo_dealers, products, devices, "
           "preferences, memberships, businesses, refresh_tokens, users")
 

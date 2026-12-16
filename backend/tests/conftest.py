@@ -12,8 +12,9 @@ os.environ.update({
     "DEMO_MODE": "true",
     "JOBS_ENABLED": "false",
     "ALLOW_DEV_LOGIN": "true",
-    "PAYMENT_PROVIDER": "esewa",
-    "ESEWA_SECRET_KEY": "8gBm/:&EnhH.1/q",
+    "ESEWA_MODE": "standin",
+    "ESEWA_SECRET_KEY": "",
+    "ESEWA_INTENT_KEY": "",
     "GOOGLE_CLIENT_IDS": "test-client",
     "FIREBASE_CREDENTIALS_FILE": "",
     "LOG_LEVEL": "warning",
@@ -29,7 +30,7 @@ from sqlalchemy import text  # noqa: E402
 from app.db import get_engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import TABLES, seed  # noqa: E402
-from app.services import auth, esewa, ratelimit  # noqa: E402
+from app.services import auth, esewa, http, ratelimit  # noqa: E402
 
 from .fakes import FakeEsewa, fake_google  # noqa: E402
 
@@ -62,6 +63,15 @@ def fake_esewa():
     esewa.status_checker = fake.check
     yield fake
     esewa.status_checker = None
+
+
+@pytest.fixture
+def standin():
+    """Outgoing calls to http://test (the stand-in eSewa, and its callbacks to us) reach the app
+    in-process, so a payment makes the same round trip it makes against eSewa."""
+    http.transport = ASGITransport(app=app)
+    yield
+    http.transport = None
 
 
 @pytest.fixture

@@ -1,5 +1,6 @@
 """Bills from dealers: accept (stock goes up), reject, pay now or later."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks
@@ -71,8 +72,14 @@ async def mark_bill_paid(bill_id: UUID, biz: GoogleBiz, session: Session,
 
 
 @router.post("/bills/{bill_id}/payments/esewa", response_model=CheckoutOut, status_code=201)
-async def pay_bill_esewa(bill_id: UUID, biz: GoogleBiz, session: Session) -> CheckoutOut:
+async def pay_bill_esewa(bill_id: UUID, biz: GoogleBiz, session: Session,
+                         flow: Literal["epay", "intent"] = "epay") -> CheckoutOut:
+    """flow=intent books the payment with eSewa and returns a link that opens the eSewa app."""
     bill = await invoices.load(session, biz.id, bill_id, "purchase", lock=True)
-    payment = await payments.start_esewa(session, bill, user_id=biz.user.id)
+    payment = await payments.start_esewa(session, bill, user_id=biz.user.id, flow=flow)
+    properties = payments.intent_properties(bill, biz.business.name)
     await session.commit()
+    if flow == "intent":
+        deeplink = await payments.book_intent(session, payment.id, properties)
+        return CheckoutOut(payment_id=str(payment.id), flow=flow, checkout_url=deeplink)
     return CheckoutOut(payment_id=str(payment.id), checkout_url=payments.checkout_url(payment))

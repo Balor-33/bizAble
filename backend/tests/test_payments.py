@@ -30,7 +30,7 @@ async def test_pay_page_and_form(client, owner):
     inv, *_ = await worked_example(client, owner)
     token, form = await start(client, inv)
     f = form["fields"]
-    assert form["formUrl"] == "https://rc-epay.esewa.com.np/api/epay/main/v2/form"
+    assert form["formUrl"] == "http://test/esewa-standin/api/epay/main/v2/form" and form["flow"] == "epay"
     assert f["total_amount"] == f["amount"] == "990.00" and f["product_code"] == "EPAYTEST"
     assert f["transaction_uuid"] == form["paymentId"]
     assert f["signature"] == sign(f"total_amount=990.00,transaction_uuid={form['paymentId']},product_code=EPAYTEST",

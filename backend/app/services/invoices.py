@@ -196,22 +196,23 @@ async def settle(session: AsyncSession, invoice: Invoice, payment: Payment, *, a
     counterparty = invoice.counterparty
     invoice.status = "paid"
     invoice.paid_at = now
-    invoice.payment_method = payment.provider
+    method = "esewa" if payment.provider in ("esewa", "esewa_intent") else payment.provider
+    invoice.payment_method = method
     is_sale = invoice.direction == "sale"
     txn = Transaction(
         business_id=invoice.business_id,
         type="sale" if is_sale else "expense",
         description=f"{'Invoice' if is_sale else 'Bill'} {invoice.number} · {counterparty.name}",
         category="Sale" if is_sale else "Stock purchase",
-        amount_paisa=invoice.total_paisa, occurred_at=now, payment_method=payment.provider,
+        amount_paisa=invoice.total_paisa, occurred_at=now, payment_method=method,
         invoice_id=invoice.id, source="invoice" if is_sale else "bill", created_by=user_id,
     )
     session.add(txn)
     audit(session, business_id=invoice.business_id, user_id=user_id, actor=actor, table="invoices",
-          record_id=invoice.id, action="update", after={"status": "paid", "paymentMethod": payment.provider})
+          record_id=invoice.id, action="update", after={"status": "paid", "paymentMethod": method})
     notes: list[Notification] = []
     amount = money.format_rs(invoice.total_paisa)
-    if payment.provider == "esewa":
+    if method == "esewa":
         if is_sale:
             notes.append(await notify(session, invoice.business_id, "invoice_paid", invoice_id=invoice.id,
                                       customer=counterparty.name, amount=amount, number=invoice.number or ""))
