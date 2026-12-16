@@ -11,6 +11,11 @@ class Product {
     this.lowStockThreshold = 5,
     this.unit = 'pcs',
     this.tracksStock = true,
+    this.costPrice,
+    this.soldLast30Days = 0,
+    this.usualQuantities = const [],
+    this.suggestedOrder,
+    this.onOrder,
   });
 
   final String id;
@@ -18,6 +23,10 @@ class Product {
 
   /// Selling price per unit in whole rupees.
   final int price;
+
+  /// What the shop pays per unit in whole rupees, when known. Set by
+  /// purchases and accepted dealer bills.
+  final int? costPrice;
 
   /// How many are in stock, in [unit]. Can be a decimal (2.5 kg); a whole
   /// number is an `int`, so it reads "3", not "3.0".
@@ -31,11 +40,31 @@ class Product {
   /// False for services such as an hour of work.
   final bool tracksStock;
 
+  /// Sold in the last 30 days, in [unit].
+  final num soldLast30Days;
+
+  /// The amounts most often sold at once, most common first.
+  final List<num> usualQuantities;
+
+  /// How much to order from a dealer, when it is low or soon will be.
+  final num? suggestedOrder;
+
+  /// Ordered from a dealer and not billed yet.
+  final num? onOrder;
+
   bool get isLowStock => tracksStock && stock <= lowStockThreshold;
 
+  /// Profit on one unit, when the cost is known.
+  int? get margin => costPrice == null ? null : price - costPrice!;
+
   /// "3" for pieces, "2.5 kg" otherwise.
-  String get stockLabel =>
-      unit == 'pcs' ? qtyText(stock) : '${qtyText(stock)} $unit';
+  String get stockLabel => amountLabel(stock);
+
+  /// [n] in this product's unit: "3" for pieces, "2.5 kg" otherwise.
+  String amountLabel(num n) => unit == 'pcs' ? qtyText(n) : '${qtyText(n)} $unit';
+
+  /// "kg", or "" for pieces: for "Price per kg".
+  String get perUnit => unit == 'pcs' ? 'each' : 'per $unit';
 
   Product copyWith({
     String? name,
@@ -43,6 +72,7 @@ class Product {
     num? stock,
     num? lowStockThreshold,
     String? unit,
+    int? Function()? costPrice,
   }) => Product(
     id: id,
     name: name ?? this.name,
@@ -52,6 +82,11 @@ class Product {
     lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
     unit: unit ?? this.unit,
     tracksStock: tracksStock,
+    costPrice: costPrice == null ? this.costPrice : costPrice(),
+    soldLast30Days: soldLast30Days,
+    usualQuantities: usualQuantities,
+    suggestedOrder: suggestedOrder,
+    onOrder: onOrder,
   );
 }
 
@@ -66,6 +101,15 @@ const stockUnits = <(String, String)>[
   ('ml', 'Millilitres (ml)'),
   ('m', 'Metres (m)'),
 ];
+
+/// Units for a service: no stock is kept.
+const serviceUnits = <(String, String)>[
+  ('hour', 'A service, per hour'),
+  ('job', 'A service, per job'),
+  ('session', 'A service, per session'),
+];
+
+bool isServiceUnit(String unit) => serviceUnits.any((u) => u.$1 == unit);
 
 /// 2.5 → "2.5", 3.0 → "3": at most 3 decimal places, no float noise.
 String qtyText(num n) {

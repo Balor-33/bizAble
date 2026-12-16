@@ -5,14 +5,18 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/business_metrics.dart';
+import '../../domain/business_transaction.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
+import '../../ui/feedback.dart';
+import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
 import '../bills/bills_screen.dart';
 import '../invoices/invoices_screen.dart';
 import '../inventory/inventory_screen.dart' show productTint;
 import '../notifications/notifications_screen.dart';
+import '../orders/order_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.appState});
@@ -53,7 +57,7 @@ class HomeScreen extends StatelessWidget {
                         tint: (p.blue, p.blueText),
                         label: 'Today’s sales',
                         value: Fmt.rs(today.sales),
-                        note: '${today.saleCount} sales',
+                        note: '${today.saleCount} ${today.saleCount == 1 ? 'sale' : 'sales'}',
                       ),
                       _MetricCard(
                         icon: BizIcons.chart,
@@ -107,13 +111,16 @@ class HomeScreen extends StatelessWidget {
                               appState.selectTab(MainTab.inventory),
                         ),
                       ),
-                      if (low.isNotEmpty)
-                        _AlertCard(
-                          product: low.first,
-                          onUpdate: () => appState.selectTab(MainTab.inventory),
+                      for (final product in low.take(3))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _AlertCard(
+                            product: product,
+                            onOrder: () => openOrder(context, appState, product),
+                          ),
                         ),
                       SectionHeading(
-                        title: 'Recent transactions',
+                        title: 'Recent sales and purchases',
                         subtitle: 'Today',
                         trailing: BizTextButton(
                           label: 'See all',
@@ -124,7 +131,7 @@ class HomeScreen extends StatelessWidget {
                       if (recent.isEmpty)
                         BizCard(
                           child: Text(
-                            'No sales or expenses yet today.',
+                            'Nothing sold or bought yet today.',
                             style: TextStyle(color: p.muted),
                           ),
                         )
@@ -650,22 +657,35 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    Future<void> record(TransactionType type) async {
+      final draft = await showTransactionForm(context, appState: appState, type: type);
+      if (draft == null || !context.mounted) return;
+      await attempt(context, () => appState.recordDraft(draft), done: '${draft.description} saved.');
+    }
+
+    void needsGoogle(VoidCallback go) {
+      if (appState.canInvoice) return go();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Bills for customers need a Google account.'),
+          persist: false,
+          action: SnackBarAction(label: 'Profile', onPressed: () => appState.selectTab(MainTab.profile)),
+        ),
+      );
+    }
+
     final actions = [
-      (BizIcons.plus, 'Add sale', () => appState.selectTab(MainTab.assistant)),
+      (BizIcons.plus, 'Add sale', () => record(TransactionType.sale)),
+      (BizIcons.minus, 'Add purchase or expense', () => record(TransactionType.expense)),
       (
-        BizIcons.minus,
-        'Add expense',
-        () => appState.selectTab(MainTab.assistant),
+        BizIcons.transactions,
+        'Cash sale bill',
+        () => needsGoogle(() => openNewSaleBill(context, appState, cashSale: true)),
       ),
       (
-        BizIcons.marketing,
-        'Create post',
-        () => openMarketing(context, appState),
-      ),
-      (
-        BizIcons.insights,
-        'View insights',
-        () => openInsights(context, appState),
+        BizIcons.edit,
+        'New invoice',
+        () => needsGoogle(() => openNewSaleBill(context, appState, cashSale: false)),
       ),
     ];
     Widget tile((BizIcons, String, VoidCallback) a) => BizCard(
@@ -733,10 +753,10 @@ class _QuickActions extends StatelessWidget {
 }
 
 class _AlertCard extends StatelessWidget {
-  const _AlertCard({required this.product, required this.onUpdate});
+  const _AlertCard({required this.product, required this.onOrder});
 
   final Product product;
-  final VoidCallback onUpdate;
+  final VoidCallback onOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -778,7 +798,11 @@ class _AlertCard extends StatelessWidget {
                           fontWeight: BizType.bold,
                         ),
                       ),
-                      const TextSpan(text: ' · Low stock'),
+                      TextSpan(
+                        text: product.onOrder != null
+                            ? ' · ${product.amountLabel(product.onOrder!)} ordered'
+                            : ' · Low stock',
+                      ),
                     ],
                   ),
                   style: TextStyle(color: p.muted, fontSize: BizType.readable),
@@ -787,10 +811,10 @@ class _AlertCard extends StatelessWidget {
             ),
           ),
           BizButton(
-            label: 'Update',
+            label: 'Order',
             style: BizButtonStyle.small,
-            semanticLabel: 'Update ${product.name} stock',
-            onPressed: onUpdate,
+            semanticLabel: 'Order more ${product.name} from a dealer',
+            onPressed: onOrder,
           ),
         ],
       ),

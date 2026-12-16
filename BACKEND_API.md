@@ -34,7 +34,8 @@ plays a dealer sending bills and a customer receiving invoices.
 ## 1. Authentication
 
 Sign-in is with **Google**. The app's onboarding also offers **Continue as
-guest**, which stays for trying the app on sample data. Invoices, bills and
+guest**. A guest sets up their own shop, as a Google user does (`POST
+/business`); there is no sample data. Invoices, bills and
 payments need a Google account: payments and push alerts must reach a
 known owner and device. A guest who tries them is asked to upgrade with
 `/auth/guest/upgrade`.
@@ -42,7 +43,7 @@ known owner and device. A guest who tries them is asked to upgrade with
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `POST` | `/auth/google` | Exchange a Google ID token for BizAble tokens. Body: `{ "idToken": "…" }` |
-| `POST` | `/auth/guest` | Create an anonymous account with sample data, so guest mode can save records too. Body: `{ "deviceId": "…" }` |
+| `POST` | `/auth/guest` | Create an anonymous account, so guest mode can save records too. `GET /business` then answers `404 business_required` until the guest creates one. Body: `{ "deviceId": "…" }` |
 | `POST` | `/auth/guest/upgrade` | Attach Google to a guest account and keep its data. Body: `{ "idToken": "…" }` |
 | `POST` | `/auth/refresh` | `{ "refreshToken": "…" }` → new token pair |
 | `POST` | `/auth/logout` | Revoke the refresh token |
@@ -103,7 +104,11 @@ server keeps them across restarts and devices.
 }
 ```
 
-## 4. Transactions — Transactions, Home "Recent transactions", Assistant confirm
+## 4. Sales and purchases — "Sales & Purchases" tab, Home, Assistant confirm
+
+The app calls these records **sales** and **purchases or expenses**. The API
+keeps the names `sale` and `expense`; an expense that names a product is a
+**purchase** of stock.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -111,7 +116,7 @@ server keeps them across restarts and devices.
 | `POST` | `/transactions` | Record a sale or expense |
 | `GET` | `/transactions/{id}` | One record |
 | `PATCH` | `/transactions/{id}` | Correct a record |
-| `DELETE` | `/transactions/{id}` | Remove a record; restores product stock for a product sale |
+| `DELETE` | `/transactions/{id}` | Remove a record and undo its stock movement. A purchase whose stock has since been sold cannot be removed (`409 insufficient_stock`) |
 
 ```json
 {
@@ -127,7 +132,7 @@ server keeps them across restarts and devices.
   "paymentMethod": "Cash",              // optional: "Cash" | "eSewa" | "Khalti" | "Bank"
   "productId": "prd_…",                 // optional, for product sales
   "invoiceId": null,                    // set when the payment of an invoice or bill made this record
-  "source": "assistant_voice",          // "manual" | "assistant_text" | "assistant_voice" | "invoice" | "bill"
+  "source": "assistant_voice",          // "manual" | "assistant_text" | "assistant_voice" | "invoice" | "bill" | "return" | "import"
   "createdAt": "…"
 }
 ```
@@ -144,9 +149,17 @@ edited or deleted here: cancel the invoice instead.
 - If stock would go below zero, respond `409 insufficient_stock` with
   `{ "available": 3 }`. The client then asks the person to confirm, and
   retries with `"allowNegativeStock": true` (or records 3 and restocks).
-- The response includes the updated product, so the client does not need
-  a second request:
+- The response includes the updated product, with its sales figures and
+  suggestions, so the client does not need a second request:
   `{ "transaction": {…}, "product": {…} }`.
+- The app does not offer the retry: it never lets the owner sell more than
+  is in stock, in the form or in the assistant.
+
+**Rules for `POST /transactions` with a `productId` and `type: "expense"` (a purchase)**
+
+- `quantity` is required. The server **adds** it to stock (movement reason
+  `purchase`) and sets the product's cost price to `unitPricePaisa`, or to
+  `amountPaisa / quantity` when no unit price is sent.
 
 ## 5. Reports — Home, Transactions summary card, Insights
 
@@ -202,42 +215,75 @@ The numbers should come from SQL. Only the `headline`, `explanation` and
 `highlights` wording should come from the language model, and only from
 those numbers, so it cannot make up figures.
 
-## 6. Products and inventory — Inventory, Home alert, Marketing product picker
+## 6. Products and inventory — Inventory, Home alert
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/products` | List. Filters: `q`, `lowStock=true` |
 | `POST` | `/products` | Add a product |
 | `GET` | `/products/{id}` | One product |
-| `PATCH` | `/products/{id}` | Edit name, price, low-stock threshold or image |
+| `PATCH` | `/products/{id}` | Edit name, selling price, cost price (`null` clears it), low-stock threshold or image |
 | `DELETE` | `/products/{id}` | Archive it (past sales keep their link to it) |
 | `POST` | `/products/{id}/stock-adjustments` | The restock form: `{ "delta": "20", "reason": "restock" \| "correction" \| "damaged", "note": "…" }`. Keeps a history instead of overwriting the count |
 | `GET` | `/products/{id}/stock-adjustments` | That history. It also lists the movements made by invoices (`invoice_issued`, `invoice_cancelled`), accepted bills (`bill_accepted`) and quick sales (`sale`), each with a link to its record |
 | `POST` | `/products/{id}/image` | `multipart/form-data` upload; returns `imageUrl` |
 
 Stock changes only through forms that leave a history: the restock form
-above, issuing or cancelling an invoice, accepting a bill, and recording
-a product sale. The count is never typed over.
+above, issuing or cancelling an invoice, accepting a bill, recording a
+product sale or purchase, and a CSV import. The count is never typed over.
+
+Accepting a dealer's bill sets each product's cost price to what the bill
+charged per unit, after the bill's discount.
 
 ```json
 {
   "id": "prd_…",
   "name": "Dhaka tote bag",
   "pricePaisa": 80000,              // selling price per unit
+  "costPricePaisa": 52000,          // what the shop pays per unit; null when unknown
   "unit": "pcs",
   "tracksStock": true,              // false for services, such as a massage hour
   "stock": "3",                     // decimal string; null when tracksStock is false
   "lowStockThreshold": "5",
   "isLowStock": true,
   "imageUrl": null,
-  "archived": false
+  "archived": false,
+  "soldLast30Days": "14",           // net of returns and cancellations
+  "usualQuantities": ["1", "2"],    // the most common amounts in one sale, last 90 days
+  "suggestedOrder": "20",           // about two weeks of sales plus the low-stock line,
+                                    // less stock and open orders; null when not needed yet
+  "onOrder": "20"                   // ordered from dealers and not billed yet; null if none
 }
 ```
+
+### Orders to dealers — the low-stock "Order" button
+
+Google accounts only (`403 google_required` for guests; the app lets a
+guest share the order as a message instead).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/dealers` | Who the shop can order from: suppliers it has had bills from and, in demo mode, the demo dealers. Each has `productIds` it supplied before, to pick the right one |
+| `POST` | `/orders` | `{ "dealerId", "productId" \| "description", "quantity", "unit"?, "note"? }`. A demo dealer sees it in the dealer portal and can turn it into a bill |
+| `GET` | `/orders?status=sent\|billed\|cancelled` | The shop's orders |
+| `POST` | `/orders/{id}/cancel` | Cancel an order that has not been billed |
+
+An order carries `messageText`, ready to share with a dealer who is not in
+the portal. When the dealer bills it, the order becomes `billed` and links
+to the bill.
 
 The app's `ProductVisual` placeholder tint only stands in until products
 have real images. The server does not need to store it.
 
 ## 7. AI assistant — Assistant
+
+**Today** the assistant runs on the phone with rules, not a language model
+(`mobile/lib/features/assistant/demo_entry_interpreter.dart`). It records
+sales of the shop's own products, only within stock; purchases (which add
+stock); and expenses. It answers questions about one product's stock or
+price, all stock, low stock, what to order, the best seller, and today's,
+this week's or this month's totals. The endpoints below are the plan for a
+server-side model later.
 
 The assistant turns what someone says or types into a **draft**. Nothing is
 saved until the person presses Confirm, which calls `POST /transactions`
@@ -295,7 +341,12 @@ with the draft (and `source`).
   The current voice panel is a demo that uses a sample transcript and does
   not touch the microphone.
 
-## 8. AI marketing — AI Marketing
+## 8. AI marketing — removed for now
+
+The app no longer has a marketing screen. Nothing on the server is needed
+until it comes back.
+
+<!-- Earlier proposal, kept for later: -->
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -351,6 +402,10 @@ An invoice is the bill an owner gives a customer.
 | `POST` | `/invoices/{id}/returns` | The customer brought goods back. See [Returns](#returns) |
 | `POST` | `/invoices/{id}/share` | Message text, pay link and QR for sharing. `{ "channel": "native" \| "demo_messenger" }` |
 | `GET` | `/invoices/{id}/qr.png` | QR image of the pay link, for the share sheet |
+
+**Cash sale:** `"cashSale": true` issues the invoice and marks it paid in
+cash in one call. It needs no customer: without one it is billed to
+"Cash customer".
 
 Request:
 
@@ -639,12 +694,20 @@ offline:
 Invoices can be drafted offline, but issuing one needs a connection: it
 takes a number and makes a pay link.
 
-## 15. Export (phase 2)
+## 15. Import and export — Profile → Import and export, Inventory → CSV
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/exports/transactions.csv?from=&to=` | CSV for an accountant or a loan application |
-| `GET` | `/invoices/{id}/pdf` | One invoice as a PDF |
+| `GET` | `/data/export/products` | The inventory as CSV: `{ "filename", "csv", "rows" }`. Columns: name, unit, selling_price, cost_price, stock, low_stock_at, tracks_stock |
+| `GET` | `/data/export/records?from=&to=` | Sales and purchases as CSV. Columns: date, type (sale, purchase, expense), description, category, product, quantity, unit, unit_price, amount, payment_method |
+| `POST` | `/data/import/products` | `{ "csv": "…", "commit": false }` checks the file and returns a row-by-row preview; `"commit": true` saves the good rows. A product with the same name is updated, and its stock is set to the file's count |
+| `POST` | `/data/import/records` | The same for past records. Imported records do not move stock |
+
+Common spreadsheet headings are understood ("Item", "Price (Rs)", "Qty"…).
+At most 2,000 rows and 1 MB a file. The preview's rows are
+`{ "line", "summary", "action": "create" | "update" | "skip", "problem" }`.
+
+Later: `GET /invoices/{id}/pdf`, one invoice as a PDF.
 
 ## 16. Demo web app — for demonstrations only
 

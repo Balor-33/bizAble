@@ -16,7 +16,8 @@ from . import errors, jobs
 from .config import get_settings
 from .db import dispose_engine, get_engine
 from .routers import (
-    auth, bills, business, customers, demo, esewa_standin, invoices, notifications, payments, products, reports, transactions, web,
+    auth, bills, business, customers, data, demo, esewa_standin, invoices, notifications, orders, payments, products,
+    reports, transactions, web,
 )
 
 log = logging.getLogger("bizable")
@@ -68,7 +69,8 @@ def create_app() -> FastAPI:
         return {"status": "ok", "database": "ok"}
 
     for router in (auth.router, business.router, products.router, transactions.router, customers.router,
-                   invoices.router, bills.router, payments.router, notifications.router, reports.router):
+                   invoices.router, bills.router, payments.router, notifications.router, reports.router,
+                   orders.router, data.router):
         app.include_router(router, prefix="/v1")
     app.include_router(web.pages)
     if settings.demo_mode:

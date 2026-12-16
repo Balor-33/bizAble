@@ -27,14 +27,19 @@ async def test_protected_routes_need_a_token(client):
     assert r.status_code == 401 and r.json()["error"]["message"]
 
 
-async def test_guest_gets_sample_data_and_must_upgrade_for_invoices(client):
+async def test_guest_sets_up_own_shop_and_must_upgrade_for_invoices(client):
     r = await client.post("/v1/auth/guest", json={"deviceId": "device-123456"})
     assert r.status_code == 200
     headers = {"Authorization": f"Bearer {r.json()['accessToken']}"}
-    business = (await client.get("/v1/business", headers=headers)).json()
-    assert business["isSample"] is True
-    products = (await client.get("/v1/products", headers=headers)).json()
-    assert any(p["unit"] == "kg" for p in products) and any(not p["tracksStock"] for p in products)
+    # No sample shop: the guest sets up their own, which starts empty.
+    r = await client.get("/v1/business", headers=headers)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "business_required"
+    r = await client.post("/v1/business", json={"name": "Gita Store", "ownerName": "Gita", "location": "Pokhara"},
+                          headers=headers)
+    assert r.status_code == 201, r.text
+    business = r.json()
+    assert business["isSample"] is False
+    assert (await client.get("/v1/products", headers=headers)).json() == []
 
     r = await client.get("/v1/invoices", headers=headers)
     assert r.status_code == 403 and r.json()["error"]["code"] == "google_required"

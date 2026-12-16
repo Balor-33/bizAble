@@ -151,15 +151,19 @@ class ApiBusinessRepository implements BusinessRepository {
       data = await api.post('/products', {
         'name': product.name,
         'pricePaisa': product.price * 100,
+        if (product.costPrice != null) 'costPricePaisa': product.costPrice! * 100,
         'unit': apiUnits.contains(product.unit) ? product.unit : 'pcs',
         if (product.stock > 0) 'stock': qtyText(product.stock),
-        'lowStockThreshold': product.lowStockThreshold,
+        if (product.tracksStock) 'lowStockThreshold': qtyText(product.lowStockThreshold),
+        'tracksStock': product.tracksStock,
       }) as Map;
     } else {
       final before = _products.firstWhere((p) => p.id == product.id);
       data = await api.patch('/products/${product.id}', {
         'name': product.name,
         'pricePaisa': product.price * 100,
+        'costPricePaisa': product.costPrice == null ? null : product.costPrice! * 100,
+        if (product.tracksStock) 'lowStockThreshold': qtyText(product.lowStockThreshold),
       }) as Map;
       final delta = roundQty(product.stock - before.stock)!;
       if (delta != 0 && product.tracksStock) {
@@ -172,6 +176,22 @@ class ApiBusinessRepository implements BusinessRepository {
     final saved = productFrom(data.cast());
     _replaceProduct(saved);
     return saved;
+  }
+
+  @override
+  Future<void> deleteTransaction(BusinessTransaction transaction) async {
+    await api.delete('/transactions/${transaction.id}');
+    _transactions = [..._transactions]..removeWhere((t) => t.id == transaction.id);
+    // Deleting a sale or purchase moves stock back.
+    if (transaction.productId != null) {
+      final data = await api.get('/products/${transaction.productId}');
+      _replaceProduct(productFrom((data as Map).cast()));
+    }
+  }
+
+  /// Reload only the products (after a dealer order, an import …).
+  Future<void> refreshProducts() async {
+    _products = [for (final p in await api.get('/products') as List) productFrom((p as Map).cast())];
   }
 
   void _replaceProduct(Product product) {
@@ -201,6 +221,11 @@ class ApiBusinessRepository implements BusinessRepository {
       lowStockThreshold: parseQty(j['lowStockThreshold'] as String?) ?? 0,
       unit: j['unit'] as String,
       tracksStock: j['tracksStock'] as bool,
+      costPrice: j['costPricePaisa'] == null ? null : ((j['costPricePaisa'] as int) / 100).round(),
+      soldLast30Days: parseQty(j['soldLast30Days'] as String?) ?? 0,
+      usualQuantities: [for (final q in (j['usualQuantities'] as List?) ?? const []) parseQty(q as String)!],
+      suggestedOrder: parseQty(j['suggestedOrder'] as String?),
+      onOrder: parseQty(j['onOrder'] as String?),
       visual: ProductVisual.values[id.codeUnits.fold<int>(0, (a, b) => a + b) % ProductVisual.values.length],
     );
   }
@@ -218,6 +243,7 @@ class ApiBusinessRepository implements BusinessRepository {
     paymentMethod: j['paymentMethod'] as String?,
     productId: j['productId'] as String?,
     invoiceId: j['invoiceId'] as String?,
+    source: (j['source'] as String?) ?? 'manual',
   );
 }
 

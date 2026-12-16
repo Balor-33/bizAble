@@ -90,13 +90,23 @@ class DemoBusinessRepository implements BusinessRepository {
     );
     _transactions.insert(0, transaction);
     _transactions.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
-    final index = _products.indexWhere((p) => p.id == draft.productId);
-    if (index != -1 && draft.type == TransactionType.sale) {
-      final product = _products[index];
-      final left = product.stock - (draft.quantity ?? 0);
-      _products[index] = product.copyWith(stock: left < 0 ? 0 : left);
-    }
+    _moveStock(draft.productId, draft.type, draft.quantity ?? 0, undo: false);
     return transaction;
+  }
+
+  void _moveStock(String? productId, TransactionType type, num quantity, {required bool undo}) {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index == -1) return;
+    final product = _products[index];
+    final sign = (type == TransactionType.sale) != undo ? -1 : 1;
+    final after = product.stock + sign * quantity;
+    _products[index] = product.copyWith(stock: after < 0 ? 0 : roundQty(after));
+  }
+
+  @override
+  Future<void> deleteTransaction(BusinessTransaction transaction) async {
+    _transactions.removeWhere((t) => t.id == transaction.id);
+    _moveStock(transaction.productId, transaction.type, transaction.quantity ?? 0, undo: true);
   }
 
   @override

@@ -17,10 +17,7 @@ class MainShell extends StatelessWidget {
 
   static const _items = <MainTab, FloatingNavItem>{
     MainTab.home: FloatingNavItem('Home', BizIcons.home),
-    MainTab.transactions: FloatingNavItem(
-      'Transactions',
-      BizIcons.transactions,
-    ),
+    MainTab.transactions: FloatingNavItem('Sales & Purchases', BizIcons.transactions),
     MainTab.inventory: FloatingNavItem('Inventory', BizIcons.box),
     MainTab.assistant: FloatingNavItem('Assistant', BizIcons.spark),
     MainTab.profile: FloatingNavItem('Profile', BizIcons.profile),
@@ -30,14 +27,14 @@ class MainShell extends StatelessWidget {
     final low = appState.lowStockProducts;
     return switch (appState.tab) {
       MainTab.home => 'Dashboard. Review your profit, see stock alerts, or choose a quick action.',
-      MainTab.transactions => 'Transactions. Review your weekly net income and recent sales and expenses.',
+      MainTab.transactions => 'Sales and purchases. Review your weekly net income and everything you sold, bought and paid for.',
       MainTab.inventory =>
         low.isEmpty
             ? 'Inventory. All products are in stock.'
             : 'Inventory. ${low.length} products are running low: '
                   '${low.map((p) => p.name).join(' and ')}.',
-      MainTab.assistant => 'BizAble Assistant. Try a sample sale, or use the speaker button to hear the latest reply.',
-      MainTab.profile => 'Profile. Open accessibility settings or find marketing and business insights.',
+      MainTab.assistant => 'BizAble Assistant. Tell it what you sold or bought, or ask about your stock.',
+      MainTab.profile => 'Profile. Open accessibility settings, business insights, or import and export your data.',
     };
   }
 

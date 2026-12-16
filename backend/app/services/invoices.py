@@ -4,6 +4,7 @@ import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -276,6 +277,22 @@ def invoice_out(invoice: Invoice, tz: str, matches: dict | None = None) -> Invoi
 def share_text(business: Business, invoice: Invoice) -> str:
     cp = invoice.counterparty
     who = cp.name + (f" ({local_phone(cp.phone)})" if cp.phone else "")
+    if invoice.status == "paid":
+        # A receipt: what was bought and that it is paid. No pay link.
+        lines = [f"{l.description}: {money.qty_str(l.quantity)} {l.unit} × {money.format_rs(l.rate_paisa)}"
+                 f" = {money.format_rs(l.line_total_paisa)}" for l in invoice.lines]
+        if invoice.discount_paisa:
+            lines.append(f"Discount: − {money.format_rs(invoice.discount_paisa)}")
+        method = "cash" if invoice.payment_method in (None, "cash") else "eSewa"
+        paid_on = (invoice.paid_at.astimezone(ZoneInfo(business.timezone)).strftime("%d %b %Y")
+                   if invoice.paid_at else "")
+        return "\n".join([
+            f"{business.name} — Receipt {invoice.number}",
+            *([] if cp.name == "Cash customer" else [f"For: {who}"]),
+            *lines,
+            f"Total: {money.format_rs(invoice.total_paisa - invoice.returned_paisa)}",
+            f"Paid in {method}{f' on {paid_on}' if paid_on else ''}. Thank you!",
+        ])
     return (
         f"{business.name} — Bill {invoice.number}\n"
         f"For: {who}\n"

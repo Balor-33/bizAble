@@ -15,7 +15,8 @@ from sqlalchemy.orm import selectinload
 from ..config import get_settings
 from ..db import sessionmaker
 from ..deps import Session
-from ..models import Business, Counterparty, DemoDealer, DemoEvent, DemoMessage, Invoice, Membership
+from ..errors import AppError, not_found
+from ..models import Business, Counterparty, DemoDealer, DemoEvent, DemoMessage, Invoice, Membership, Order
 from ..schemas.common import CamelModel, OutModel, PositiveQty, Unit, iso, local_phone
 from ..schemas.invoices import DiscountIn
 from ..services import demo as svc
@@ -55,6 +56,21 @@ class DemoBillIn(CamelModel):
     lines: list[DemoLineIn] = Field(min_length=1, max_length=50)
     discount: DiscountIn | None = None
     note: str | None = Field(default=None, max_length=300)
+    order_id: UUID | None = None      # the shop's order this bill answers
+
+
+class DemoOrderOut(OutModel):
+    id: str
+    shop_id: str
+    shop_name: str
+    product_id: str | None
+    description: str
+    quantity: str
+    unit: str
+    note: str | None
+    status: str
+    bill_id: str | None
+    created_at: str
 
 
 class DemoBillOut(OutModel):
@@ -123,7 +139,21 @@ async def shops(session: Session) -> list[ShopOut]:
 @router.post("/dealers/{dealer_id}/bills", response_model=DemoBillOut, status_code=201)
 async def send_bill(dealer_id: UUID, body: DemoBillIn, session: Session,
                     background: BackgroundTasks) -> DemoBillOut:
+    order = None
+    if body.order_id:
+        order = (await session.execute(
+            select(Order).join(Counterparty, Counterparty.id == Order.counterparty_id)
+            .where(Order.id == body.order_id, Counterparty.demo_dealer_id == dealer_id,
+                   Order.business_id == body.shop_id).with_for_update(of=Order)
+        )).scalar_one_or_none()
+        if order is None:
+            raise not_found("order")
+        if order.status != "sent":
+            raise AppError(409, "invalid_status", f"This order is already {order.status}.")
     bill, notes = await svc.send_bill(session, dealer_id, body.shop_id, body.lines, body.discount, body.note)
+    if order is not None:
+        order.status = "billed"
+        order.bill_id = bill.id
     await session.commit()
     background.add_task(push.dispatch, [n.id for n in notes])
     shop = await session.get(Business, bill.business_id)
@@ -140,6 +170,21 @@ async def dealer_bills(dealer_id: UUID, session: Session) -> list[DemoBillOut]:
         .order_by(Invoice.issued_at.desc()).limit(100)
     )).all()
     return [_bill_out(bill, shop) for bill, shop in rows]
+
+
+@router.get("/dealers/{dealer_id}/orders", response_model=list[DemoOrderOut])
+async def dealer_orders(dealer_id: UUID, session: Session) -> list[DemoOrderOut]:
+    rows = (await session.execute(
+        select(Order, Business).join(Counterparty, Counterparty.id == Order.counterparty_id)
+        .join(Business, Business.id == Order.business_id)
+        .where(Counterparty.demo_dealer_id == dealer_id)
+        .order_by(Order.created_at.desc()).limit(100)
+    )).all()
+    return [DemoOrderOut(id=str(o.id), shop_id=str(b.id), shop_name=b.name,
+                         product_id=str(o.product_id) if o.product_id else None, description=o.description,
+                         quantity=money.qty_str(o.quantity) or "0", unit=o.unit, note=o.note, status=o.status,
+                         bill_id=str(o.bill_id) if o.bill_id else None, created_at=iso(o.created_at) or "")
+            for o, b in rows]
 
 
 @router.post("/dealers/{dealer_id}/bills/{bill_id}/withdraw", response_model=DemoBillOut)
@@ -198,7 +243,9 @@ async def dealer_events(dealer_id: UUID, request: Request, after: int | None = N
         out = []
         for e in rows:
             state["last"] = e.id
-            out.append(_sse("bill", {"id": e.id, "type": e.type, "billId": str(e.invoice_id),
+            out.append(_sse("bill", {"id": e.id, "type": e.type,
+                                     "billId": str(e.invoice_id) if e.invoice_id else None,
+                                     "orderId": str(e.order_id) if e.order_id else None,
                                      "message": e.message, "createdAt": iso(e.created_at)}, e.id))
         return out
 

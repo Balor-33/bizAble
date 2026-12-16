@@ -13,7 +13,6 @@ from ..errors import AppError
 from ..models import Business, Membership, Preferences, User
 from ..schemas.accounts import AuthOut, DevLoginIn, GoogleIn, GuestIn, RefreshIn, UserOut
 from ..services import auth
-from ..services.sample import create_sample_business
 
 router = APIRouter(tags=["auth"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -73,8 +72,7 @@ async def sign_in_guest(body: GuestIn, session: Session) -> AuthOut:
     session.add(user)
     await session.flush()
     session.add(Preferences(user_id=user.id))
-    business = await create_sample_business(session)
-    session.add(Membership(user_id=user.id, business_id=business.id, role="owner"))
+    # Like a Google user, a guest sets up their own shop next (POST /business).
     return await _respond(session, user, True)
 
 

@@ -14,6 +14,7 @@ class BusinessTransaction {
     this.paymentMethod,
     this.productId,
     this.invoiceId,
+    this.source = 'manual',
   });
 
   final String id;
@@ -35,4 +36,14 @@ class BusinessTransaction {
 
   /// Set when this sale or expense came from a paid invoice or bill.
   final String? invoiceId;
+
+  /// manual, assistant_text, invoice, bill, return, import …
+  final String source;
+
+  /// Stock bought for a product (an expense naming a product).
+  bool get isPurchase => type == TransactionType.expense && productId != null;
+
+  /// Typed in by the owner, so it can be deleted. Records from invoices,
+  /// bills and returns change with those instead.
+  bool get canDelete => invoiceId == null && source != 'return';
 }

@@ -190,7 +190,7 @@ void main() {
     );
   });
 
-  testWidgets('A guest gets the sample business from the server', (tester) async {
+  testWidgets('A guest sets up their own shop on the server', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -213,8 +213,14 @@ void main() {
     await tapText('Continue');
     await tapText('Continue as guest');
 
+    // No sample shop: the guest names their own business first.
+    expect(appState.onboarded, isFalse);
+    expect(find.text('Business name'), findsOneWidget);
+    await appState.createBusiness(name: 'Sarita Handicrafts', ownerName: 'Sarita', location: 'Pokhara');
+    await tester.pumpAndSettle();
+
     expect(appState.onboarded, isTrue);
-    expect(fake.business?['isSample'], isTrue);
+    expect(fake.business?['isSample'], isFalse);
     expect(find.text('To collect'), findsOneWidget);
     expect(find.text('रु 2,500.50'), findsOneWidget);
     expect(find.text('Guest · Sarita Handicrafts'), findsOneWidget);

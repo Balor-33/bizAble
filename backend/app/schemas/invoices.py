@@ -61,10 +61,14 @@ class InvoiceIn(CamelModel):
     note: str | None = Field(default=None, max_length=500)
     issue: bool = False
     allow_negative_stock: bool = False
+    # Paid on the spot in cash: issued and marked paid at once; the customer is optional.
+    cash_sale: bool = False
 
     @model_validator(mode="after")
     def _one_customer(self):
-        if (self.customer is None) == (self.customer_id is None):
+        if self.customer is not None and self.customer_id is not None:
+            raise ValueError("Give either customer or customerId")
+        if self.customer is None and self.customer_id is None and not self.cash_sale:
             raise ValueError("Give either customer or customerId")
         return self
 

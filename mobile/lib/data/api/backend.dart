@@ -6,6 +6,7 @@ import 'api_config.dart';
 import 'auth_service.dart';
 import 'invoice_api.dart';
 import 'push_service.dart';
+import 'shop_api.dart';
 import 'token_store.dart';
 
 /// The connection to the BizAble API, shared by the whole app.
@@ -13,7 +14,8 @@ class Backend {
   Backend._(this.api)
     : auth = AuthService(api),
       repository = ApiBusinessRepository(api),
-      invoices = InvoiceApi(api) {
+      invoices = InvoiceApi(api),
+      shop = ShopApi(api) {
     push = PushService(invoices);
   }
 
@@ -26,6 +28,7 @@ class Backend {
   final AuthService auth;
   final ApiBusinessRepository repository;
   final InvoiceApi invoices;
+  final ShopApi shop;
   late final PushService push;
 
   Future<Map<String, dynamic>> preferences() async =>

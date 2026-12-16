@@ -39,7 +39,18 @@ async def _customer(session, biz, body) -> Counterparty:
         if cp is None:
             raise not_found("customer")
         return cp
+    if body.customer is None:
+        cp = (await session.execute(
+            select(Counterparty).where(Counterparty.business_id == biz.id, Counterparty.kind == "customer",
+                                       Counterparty.name == CASH_CUSTOMER, Counterparty.phone.is_(None))
+            .limit(1)
+        )).scalar_one_or_none()
+        return cp or await find_or_create(session, biz.id, "customer", CASH_CUSTOMER, None)
     return await find_or_create(session, biz.id, "customer", body.customer.name, body.customer.phone)
+
+
+# The name on a cash sale with no customer details.
+CASH_CUSTOMER = "Cash customer"
 
 
 @router.get("/invoices", response_model=Page[InvoiceOut])
@@ -83,7 +94,8 @@ async def create_invoice(body: InvoiceIn, request: Request, biz: GoogleBiz, sess
     notes: list = []
 
     async def handler() -> InvoiceOut:
-        if body.issue:
+        issue = body.issue or body.cash_sale
+        if issue:
             await svc.lock_business(session, biz.id)
         customer = await _customer(session, biz, body)
         lines = await svc.build_lines(session, biz.id, body.lines)
@@ -96,9 +108,12 @@ async def create_invoice(body: InvoiceIn, request: Request, biz: GoogleBiz, sess
         await session.flush()
         audit(session, business_id=biz.id, user_id=biz.user.id, table="invoices", record_id=invoice.id,
               action="create", after={"status": "draft", "totalPaisa": invoice.total_paisa})
-        if body.issue:
+        if issue:
             notes.extend(n.id for n in await svc.issue(session, biz.id, invoice, user_id=biz.user.id,
                                                        allow_negative=body.allow_negative_stock))
+            await session.flush()
+        if body.cash_sale:
+            notes.extend(n.id for n in await payments.pay_cash(session, invoice, user_id=biz.user.id))
             await session.flush()
         return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)
 

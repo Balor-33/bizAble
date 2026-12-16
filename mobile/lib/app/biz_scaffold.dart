@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../features/insights/insights_screen.dart';
-import '../features/marketing/marketing_screen.dart';
 import '../features/settings/accessibility_screen.dart';
 import '../ui/biz_icon.dart';
 import '../ui/widgets.dart';
@@ -274,9 +273,6 @@ Future<void> _push(BuildContext context, AppState appState, Widget page) {
   return Navigator.of(context)
       .push(MaterialPageRoute<void>(builder: (_) => page));
 }
-
-Future<void> openMarketing(BuildContext context, AppState appState) =>
-    _push(context, appState, MarketingScreen(appState: appState));
 
 Future<void> openInsights(BuildContext context, AppState appState) =>
     _push(context, appState, InsightsScreen(appState: appState));

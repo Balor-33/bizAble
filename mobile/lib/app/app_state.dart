@@ -267,8 +267,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> signInWithGoogle() => _signIn(() => backend!.auth.signInWithGoogle());
 
-  /// With a backend, a guest account with the sample business; without, the
-  /// in-memory demo.
+  /// With a backend, a guest account that sets up its own shop next; without,
+  /// the in-memory demo.
   Future<void> continueAsGuest() async {
     if (backend == null) return completeOnboarding();
     await _signIn(() => backend!.auth.continueAsGuest(), guest: true);
@@ -285,15 +285,6 @@ class AppState extends ChangeNotifier {
 
   Future<void> _signIn(Future<SignedInUser> Function() signIn, {bool guest = false}) => _run(() async {
     _user = await signIn();
-    final b = backend!;
-    if (guest && await b.repository.loadBusiness() == null) {
-      await b.repository.createBusiness(
-        name: 'Sarita Handicrafts',
-        ownerName: 'Sarita Adhikari',
-        location: 'Pokhara, Nepal',
-        withSampleData: true,
-      );
-    }
     await _afterSignIn(fromOnboarding: true);
   });
 
@@ -410,6 +401,18 @@ class AppState extends ChangeNotifier {
     final transaction = await repository.recordDraft(draft, now);
     notifyListeners();
     return transaction;
+  }
+
+  /// Deletes a typed-in record and moves its stock back.
+  Future<void> deleteTransaction(BusinessTransaction transaction) async {
+    await repository.deleteTransaction(transaction);
+    notifyListeners();
+  }
+
+  /// Reload the products after something changed them elsewhere.
+  Future<void> refreshProducts() async {
+    await backend?.repository.refreshProducts();
+    notifyListeners();
   }
 
   /// Adds a product, or saves changes to one already in the list.

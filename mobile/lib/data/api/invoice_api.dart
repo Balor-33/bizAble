@@ -25,20 +25,24 @@ class InvoiceApi {
       _invoice(await api.get('/invoices/$id'));
 
   /// Saves a new invoice; [issue] numbers it and takes products out of stock.
+  /// A [cashSale] is issued and marked paid in cash at once, and needs no
+  /// customer (it is then billed to "Cash customer").
   Future<Invoice> createInvoice({
-    required String customerName,
+    String? customerName,
     String? customerPhone,
+    bool cashSale = false,
     required List<InvoiceLineDraft> lines,
     Discount? discount,
     String? note,
     bool issue = true,
   }) async {
     final data = await api.post('/invoices', {
-      'customer': {
-        'name': customerName,
-        if (customerPhone != null && customerPhone.trim().isNotEmpty)
-          'phone': customerPhone.trim(),
-      },
+      if (customerName != null && customerName.trim().isNotEmpty)
+        'customer': {
+          'name': customerName.trim(),
+          if (customerPhone != null && customerPhone.trim().isNotEmpty) 'phone': customerPhone.trim(),
+        },
+      'cashSale': cashSale,
       'lines': [for (final l in lines) l.toJson()],
       if (discount != null)
         'discount': {

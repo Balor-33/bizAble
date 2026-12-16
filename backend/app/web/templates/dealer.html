@@ -10,6 +10,10 @@
   </div>
   <div class="grid3">
     <section class="card">
+      <h2>Orders from shops</h2>
+      <div id="orders" class="muted">None yet.</div>
+    </section>
+    <section class="card">
       <h2>Shops on BizAble</h2>
       <div id="shops" class="muted">Loading…</div>
     </section>
@@ -50,7 +54,7 @@
 <script>
 const UNITS = ["pcs","dozen","packet","kg","g","l","ml","m","hour","session","job"];
 const $ = (id) => document.getElementById(id);
-let dealers = [], dealerId = null, shopId = null, shops = [], source = null;
+let dealers = [], dealerId = null, shopId = null, shops = [], source = null, orderId = null;
 const rs = (paisa) => {
   const neg = paisa < 0; paisa = Math.abs(Math.round(paisa));
   const r = Math.floor(paisa / 100), p = paisa % 100;
@@ -95,9 +99,36 @@ async function loadShops() {
     const d = document.createElement("div"); d.className = "list-item" + (s.id === shopId ? " active" : "");
     d.innerHTML = `<strong>${esc(s.name)}</strong><div class="muted">${esc(s.ownerName || "")}${s.location ? " · " + esc(s.location) : ""}</div>
       <div class="muted">${s.openBills} open bill${s.openBills === 1 ? "" : "s"}${s.hasOwner ? " · signed in on a phone" : " · no one signed in"}</div>`;
-    d.onclick = () => { shopId = s.id; $("toShop").textContent = "for " + s.name; $("send").disabled = false; $("send").textContent = "Send bill to " + s.name; loadShops(); };
+    d.onclick = () => { orderId = null; chooseShop(s.id, s.name); };
     $("shops").appendChild(d);
   }
+}
+function chooseShop(id, name, forOrder) {
+  shopId = id;
+  $("toShop").textContent = "for " + name + (forOrder ? " · answers their order" : "");
+  $("send").disabled = false; $("send").textContent = "Send bill to " + name; loadShops();
+}
+async function loadOrders() {
+  if (!dealerId) return;
+  const orders = await api(`/dealers/${dealerId}/orders`);
+  if (!orders.length) { $("orders").innerHTML = "None yet. Shops order from their low-stock alerts."; return; }
+  $("orders").innerHTML = orders.map(o => `
+    <div class="list-item" style="cursor:default">
+      <div class="row" style="align-items:center"><div><strong>${esc(o.quantity + " " + o.unit + " " + o.description)}</strong>
+        <div class="muted">${esc(o.shopName)} · ${esc(new Date(o.createdAt).toLocaleString())}</div>
+        ${o.note ? `<div class="muted">“${esc(o.note)}”</div>` : ""}</div>
+      <div style="text-align:right;flex:0 0 auto"><span class="pill ${o.status === "sent" ? "pending" : o.status === "billed" ? "accepted" : "withdrawn"}">${o.status === "sent" ? "waiting" : o.status}</span></div></div>
+      ${o.status === "sent" ? `<p><button class="small" data-order="${o.id}">Make a bill for this</button></p>` : ""}
+    </div>`).join("");
+  $("orders").querySelectorAll("[data-order]").forEach(btn => btn.onclick = () => {
+    const o = orders.find(x => x.id === btn.dataset.order);
+    orderId = o.id;
+    $("lines").querySelector("tbody").innerHTML = "";
+    addLine(o.description, o.quantity, o.unit, "");
+    chooseShop(o.shopId, o.shopName, true);
+    $("lines").scrollIntoView({ behavior: "smooth" });
+    $("lines").querySelector(".r").focus();
+  });
 }
 async function loadBills() {
   if (!dealerId) return;
@@ -127,13 +158,13 @@ function feed(text) {
 function listen() {
   if (source) source.close();
   source = new EventSource(`/demo/api/dealers/${dealerId}/events`);
-  source.addEventListener("bill", (e) => { const ev = JSON.parse(e.data); if (ev.type !== "bill_sent") feed(ev.message); loadBills(); loadShops(); });
+  source.addEventListener("bill", (e) => { const ev = JSON.parse(e.data); if (ev.type !== "bill_sent") feed(ev.message); loadBills(); loadShops(); loadOrders(); });
 }
 async function chooseDealer(id) {
   dealerId = id; const d = dealers.find(x => x.id === id);
   $("dealerInfo").textContent = `${d.category} · ${d.location} · bills numbered ${d.code}-0001…`;
   $("feed").innerHTML = '<div class="muted">Waiting for shops to respond…</div>';
-  loadBills(); listen();
+  orderId = null; loadBills(); loadOrders(); listen();
 }
 $("addLine").onclick = () => addLine();
 $("discType").oninput = preview; $("discValue").oninput = preview;
@@ -144,7 +175,8 @@ $("send").onclick = async () => {
   const discount = !type || !v ? null : type === "percent" ? { type, value: v } : { type, valuePaisa: Math.round(parseFloat(v) * 100) };
   $("send").disabled = true; $("sendMsg").textContent = "Sending…";
   try {
-    const b = await api(`/dealers/${dealerId}/bills`, { method: "POST", body: JSON.stringify({ shopId, lines, discount, note: $("note").value || null }) });
+    const b = await api(`/dealers/${dealerId}/bills`, { method: "POST", body: JSON.stringify({ shopId, lines, discount, note: $("note").value || null, orderId }) });
+    orderId = null; loadOrders();
     $("sendMsg").textContent = `Sent ${b.number} (${b.totalText}). The shop's phone gets an alert.`;
     feed(`Sent ${b.number} to ${b.shopName}: ${b.totalText}`); loadBills(); loadShops();
   } catch (e) { $("sendMsg").textContent = e.message; }
