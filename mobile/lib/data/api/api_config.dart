@@ -2,14 +2,16 @@ import 'package:flutter/foundation.dart';
 
 /// Where the app finds the BizAble backend.
 ///
-/// Pass `--dart-define=API_BASE_URL=https://bizable-api.onrender.com` for a
-/// deployed server. The defaults reach a backend on this computer: the
-/// Android emulator sees it as 10.0.2.2.
+/// Release builds use the deployed server. Debug and profile builds reach a
+/// backend on this computer (the Android emulator sees it as 10.0.2.2).
+/// `--dart-define=API_BASE_URL=...` overrides both.
 abstract final class ApiConfig {
   static const _fromBuild = String.fromEnvironment('API_BASE_URL');
+  static const deployed = 'https://bizable.onrender.com';
 
   static String get baseUrl {
     if (_fromBuild.isNotEmpty) return _fromBuild;
+    if (kReleaseMode) return deployed;
     if (kIsWeb) return 'http://localhost:8000';
     if (defaultTargetPlatform == TargetPlatform.android) return 'http://10.0.2.2:8000';
     return 'http://localhost:8000';
