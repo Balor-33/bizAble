@@ -36,4 +36,5 @@ class DemoMessage(Base):
     to_phone: Mapped[str]
     to_name: Mapped[str]
     body: Mapped[str]
+    kind: Mapped[str] = mapped_column(default="bill")   # bill | return
     created_at: Mapped[datetime] = created()

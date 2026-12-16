@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The BizAble API, Google sign-in and push notifications. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="BizAble"
         android:name="${applicationName}"
@@ -45,5 +47,16 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
+        <!-- Opening eSewa's checkout page in the browser. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="http"/>
+        </intent>
+        <!-- eSewa's app, for paying bills with eSewa Intent. -->
+        <package android:name="com.f1soft.esewa"/>
     </queries>
 </manifest>

@@ -28,7 +28,11 @@
         <tr><td colspan="3">Subtotal</td><td class="num">{{ rs(inv.subtotal_paisa) }}</td></tr>
         <tr><td colspan="3">Discount</td><td class="num">− {{ rs(inv.discount_paisa) }}</td></tr>
       {% endif %}
-      <tr class="total-row"><td colspan="3">Amount to pay</td><td class="num">{{ inv.total_text }}</td></tr>
+      {% if inv.returned_paisa %}
+        <tr><td colspan="3">Total</td><td class="num">{{ rs(inv.total_paisa) }}</td></tr>
+        <tr><td colspan="3">Returned</td><td class="num">− {{ rs(inv.returned_paisa) }}</td></tr>
+      {% endif %}
+      <tr class="total-row"><td colspan="3">{{ "Amount to pay" if inv.can_pay else ("Net amount" if inv.returned_paisa else "Amount") }}</td><td class="num">{{ inv.total_text }}</td></tr>
       </tbody>
     </table>
   </div>

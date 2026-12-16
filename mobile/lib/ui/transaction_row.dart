@@ -18,13 +18,16 @@ class TransactionRow extends StatelessWidget {
     final p = context.palette;
     final t = transaction;
     final isSale = t.type == TransactionType.sale;
-    final kind = isSale ? 'Sale' : t.category;
+    // A refund is a minus sale (money out) or a minus expense (money back in).
+    final refund = t.amount < 0;
+    final moneyIn = isSale != refund;
+    final kind = isSale && !refund ? 'Sale' : t.category;
     final subtitle = '$kind · ${Fmt.time(t.occurredAt)}';
     return Semantics(
       container: true,
       label:
-          '${t.description}. $subtitle. ${isSale ? 'Received' : 'Spent'} '
-          '${Fmt.spokenRs(t.amount)}.',
+          '${t.description}. $subtitle. ${moneyIn ? 'Received' : 'Spent'} '
+          '${Fmt.spokenRs(t.amount.abs())}.',
       excludeSemantics: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 68),
@@ -36,9 +39,9 @@ class TransactionRow extends StatelessWidget {
                 icon: BizIcons.arrow,
                 // The design rotates one arrow: up-right for money in,
                 // down-left for money out.
-                turns: isSale ? -0.125 : 0.375,
-                background: isSale ? p.successLight : p.errorLight,
-                foreground: isSale ? p.success : p.error,
+                turns: moneyIn ? -0.125 : 0.375,
+                background: moneyIn ? p.successLight : p.errorLight,
+                foreground: moneyIn ? p.success : p.error,
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -66,9 +69,9 @@ class TransactionRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                Fmt.signedRs(t.amount, positive: isSale),
+                Fmt.signedRs(t.amount, positive: moneyIn),
                 style: TextStyle(
-                  color: isSale ? p.success : p.error,
+                  color: moneyIn ? p.success : p.error,
                   fontWeight: BizType.bold,
                   fontSize: BizType.readable,
                 ),

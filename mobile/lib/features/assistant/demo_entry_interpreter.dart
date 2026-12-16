@@ -173,7 +173,7 @@ class ProductAwareInterpreter {
       )) {
         return _productSale(
           product,
-          draft.quantity ?? 1,
+          (draft.quantity ?? 1).round(),
           draft.unitPrice ?? product.price,
         );
       }

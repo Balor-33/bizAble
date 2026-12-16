@@ -27,7 +27,7 @@ def _phone(value: str | None) -> str | None:
 
 
 def _stats():
-    unpaid = func.coalesce(func.sum(case((Invoice.status == "unpaid", Invoice.total_paisa), else_=0)), 0)
+    unpaid = func.coalesce(func.sum(case((Invoice.status == "unpaid", Invoice.total_paisa - Invoice.returned_paisa), else_=0)), 0)
     count = func.count(Invoice.id).filter(Invoice.status != "draft")
     return unpaid.label("unpaid"), count.label("count")
 

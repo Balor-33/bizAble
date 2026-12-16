@@ -105,11 +105,12 @@ async function loadBills() {
   if (!bills.length) { $("bills").innerHTML = "None yet."; return; }
   $("bills").innerHTML = bills.map(b => `
     <div class="list-item" style="cursor:default">
-      <div class="row" style="align-items:center"><div><strong>${esc(b.number)}</strong> · ${esc(b.shopName)}<div class="muted">${b.lines.map(l => esc(l.quantity + " " + l.unit + " " + l.description)).join(", ")}</div></div>
+      <div class="row" style="align-items:center"><div><strong>${esc(b.number)}</strong> · ${esc(b.shopName)}<div class="muted">${b.lines.map(l => esc(l.quantity + " " + l.unit + " " + l.description)).join(", ")}</div>
+        ${b.returnedPaisa ? `<div class="muted">Returned: ${esc(b.lines.filter(l => l.returnedQuantity !== "0").map(l => l.returnedQuantity + " " + l.unit + " " + l.description).join(", "))} (${esc(b.returnedText)})</div>` : ""}</div>
       <div style="text-align:right;flex:0 0 auto"><div><strong>${esc(b.totalText)}</strong></div><span class="pill ${b.status}">${b.status}</span></div></div>
       ${b.rejectReason ? `<div class="notice bad" style="margin:8px 0 0">Rejected: ${esc(b.rejectReason)}</div>` : ""}
       ${b.status === "accepted" ? `<div class="row" style="margin-top:10px;align-items:center"><img class="qr" alt="QR code to pay ${esc(b.number)}" src="${esc(b.qrUrl)}">
-          <div class="muted">The shop scans this to pay ${esc(b.totalText)} with eSewa.<br><a href="${esc(b.payUrl)}" target="_blank">Open pay page</a></div></div>` : ""}
+          <div class="muted">The shop scans this to pay ${esc(b.dueText)} with eSewa.<br><a href="${esc(b.payUrl)}" target="_blank">Open pay page</a></div></div>` : ""}
       ${b.status === "pending" ? `<p><button class="danger small" data-withdraw="${b.id}">Take back</button></p>` : ""}
       ${b.status === "paid" ? `<div class="muted">Paid ${b.paymentMethod === "esewa" ? "with eSewa" : "in cash"}</div>` : ""}
     </div>`).join("");

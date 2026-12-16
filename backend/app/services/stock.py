@@ -45,6 +45,7 @@ async def move(
     user_id: UUID | None = None,
     invoice_id: UUID | None = None,
     transaction_id: UUID | None = None,
+    return_id: UUID | None = None,
     note: str | None = None,
     allow_negative: bool = True,
 ) -> Notification | None:
@@ -58,7 +59,8 @@ async def move(
     product.stock = after
     session.add(StockMovement(
         business_id=product.business_id, product_id=product.id, delta=delta, stock_after=after,
-        reason=reason, invoice_id=invoice_id, transaction_id=transaction_id, note=note, created_by=user_id,
+        reason=reason, invoice_id=invoice_id, transaction_id=transaction_id, return_id=return_id, note=note,
+        created_by=user_id,
     ))
     threshold = product.low_stock_threshold
     if threshold is not None and before > threshold >= after:

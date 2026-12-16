@@ -7,16 +7,17 @@ from uuid import UUID
 import segno
 from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import selectinload
 
 from ..config import get_settings
 from ..deps import GoogleBiz, Session
 from ..errors import AppError, not_found
 from ..models import Counterparty, DemoMessage, Invoice
 from ..schemas.common import Page
-from ..schemas.invoices import InvoiceIn, InvoiceOut, InvoicePatch, IssueIn, MarkPaidIn, ShareIn, ShareOut
+from ..schemas.invoices import (
+    InvoiceIn, InvoiceOut, InvoicePatch, IssueIn, MarkPaidIn, ReturnIn, ReturnResult, ShareIn, ShareOut,
+)
 from ..services import invoices as svc
-from ..services import payments, push
+from ..services import payments, push, returns
 from ..services.audit import audit
 from ..services.counterparties import find_or_create
 from ..services.idempotency import run_once
@@ -51,7 +52,7 @@ async def list_invoices(
     query = (
         select(Invoice).join(Counterparty, Counterparty.id == Invoice.counterparty_id)
         .where(Invoice.business_id == biz.id, Invoice.direction == "sale")
-        .options(selectinload(Invoice.lines), selectinload(Invoice.counterparty))
+        .options(*svc.FULL)
     )
     if status:
         query = query.where(Invoice.status.in_(status.split(",")))
@@ -184,6 +185,24 @@ async def mark_invoice_paid(invoice_id: UUID, biz: GoogleBiz, session: Session,
     await payments.pay_cash(session, invoice, user_id=biz.user.id)
     await session.commit()
     return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)
+
+
+@router.post("/invoices/{invoice_id}/returns", status_code=201)
+async def return_on_invoice(invoice_id: UUID, body: ReturnIn, request: Request, biz: GoogleBiz,
+                            session: Session):
+    """A customer brings goods back: stock goes back in; the money is refunded (paid invoice) or
+    comes off what is still owed (unpaid invoice). The customer is told in the demo messenger."""
+
+    async def handler() -> ReturnResult:
+        invoice = await svc.load(session, biz.id, invoice_id, "sale", lock=True)
+        record, text, sent = await returns.create(session, biz.business, invoice, body, user_id=biz.user.id)
+        await session.flush()
+        invoice = await svc.reload(session, invoice.id)
+        return ReturnResult(invoice=svc.invoice_out(invoice, biz.tz),
+                            return_record=returns.return_out(record, invoice, biz.tz),
+                            message_text=text, customer_messaged=sent)
+
+    return await run_once(request, session, biz.user.id, body, handler)
 
 
 @router.post("/invoices/{invoice_id}/share", response_model=ShareOut)

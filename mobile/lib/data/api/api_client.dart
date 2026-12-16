@@ -1,0 +1,140 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+import 'token_store.dart';
+
+/// The backend's error: `{"error": {"code", "message", "fields"}}`.
+class ApiException implements Exception {
+  ApiException(this.status, this.code, this.message, [this.fields = const {}]);
+
+  final int status;
+  final String code;
+
+  /// Written for the person using the app.
+  final String message;
+  final Map<String, String> fields;
+
+  bool get isNetwork => status == 0;
+
+  @override
+  String toString() => message;
+}
+
+/// JSON over HTTP to the BizAble API (`/v1`). Adds the sign-in token,
+/// renews it once when it has expired, and gives each create request an
+/// Idempotency-Key so a retry cannot save it twice.
+class ApiClient {
+  ApiClient({
+    required this.baseUrl,
+    required this.tokens,
+    http.Client? client,
+    this.onSignedOut,
+  }) : _http = client ?? http.Client();
+
+  final String baseUrl;
+  final TokenStore tokens;
+  final http.Client _http;
+
+  /// Called when the session cannot be renewed.
+  void Function()? onSignedOut;
+
+  Future<void>? _refreshing;
+
+  Uri uri(String path, [Map<String, String>? query]) =>
+      Uri.parse('$baseUrl/v1$path').replace(queryParameters: query);
+
+  Future<dynamic> get(String path, {Map<String, String>? query}) =>
+      _send('GET', path, query: query);
+
+  Future<dynamic> post(String path, [Object? body]) =>
+      _send('POST', path, body: body, idempotent: true);
+
+  Future<dynamic> put(String path, Object body) => _send('PUT', path, body: body);
+
+  Future<dynamic> patch(String path, Object body) => _send('PATCH', path, body: body);
+
+  Future<dynamic> delete(String path) => _send('DELETE', path);
+
+  /// Requests that need no sign-in (sign-in itself).
+  Future<dynamic> postPublic(String path, Object body) =>
+      _send('POST', path, body: body, auth: false);
+
+  Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+    bool idempotent = false,
+    bool auth = true,
+  }) async {
+    final key = idempotent ? _key() : null;
+    var response = await _once(method, path, query, body, key, auth);
+    if (auth && response.statusCode == 401 && tokens.refreshToken != null) {
+      await renew();
+      response = await _once(method, path, query, body, key, auth);
+    }
+    return _decode(response);
+  }
+
+  Future<http.Response> _once(String method, String path, Map<String, String>? query,
+      Object? body, String? key, bool auth) async {
+    final request = http.Request(method, uri(path, query));
+    request.headers['Accept'] = 'application/json';
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    if (key != null) request.headers['Idempotency-Key'] = key;
+    final token = tokens.accessToken;
+    if (auth && token != null) request.headers['Authorization'] = 'Bearer $token';
+    try {
+      final streamed = await _http.send(request).timeout(const Duration(seconds: 30));
+      return await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw ApiException(0, 'timeout', 'The server took too long to answer. Please try again.');
+    } catch (_) {
+      throw ApiException(0, 'offline', 'Could not reach BizAble. Check your internet connection.');
+    }
+  }
+
+  dynamic _decode(http.Response response) {
+    final text = utf8.decode(response.bodyBytes);
+    final data = text.isEmpty ? null : jsonDecode(text);
+    if (response.statusCode < 400) return data;
+    final error = data is Map ? data['error'] : null;
+    if (error is Map) {
+      final fields = <String, String>{
+        for (final e in ((error['fields'] as Map?) ?? {}).entries) '${e.key}': '${e.value}',
+      };
+      throw ApiException(response.statusCode, '${error['code']}', '${error['message']}', fields);
+    }
+    throw ApiException(response.statusCode, 'http_${response.statusCode}',
+        'Something went wrong (${response.statusCode}). Please try again.');
+  }
+
+  /// Exchange the refresh token for new tokens. Concurrent callers share one call.
+  Future<void> renew() => _refreshing ??= _renew().whenComplete(() => _refreshing = null);
+
+  Future<void> _renew() async {
+    final refresh = tokens.refreshToken;
+    if (refresh == null) throw ApiException(401, 'unauthorized', 'Please sign in.');
+    try {
+      final data = await _send('POST', '/auth/refresh', body: {'refreshToken': refresh}, auth: false);
+      await tokens.save(data['accessToken'] as String, data['refreshToken'] as String);
+    } on ApiException catch (e) {
+      if (e.status == 401) {
+        await tokens.clear();
+        onSignedOut?.call();
+      }
+      rethrow;
+    }
+  }
+
+  static String _key() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+}

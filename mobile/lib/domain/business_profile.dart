@@ -4,6 +4,7 @@ class BusinessProfile {
     required this.ownerName,
     required this.location,
     this.currencySymbol = 'रु',
+    this.isSample = false,
   });
 
   /// Business name, e.g. "Sarita Handicrafts".
@@ -14,6 +15,9 @@ class BusinessProfile {
 
   final String location;
   final String currencySymbol;
+
+  /// The guest's sample business.
+  final bool isSample;
 
   String get firstName => ownerName.trim().split(RegExp(r'\s+')).first;
 

@@ -105,7 +105,7 @@ unless `DEMO_MODE=true`.
 | `DATABASE_URL_DIRECT` | Neon direct URL (Alembic). Falls back to `DATABASE_URL` |
 | `JWT_SECRET` | Signs access tokens. 32 characters or more |
 | `GOOGLE_CLIENT_IDS` | Accepted Google OAuth client IDs, comma-separated |
-| `ALLOW_DEV_LOGIN` | `true` enables `POST /v1/auth/dev`. Local only |
+| `ALLOW_DEV_LOGIN` | `true` enables `POST /v1/auth/dev`, and lets a browser on `localhost` call the API (the app's web build). Local only |
 | `PUBLIC_BASE_URL` | Base of pay links, QR codes and eSewa return addresses |
 | `ESEWA_MODE` | `standin` (this server's stand-in), `test` (eSewa's test servers) or `live` |
 | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY` | ePay merchant code and key. Empty key: eSewa's published test key |

@@ -6,6 +6,7 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/product.dart';
+import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 
@@ -44,9 +45,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (_) => _ProductSheet(product: product),
     );
     if (saved == null || !mounted) return;
-    app.updateProduct(saved);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${saved.name} saved.')));
+    await attempt(
+      context,
+      () => app.saveProduct(saved),
+      done: '${saved.name} saved.',
+    );
   }
 
   @override
@@ -197,6 +200,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 }
 
+String _stockWords(Product product) => product.tracksStock
+    ? '${product.stockLabel} in stock, ${product.isLowStock ? 'low stock' : 'in stock'}'
+    : 'a service, charged per ${product.unit}';
+
 class _ProductCard extends StatelessWidget {
   const _ProductCard({required this.product, required this.onEdit});
 
@@ -214,8 +221,7 @@ class _ProductCard extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            '${product.name}, ${Fmt.spokenRs(product.price)}, ${product.stock} in stock, '
-            '${low ? 'low stock' : 'in stock'}.',
+            '${product.name}, ${Fmt.spokenRs(product.price)}, ${_stockWords(product)}.',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -323,7 +329,9 @@ class _ProductCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            '${product.stock} in stock · ${low ? 'Low stock' : 'In stock'}',
+                            product.tracksStock
+                                ? '${product.stockLabel} in stock · ${low ? 'Low stock' : 'In stock'}'
+                                : 'Service · per ${product.unit}',
                             style: TextStyle(
                               color: stockColor,
                               fontSize: BizType.readable,
@@ -357,7 +365,12 @@ class _ProductSheetState extends State<_ProductSheet> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _price;
-  late int _stock;
+  late final TextEditingController _stock;
+  late String _unit;
+
+  bool get _isNew => widget.product == null;
+
+  bool get _tracksStock => widget.product?.tracksStock ?? true;
 
   @override
   void initState() {
@@ -366,31 +379,40 @@ class _ProductSheetState extends State<_ProductSheet> {
     _price = TextEditingController(
       text: widget.product == null ? '' : '${widget.product!.price}',
     );
-    _stock = widget.product?.stock ?? 0;
+    _stock = TextEditingController(text: qtyText(widget.product?.stock ?? 0));
+    _unit = widget.product?.unit ?? 'pcs';
   }
 
   @override
   void dispose() {
     _name.dispose();
     _price.dispose();
+    _stock.dispose();
     super.dispose();
+  }
+
+  num? get _stockValue => roundQty(num.tryParse(_stock.text.trim()));
+
+  String get _unitWord => _unit == 'pcs' ? 'items' : _unit;
+
+  void _step(int by) {
+    final next = (_stockValue ?? 0) + by;
+    setState(() => _stock.text = qtyText(next < 0 ? 0 : next));
   }
 
   void _save() {
     if (!_form.currentState!.validate()) return;
     final existing = widget.product;
     final price = int.parse(_price.text.trim());
+    final stock = _stockValue!;
     Navigator.of(context).pop(
-      existing?.copyWith(
-            name: _name.text.trim(),
-            price: price,
-            stock: _stock,
-          ) ??
+      existing?.copyWith(name: _name.text.trim(), price: price, stock: stock) ??
           Product(
             id: 'product-${DateTime.now().microsecondsSinceEpoch}',
             name: _name.text.trim(),
             price: price,
-            stock: _stock,
+            stock: stock,
+            unit: _unit,
             visual: ProductVisual.values[DateTime.now().second % 4],
           ),
     );
@@ -399,6 +421,7 @@ class _ProductSheetState extends State<_ProductSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final stock = _stockValue;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Form(
@@ -413,7 +436,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                   child: Semantics(
                     header: true,
                     child: Text(
-                      widget.product == null
+                      _isNew
                           ? 'Add a product'
                           : 'Update ${widget.product!.name}',
                       style: TextStyle(fontSize: 22, color: p.text),
@@ -436,10 +459,23 @@ class _ProductSheetState extends State<_ProductSheet> {
                   (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
             ),
             const SizedBox(height: 12),
+            if (_isNew) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _unit,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Counted in'),
+                items: [
+                  for (final (value, words) in stockUnits)
+                    DropdownMenuItem(value: value, child: Text(words)),
+                ],
+                onChanged: (value) => setState(() => _unit = value ?? 'pcs'),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextFormField(
               controller: _price,
-              decoration: const InputDecoration(
-                labelText: 'Price each',
+              decoration: InputDecoration(
+                labelText: _unit == 'pcs' ? 'Price each' : 'Price per $_unit',
                 prefixText: 'रु ',
               ),
               keyboardType: TextInputType.number,
@@ -448,34 +484,67 @@ class _ProductSheetState extends State<_ProductSheet> {
                   ? 'Enter a price above zero.'
                   : null,
             ),
-            const SizedBox(height: 12),
-            GroupedList(
-              children: [
-                SettingRow(
-                  title: 'In stock',
-                  subtitle: '$_stock items',
-                  liveSubtitle: true,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      BizIconButton(
-                        icon: BizIcons.minus,
-                        label: 'Remove one from stock',
-                        onPressed: _stock > 0
-                            ? () => setState(() => _stock--)
-                            : null,
+            if (_tracksStock) ...[
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: BizIconButton(
+                      icon: BizIcons.minus,
+                      label: 'One less in stock',
+                      onPressed: (stock ?? 0) > 0 ? () => _step(-1) : null,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _stock,
+                      decoration: InputDecoration(
+                        labelText: 'In stock ($_unitWord)',
+                        helperText: _isNew
+                            ? null
+                            : 'Was ${widget.product!.stockLabel}. Type the new count.',
                       ),
-                      const SizedBox(width: 8),
-                      BizIconButton(
-                        icon: BizIcons.plus,
-                        label: 'Add one to stock',
-                        onPressed: () => setState(() => _stock++),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
-                    ],
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'^\d*\.?\d{0,3}'),
+                        ),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                      validator: (v) => num.tryParse((v ?? '').trim()) == null
+                          ? 'Enter a number, such as 12 or 2.5.'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: BizIconButton(
+                      icon: BizIcons.plus,
+                      label: 'One more in stock',
+                      onPressed: () => _step(1),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  'In stock: ${stock == null ? '–' : qtyText(stock)} $_unitWord',
+                  style: TextStyle(
+                    color: p.teal,
+                    fontWeight: BizType.bold,
+                    fontSize: 16,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
             const SizedBox(height: 20),
             BizButton(
               label: 'Save product',

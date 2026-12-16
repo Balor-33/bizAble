@@ -3,16 +3,18 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Request
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from ..deps import GoogleBiz, Session
 from ..models import Invoice
 from ..schemas.common import Page
-from ..schemas.invoices import AcceptIn, AcceptOut, CheckoutOut, InvoiceOut, MarkPaidIn, RejectIn
+from ..schemas.invoices import (
+    AcceptIn, AcceptOut, CheckoutOut, InvoiceOut, MarkPaidIn, RejectIn, ReturnIn, ReturnResult,
+)
 from ..services import bills as svc
-from ..services import invoices, payments, push
+from ..services import invoices, payments, push, returns
+from ..services.idempotency import run_once
 
 router = APIRouter(tags=["bills"])
 
@@ -22,7 +24,7 @@ async def list_bills(biz: GoogleBiz, session: Session, status: str | None = None
                      limit: int = 50) -> Page[InvoiceOut]:
     query = (
         select(Invoice).where(Invoice.business_id == biz.id, Invoice.direction == "purchase")
-        .options(selectinload(Invoice.lines), selectinload(Invoice.counterparty))
+        .options(*invoices.FULL)
     )
     if status:
         query = query.where(Invoice.status.in_(status.split(",")))
@@ -83,3 +85,19 @@ async def pay_bill_esewa(bill_id: UUID, biz: GoogleBiz, session: Session,
         deeplink = await payments.book_intent(session, payment.id, properties)
         return CheckoutOut(payment_id=str(payment.id), flow=flow, checkout_url=deeplink)
     return CheckoutOut(payment_id=str(payment.id), checkout_url=payments.checkout_url(payment))
+
+
+@router.post("/bills/{bill_id}/returns", status_code=201)
+async def return_on_bill(bill_id: UUID, body: ReturnIn, request: Request, biz: GoogleBiz, session: Session):
+    """Send goods back to the dealer: stock goes out; the dealer refunds (paid bill) or the amount
+    comes off what is still owed (accepted bill). The dealer portal is told."""
+
+    async def handler() -> ReturnResult:
+        bill = await invoices.load(session, biz.id, bill_id, "purchase", lock=True)
+        record, _, _ = await returns.create(session, biz.business, bill, body, user_id=biz.user.id)
+        await session.flush()
+        bill = await invoices.reload(session, bill.id)
+        return ReturnResult(invoice=invoices.invoice_out(bill, biz.tz),
+                            return_record=returns.return_out(record, bill, biz.tz))
+
+    return await run_once(request, session, biz.user.id, body, handler)

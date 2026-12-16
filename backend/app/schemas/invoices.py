@@ -112,12 +112,30 @@ class LineOut(OutModel):
     match: MatchOut | None = None
     accept_action: str | None = None
     stock_quantity: str | None = None
+    returned_quantity: str = "0"
 
 
 class DiscountOut(OutModel):
     type: str
     value: str | None = None
     value_paisa: int | None = None
+
+
+class ReturnLineOut(OutModel):
+    line_id: str
+    description: str
+    quantity: str
+    unit: str
+    amount_paisa: int
+
+
+class ReturnOut(OutModel):
+    id: str
+    amount_paisa: int
+    refund_method: Literal["cash", "esewa", "none"]   # none: it came off what was still owed
+    reason: str | None
+    lines: list[ReturnLineOut]
+    created_at: str
 
 
 class InvoiceOut(OutModel):
@@ -131,6 +149,9 @@ class InvoiceOut(OutModel):
     discount: DiscountOut | None
     discount_paisa: int
     total_paisa: int
+    returned_paisa: int = 0
+    amount_due_paisa: int = 0           # total less returns made before paying
+    returns: list[ReturnOut] = []
     note: str | None
     issued_at: str | None
     paid_at: str | None
@@ -194,3 +215,22 @@ class PaymentOut(OutModel):
     invoice_status: str
     created_at: str
     completed_at: str | None
+
+
+class ReturnLineIn(CamelModel):
+    line_id: str
+    quantity: PositiveQty
+
+
+class ReturnIn(CamelModel):
+    lines: list[ReturnLineIn] = Field(min_length=1, max_length=100)
+    # How the money went back, when the invoice or bill was already paid.
+    refund_method: Literal["Cash", "eSewa"] | None = None
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class ReturnResult(OutModel):
+    invoice: InvoiceOut
+    return_record: ReturnOut
+    message_text: str | None = None     # for the customer, ready to share
+    customer_messaged: bool = False     # sent to the demo messenger

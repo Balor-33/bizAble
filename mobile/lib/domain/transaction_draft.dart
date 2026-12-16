@@ -17,7 +17,7 @@ class TransactionDraft {
   final String description;
   final String category;
   final int amount;
-  final int? quantity;
+  final num? quantity;
   final String? unit;
   final int? unitPrice;
   final String? paymentMethod;

@@ -135,7 +135,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final tips = <(String, String)>[];
     if (top != null) {
       final restock = top.product.isLowStock
-          ? ' Only ${top.product.stock} left, so consider restocking soon.'
+          ? ' Only ${top.product.stockLabel} left, so consider restocking soon.'
           : '';
       tips.add((
         '${top.product.name}s lead sales',

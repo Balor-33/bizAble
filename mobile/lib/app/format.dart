@@ -49,6 +49,20 @@ abstract final class Fmt {
   /// 4000 → "रु 4,000".
   static String rs(int value) => 'रु ${grouped(value)}';
 
+  /// Paisa, exact: 99000 → "रु 990", 99050 → "रु 990.50".
+  static String paisa(int paisa) {
+    final rupees = grouped(paisa ~/ 100);
+    final rest = paisa.abs() % 100;
+    return rest == 0 ? 'रु $rupees' : 'रु $rupees.${rest.toString().padLeft(2, '0')}';
+  }
+
+  /// "2.500" → "2.5", "3.000" → "3".
+  static String qty(String text) {
+    if (!text.contains('.')) return text;
+    final trimmed = text.replaceFirst(RegExp(r'0+$'), '');
+    return trimmed.endsWith('.') ? trimmed.substring(0, trimmed.length - 1) : trimmed;
+  }
+
   /// "+ रु 4,000" or "− रु 1,250".
   static String signedRs(int value, {required bool positive}) =>
       '${positive ? '+' : '−'} रु ${grouped(value.abs())}';

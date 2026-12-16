@@ -1,0 +1,35 @@
+import 'package:http/http.dart' as http;
+
+import 'api_business_repository.dart';
+import 'api_client.dart';
+import 'api_config.dart';
+import 'auth_service.dart';
+import 'invoice_api.dart';
+import 'push_service.dart';
+import 'token_store.dart';
+
+/// The connection to the BizAble API, shared by the whole app.
+class Backend {
+  Backend._(this.api)
+    : auth = AuthService(api),
+      repository = ApiBusinessRepository(api),
+      invoices = InvoiceApi(api) {
+    push = PushService(invoices);
+  }
+
+  /// [client] is for tests.
+  factory Backend.connect({String? baseUrl, TokenStore? tokens, http.Client? client}) => Backend._(
+    ApiClient(baseUrl: baseUrl ?? ApiConfig.baseUrl, tokens: tokens ?? TokenStore(), client: client),
+  );
+
+  final ApiClient api;
+  final AuthService auth;
+  final ApiBusinessRepository repository;
+  final InvoiceApi invoices;
+  late final PushService push;
+
+  Future<Map<String, dynamic>> preferences() async =>
+      ((await api.get('/me/preferences')) as Map).cast<String, dynamic>();
+
+  Future<void> savePreferences(Map<String, dynamic> prefs) => api.put('/me/preferences', prefs);
+}

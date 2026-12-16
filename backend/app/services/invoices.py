@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -26,12 +26,15 @@ def pay_url(invoice: Invoice) -> str | None:
     return f"{get_settings().base_url}/pay/{invoice.pay_token}" if invoice.pay_token else None
 
 
+FULL = (selectinload(Invoice.lines), selectinload(Invoice.counterparty), selectinload(Invoice.returns))
+
+
 async def load(session: AsyncSession, business_id: UUID, invoice_id: UUID, direction: str, *,
                lock: bool = False) -> Invoice:
     query = (
         select(Invoice)
         .where(Invoice.id == invoice_id, Invoice.business_id == business_id, Invoice.direction == direction)
-        .options(selectinload(Invoice.lines), selectinload(Invoice.counterparty))
+        .options(*FULL)
     )
     if lock:
         query = query.with_for_update(of=Invoice)
@@ -44,7 +47,7 @@ async def load(session: AsyncSession, business_id: UUID, invoice_id: UUID, direc
 async def reload(session: AsyncSession, invoice_id: UUID) -> Invoice:
     return (await session.execute(
         select(Invoice).where(Invoice.id == invoice_id)
-        .options(selectinload(Invoice.lines), selectinload(Invoice.counterparty))
+        .options(*FULL)
         .execution_options(populate_existing=True)
     )).scalar_one()
 
@@ -204,14 +207,14 @@ async def settle(session: AsyncSession, invoice: Invoice, payment: Payment, *, a
         type="sale" if is_sale else "expense",
         description=f"{'Invoice' if is_sale else 'Bill'} {invoice.number} · {counterparty.name}",
         category="Sale" if is_sale else "Stock purchase",
-        amount_paisa=invoice.total_paisa, occurred_at=now, payment_method=method,
+        amount_paisa=payment.amount_paisa, occurred_at=now, payment_method=method,
         invoice_id=invoice.id, source="invoice" if is_sale else "bill", created_by=user_id,
     )
     session.add(txn)
     audit(session, business_id=invoice.business_id, user_id=user_id, actor=actor, table="invoices",
           record_id=invoice.id, action="update", after={"status": "paid", "paymentMethod": method})
     notes: list[Notification] = []
-    amount = money.format_rs(invoice.total_paisa)
+    amount = money.format_rs(payment.amount_paisa)
     if method == "esewa":
         if is_sale:
             notes.append(await notify(session, invoice.business_id, "invoice_paid", invoice_id=invoice.id,
@@ -239,6 +242,9 @@ def discount_out(invoice: Invoice) -> DiscountOut | None:
 
 
 def invoice_out(invoice: Invoice, tz: str, matches: dict | None = None) -> InvoiceOut:
+    from .returns import return_out
+
+    returns = [] if "returns" in inspect(invoice).unloaded else invoice.returns
     cp: Counterparty = invoice.counterparty
     party = PartyOut(id=str(cp.id), name=cp.name, phone=cp.phone)
     is_sale = invoice.direction == "sale"
@@ -252,11 +258,14 @@ def invoice_out(invoice: Invoice, tz: str, matches: dict | None = None) -> Invoi
                 rate_paisa=line.rate_paisa, line_total_paisa=line.line_total_paisa,
                 match=(matches or {}).get(line.id), accept_action=line.accept_action,
                 stock_quantity=money.qty_str(line.stock_quantity),
+                returned_quantity=money.qty_str(line.returned_quantity) or "0",
             )
             for line in invoice.lines
         ],
         subtotal_paisa=invoice.subtotal_paisa, discount=discount_out(invoice),
-        discount_paisa=invoice.discount_paisa, total_paisa=invoice.total_paisa, note=invoice.note,
+        discount_paisa=invoice.discount_paisa, total_paisa=invoice.total_paisa,
+        returned_paisa=invoice.returned_paisa, amount_due_paisa=invoice.amount_due_paisa,
+        returns=[return_out(r, invoice, tz) for r in returns], note=invoice.note,
         issued_at=iso(invoice.issued_at, tz), paid_at=iso(invoice.paid_at, tz),
         cancelled_at=iso(invoice.cancelled_at, tz), decided_at=iso(invoice.decided_at, tz),
         reject_reason=invoice.reject_reason, payment_method=invoice.payment_method,
@@ -270,6 +279,6 @@ def share_text(business: Business, invoice: Invoice) -> str:
     return (
         f"{business.name} — Bill {invoice.number}\n"
         f"For: {who}\n"
-        f"Amount to pay: {money.format_rs(invoice.total_paisa)}\n"
+        f"Amount to pay: {money.format_rs(invoice.amount_due_paisa)}\n"
         f"Pay with eSewa: {pay_url(invoice)}"
     )

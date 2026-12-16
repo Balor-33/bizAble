@@ -44,14 +44,27 @@ async function showList() {
     </div>`).join("") : '<p class="muted" style="padding:16px">No messages yet. In the app, share an invoice to the demo messenger.</p>';
   $("list").querySelectorAll(".convo").forEach(el => el.onclick = () => showChat(el.dataset.phone, el.dataset.name, el.dataset.local));
 }
+function returnBubble(m) {
+  const [head, ...rest] = m.body.split("\n");
+  const canPay = m.status === "unpaid";
+  return `<div class="bubble" id="m${m.id}">
+    <div class="from">${esc(m.shopName)}</div>
+    <div><strong>${esc(head.replace(/^.*— /, ""))}</strong></div>
+    <div style="white-space:pre-line;margin:6px 0">${esc(rest.filter(l => !l.startsWith("Pay with eSewa")).join("\n"))}</div>
+    ${canPay ? `<a class="btn block" href="${esc(m.payUrl)}" target="_blank" rel="noopener">Pay ${esc(m.totalText)} with eSewa</a>`
+             : `<span class="pill returned">Return</span>`}
+    <time>${new Date(m.createdAt).toLocaleString()}</time></div>`;
+}
 function bubble(m) {
-  const paid = m.status === "paid", cancelled = m.status === "cancelled";
+  if (m.kind === "return") return returnBubble(m);
+  const paid = m.status === "paid", cancelled = m.status === "cancelled", returned = m.status === "returned";
   return `<div class="bubble" id="m${m.id}">
     <div class="from">${esc(m.shopName)}</div>
     <div>Bill <strong>${esc(m.number)}</strong></div>
     <dl><dt>For</dt><dd>${esc(m.toName)}</dd><dt>Number</dt><dd>${esc(m.toPhone.replace(/^\+977/, ""))}</dd>
         <dt>Amount</dt><dd>${esc(m.totalText)}</dd></dl>
     ${paid ? '<span class="pill paid">Paid</span>' : cancelled ? '<span class="pill cancelled">Cancelled</span>'
+           : returned ? '<span class="pill returned">Returned</span>'
            : `<a class="btn block" href="${esc(m.payUrl)}" target="_blank" rel="noopener">Pay ${esc(m.totalText)} with eSewa</a>`}
     <time>${new Date(m.createdAt).toLocaleString()}</time></div>`;
 }

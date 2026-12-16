@@ -5,13 +5,13 @@ from .base import Base, utcnow
 from .catalog import Product, StockMovement
 from .demo import DemoDealer, DemoEvent, DemoMessage
 from .standin import EsewaStandin
-from .invoicing import Counterparty, Invoice, InvoiceLine, Payment, Transaction
+from .invoicing import Counterparty, Invoice, InvoiceLine, Payment, Return, ReturnLine, Transaction
 from .system import AuditLog, IdempotencyKey, Notification
 
 __all__ = [
     "AuditLog", "Base", "Business", "Counterparty", "DemoDealer", "DemoEvent", "DemoMessage",
     "EsewaStandin",
     "Device", "IdempotencyKey", "Invoice", "InvoiceLine", "Membership", "Notification",
-    "Payment", "Preferences", "Product", "RefreshToken", "StockMovement", "Transaction", "User",
+    "Payment", "Preferences", "Return", "ReturnLine", "Product", "RefreshToken", "StockMovement", "Transaction", "User",
     "utcnow",
 ]
