@@ -1,4 +1,4 @@
-package com.example.biz_able_mobile
+package com.bizable.app
 
 import android.os.Bundle
 import android.speech.tts.TextToSpeech

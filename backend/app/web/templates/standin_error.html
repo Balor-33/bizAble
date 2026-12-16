@@ -1,0 +1,9 @@
+{% extends "standin_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<div class="card">
+  <h1>{{ title }}</h1>
+  <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+  <p class="muted">eSewa's real servers check the same things.</p>
+</div>
+{% endblock %}

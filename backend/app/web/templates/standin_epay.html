@@ -1,0 +1,29 @@
+{% extends "standin_base.html" %}
+{% block title %}Simulated eSewa checkout{% endblock %}
+{% block heading %}Simulated eSewa · ePay checkout{% endblock %}
+{% block body %}
+<div class="card">
+  <div class="muted">Pay test merchant {{ row.product_code }}</div>
+  <div class="big">{{ amount }}</div>
+  <div class="muted">Transaction {{ row.transaction_uuid }}</div>
+</div>
+<div class="card">
+  {% if error %}<div class="notice bad" role="alert">{{ error }}</div>{% endif %}
+  <div class="hint">eSewa's published test login: eSewa ID <b>{{ test_ids[0] }}</b> (or …{{ test_ids[1][-1] }}, …{{ test_ids[2][-1] }}), MPIN <b>{{ test_mpin }}</b>.</div>
+  <form method="POST" action="/esewa-standin/epay/{{ row.id }}/confirm">
+    <div class="field"><label for="esewa_id">eSewa ID (mobile number)</label>
+      <input id="esewa_id" name="esewa_id" inputmode="numeric" autocomplete="off" value="{{ test_ids[0] }}"></div>
+    <div class="field"><label for="mpin">MPIN</label>
+      <input id="mpin" name="mpin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" autofocus></div>
+    <details><summary>Test scenario</summary>
+      <select name="scenario" aria-label="Test scenario">
+        {% for key, label in scenarios.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+    </details>
+    <div class="row">
+      <button name="action" value="cancel" class="secondary" formnovalidate>Cancel</button>
+      <button name="action" value="pay">Pay {{ amount }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Opening eSewa…{% endblock %}
+{% block body %}
+<main class="narrow"><div class="card">
+  <h1>Opening eSewa…</h1>
+  <p class="muted">Paying {{ amount }}. If nothing happens, press the button.</p>
+  <form id="f" method="POST" action="{{ form_url }}">
+    {% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <button class="block">Continue to eSewa</button>
+  </form>
+</div></main>
+<script>document.getElementById("f").submit();</script>
+{% endblock %}

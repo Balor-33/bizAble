@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ inv.number }} · {{ inv.from_name }}{% endblock %}
+{% block banner %}{% if demo or standin %}<div class="demo-banner">Demo · {% if standin %}payments go to a simulated eSewa, {% endif %}no real money moves</div>{% endif %}{% endblock %}
+{% block body %}
+<main class="narrow">
+  {% if result == "paid" or inv.status == "paid" %}
+    <div class="notice ok" role="status">Paid. Thank you!</div>
+  {% elif result == "pending" %}
+    <div class="notice warn" role="status" id="pending">Checking your payment with eSewa…</div>
+  {% elif result == "cancelled" %}
+    <div class="notice warn" role="status">The payment was cancelled. You can try again.</div>
+  {% elif result == "failed" %}
+    <div class="notice bad" role="status">The payment did not go through. You can try again.</div>
+  {% endif %}
+  <div class="card">
+    <div class="muted">Bill {{ inv.number }} from</div>
+    <h1>{{ inv.from_name }}</h1>
+    <div class="muted">For {{ inv.to_name }}</div>
+    <p><span class="pill {{ inv.status }}">{{ inv.status }}</span></p>
+    <table>
+      <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+      <tbody>
+      {% for l in inv.lines %}
+        <tr><td>{{ l.description }}</td><td class="num">{{ l.quantity }} {{ l.unit }}</td>
+            <td class="num">{{ rs(l.rate_paisa) }}</td><td class="num">{{ rs(l.line_total_paisa) }}</td></tr>
+      {% endfor %}
+      {% if inv.discount_paisa %}
+        <tr><td colspan="3">Subtotal</td><td class="num">{{ rs(inv.subtotal_paisa) }}</td></tr>
+        <tr><td colspan="3">Discount</td><td class="num">− {{ rs(inv.discount_paisa) }}</td></tr>
+      {% endif %}
+      <tr class="total-row"><td colspan="3">Amount to pay</td><td class="num">{{ inv.total_text }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  {% if inv.can_pay and result != "pending" %}
+    <button class="block" id="pay">Pay {{ inv.total_text }} with eSewa</button>
+    <p class="muted" id="alt" hidden><a href="#" id="web">Pay on the eSewa website instead</a></p>
+    <p class="muted" id="msg" role="status"></p>
+  {% endif %}
+</main>
+<script>
+const token = {{ token|tojson }};
+const btn = document.getElementById("pay");
+// eSewa's guidance: a phone browser opens the eSewa app (Intent), anything else uses the
+// web checkout (ePay). Inside an app's web view, use the web checkout.
+const ua = navigator.userAgent;
+const phone = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) && navigator.maxTouchPoints > 0
+  && window.innerWidth <= 768 && !/wv|Flutter/i.test(ua);
+if (btn && phone) document.getElementById("alt").hidden = false;
+async function pay(flow) {
+  btn.disabled = true; btn.textContent = "Opening eSewa…";
+  try {
+    const r = await fetch(`/v1/public/pay/${token}/esewa`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ flow }) });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error ? body.error.message : "Could not start the payment.");
+    if (body.flow === "intent") { location.href = body.deeplink; return; }
+    const form = document.createElement("form");
+    form.method = "POST"; form.action = body.formUrl;
+    for (const [k, v] of Object.entries(body.fields)) {
+      const i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = v; form.appendChild(i);
+    }
+    document.body.appendChild(form); form.submit();
+  } catch (e) {
+    document.getElementById("msg").textContent = e.message; btn.disabled = false; btn.textContent = "Try again";
+  }
+}
+if (btn) btn.addEventListener("click", () => pay(phone ? "intent" : "epay"));
+const web = document.getElementById("web");
+if (web) web.addEventListener("click", (e) => { e.preventDefault(); pay("epay"); });
+{% if result == "pending" %}
+let tries = 0;
+const timer = setInterval(async () => {
+  tries++;
+  const r = await fetch(`/v1/public/pay/${token}`);
+  if (r.ok) {
+    const inv = await r.json();
+    if (inv.status === "paid") location.replace(`/pay/${token}?result=paid`);
+    else if (inv.canPay && tries > 3) location.replace(`/pay/${token}`);
+  }
+  if (tries > 24) clearInterval(timer);
+}, 5000);
+{% endif %}
+</script>
+{% endblock %}
