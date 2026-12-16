@@ -8,6 +8,9 @@ class TokenStore {
     : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
+
+  /// Shared with [LocalStore], which keeps unsent records and a saved copy there.
+  FlutterSecureStorage get storage => _storage;
   String? _access;
   String? _refresh;
 

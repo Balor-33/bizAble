@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'token_store.dart';
@@ -43,14 +44,23 @@ class ApiClient {
 
   Future<void>? _refreshing;
 
+  /// True while a request has waited more than a few seconds: the server
+  /// may be starting up after a quiet spell (Render's free plan sleeps).
+  final ValueNotifier<bool> slow = ValueNotifier(false);
+  int _waiting = 0;
+
+  /// Long enough for a sleeping server to start.
+  static const defaultTimeout = Duration(seconds: 75);
+
   Uri uri(String path, [Map<String, String>? query]) =>
       Uri.parse('$baseUrl/v1$path').replace(queryParameters: query);
 
   Future<dynamic> get(String path, {Map<String, String>? query}) =>
       _send('GET', path, query: query);
 
-  Future<dynamic> post(String path, [Object? body]) =>
-      _send('POST', path, body: body, idempotent: true);
+  /// [key] fixes the Idempotency-Key, for a record sent again later.
+  Future<dynamic> post(String path, [Object? body, String? key, Duration? timeout]) =>
+      _send('POST', path, body: body, idempotent: true, key: key, timeout: timeout);
 
   Future<dynamic> put(String path, Object body) => _send('PUT', path, body: body);
 
@@ -69,18 +79,21 @@ class ApiClient {
     Object? body,
     bool idempotent = false,
     bool auth = true,
+    String? key,
+    Duration? timeout,
   }) async {
-    final key = idempotent ? _key() : null;
-    var response = await _once(method, path, query, body, key, auth);
+    key ??= idempotent ? newKey() : null;
+    final wait = timeout ?? defaultTimeout;
+    var response = await _once(method, path, query, body, key, auth, wait);
     if (auth && response.statusCode == 401 && tokens.refreshToken != null) {
       await renew();
-      response = await _once(method, path, query, body, key, auth);
+      response = await _once(method, path, query, body, key, auth, wait);
     }
     return _decode(response);
   }
 
   Future<http.Response> _once(String method, String path, Map<String, String>? query,
-      Object? body, String? key, bool auth) async {
+      Object? body, String? key, bool auth, Duration timeout) async {
     final request = http.Request(method, uri(path, query));
     request.headers['Accept'] = 'application/json';
     if (body != null) {
@@ -90,13 +103,18 @@ class ApiClient {
     if (key != null) request.headers['Idempotency-Key'] = key;
     final token = tokens.accessToken;
     if (auth && token != null) request.headers['Authorization'] = 'Bearer $token';
+    _waiting++;
+    final slowTimer = Timer(const Duration(seconds: 4), () => slow.value = true);
     try {
-      final streamed = await _http.send(request).timeout(const Duration(seconds: 30));
-      return await http.Response.fromStream(streamed);
+      final streamed = await _http.send(request).timeout(timeout);
+      return await http.Response.fromStream(streamed).timeout(timeout);
     } on TimeoutException {
       throw ApiException(0, 'timeout', 'The server took too long to answer. Please try again.');
     } catch (_) {
       throw ApiException(0, 'offline', 'Could not reach BizAble. Check your internet connection.');
+    } finally {
+      slowTimer.cancel();
+      if (--_waiting == 0) slow.value = false;
     }
   }
 
@@ -133,7 +151,7 @@ class ApiClient {
     }
   }
 
-  static String _key() {
+  static String newKey() {
     final random = Random.secure();
     return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }

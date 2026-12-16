@@ -32,7 +32,7 @@ class BizAbleApp extends StatelessWidget {
           );
         },
         home: switch (appState.status) {
-          AppStatus.starting => const _Launch(),
+          AppStatus.starting => _Launch(waking: appState.serverWaking),
           AppStatus.failed => _Launch(error: appState.startError, onRetry: appState.start),
           AppStatus.ready when appState.onboarded => MainShell(appState: appState),
           AppStatus.ready => OnboardingScreen(appState: appState),
@@ -44,9 +44,12 @@ class BizAbleApp extends StatelessWidget {
 
 /// While a saved sign-in is checked, or when the server could not be reached.
 class _Launch extends StatelessWidget {
-  const _Launch({this.error, this.onRetry});
+  const _Launch({this.error, this.onRetry, this.waking = false});
 
   final String? error;
+
+  /// The server is slow to answer: it is probably starting up.
+  final bool waking;
   final VoidCallback? onRetry;
 
   @override
@@ -68,6 +71,17 @@ class _Launch extends StatelessWidget {
                     label: 'Opening BizAble',
                     child: CircularProgressIndicator(color: p.teal),
                   ),
+                  if (waking) ...[
+                    const SizedBox(height: 16),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Waking up the server… The first time after a quiet spell this can take up to a minute.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: p.muted, fontSize: BizType.body),
+                      ),
+                    ),
+                  ],
                 ] else ...[
                   Text(
                     error!,

@@ -16,7 +16,7 @@ from ..schemas.common import Page, iso
 from ..schemas.transactions import (
     METHOD_TO_API, METHOD_TO_DB, TransactionIn, TransactionOut, TransactionPatch, TransactionWithProduct,
 )
-from ..services import push, stock
+from ..services import profit, push, stock
 from ..services.audit import audit
 from ..services.idempotency import run_once
 from ..services.money import qty_str
@@ -33,6 +33,7 @@ def transaction_out(t: Transaction, tz: str) -> TransactionOut:
         payment_method=METHOD_TO_API.get(t.payment_method) if t.payment_method else None,
         product_id=str(t.product_id) if t.product_id else None,
         invoice_id=str(t.invoice_id) if t.invoice_id else None, source=t.source,
+        cost_paisa=t.cost_paisa, stock_paisa=t.stock_paisa,
         created_at=iso(t.created_at, tz),
     )
 
@@ -121,6 +122,10 @@ async def create_transaction(body: TransactionIn, request: Request, biz: Current
             payment_method=METHOD_TO_DB[body.payment_method] if body.payment_method else None,
             product_id=product.id if product else None, source=body.source, created_by=biz.user.id,
         )
+        if body.type == "sale":
+            txn.cost_paisa = profit.goods_cost(product, body.quantity)
+        elif product is not None:
+            txn.stock_paisa = body.amount_paisa
         session.add(txn)
         await session.flush()
         if product is not None and body.quantity is not None and product.tracks_stock:
@@ -172,6 +177,8 @@ async def update_transaction(txn_id: UUID, body: TransactionPatch, biz: CurrentB
         if field == "occurred_at" and value.tzinfo is None:
             raise AppError(422, "validation_failed", "occurredAt needs a time zone offset, such as +05:45.")
         setattr(txn, field, value)
+    if txn.type == "expense" and txn.product_id is not None:
+        txn.stock_paisa = txn.amount_paisa   # a purchase stays all stock
     audit(session, business_id=biz.id, user_id=biz.user.id, table="transactions", record_id=txn.id,
           action="update", before=before, after={k: getattr(txn, k) for k in changes})
     await session.commit()

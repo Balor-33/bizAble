@@ -9,6 +9,8 @@ class Dealer {
     this.location,
     required this.inPortal,
     required this.productIds,
+    this.owedPaisa = 0,
+    this.openBills = 0,
   });
 
   factory Dealer.fromJson(Map<String, dynamic> j) => Dealer(
@@ -18,6 +20,8 @@ class Dealer {
     location: j['location'] as String?,
     inPortal: j['inPortal'] as bool,
     productIds: [for (final id in j['productIds'] as List) id as String],
+    owedPaisa: j['owedPaisa'] as int? ?? 0,
+    openBills: j['openBills'] as int? ?? 0,
   );
 
   final String id;
@@ -30,6 +34,10 @@ class Dealer {
 
   /// Products this dealer has billed the shop for before.
   final List<String> productIds;
+
+  /// What the shop still owes this dealer on accepted bills.
+  final int owedPaisa;
+  final int openBills;
 }
 
 /// An order sent to a dealer.
@@ -125,7 +133,127 @@ enum DataKind {
   final String label;
 }
 
-/// Orders to dealers, and CSV import and export.
+/// A customer and what they still owe.
+class CustomerBalance {
+  const CustomerBalance({required this.id, required this.name, this.phone, required this.owedPaisa, required this.invoiceCount});
+
+  factory CustomerBalance.fromJson(Map<String, dynamic> j) => CustomerBalance(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    phone: j['phone'] as String?,
+    owedPaisa: j['unpaidPaisa'] as int? ?? 0,
+    invoiceCount: j['invoiceCount'] as int? ?? 0,
+  );
+
+  final String id;
+  final String name;
+  final String? phone;
+  final int owedPaisa;
+  final int invoiceCount;
+}
+
+/// One bill on a customer's statement.
+class StatementBill {
+  const StatementBill({
+    required this.id,
+    required this.number,
+    required this.status,
+    required this.totalPaisa,
+    required this.paidPaisa,
+    required this.amountDuePaisa,
+    this.issuedAt,
+  });
+
+  factory StatementBill.fromJson(Map<String, dynamic> j) => StatementBill(
+    id: j['id'] as String,
+    number: j['number'] as String,
+    status: j['status'] as String,
+    totalPaisa: (j['totalPaisa'] as int) - (j['returnedPaisa'] as int? ?? 0),
+    paidPaisa: j['paidPaisa'] as int? ?? 0,
+    amountDuePaisa: j['amountDuePaisa'] as int? ?? 0,
+    issuedAt: j['issuedAt'] == null ? null : DateTime.parse(j['issuedAt'] as String).toLocal(),
+  );
+
+  final String id;
+  final String number;
+  final String status;
+
+  /// After returns.
+  final int totalPaisa;
+  final int paidPaisa;
+  final int amountDuePaisa;
+  final DateTime? issuedAt;
+}
+
+class StatementPayment {
+  const StatementPayment({required this.at, required this.amountPaisa, this.method, this.invoiceNumber});
+
+  factory StatementPayment.fromJson(Map<String, dynamic> j) => StatementPayment(
+    at: DateTime.parse(j['occurredAt'] as String).toLocal(),
+    amountPaisa: j['amountPaisa'] as int,
+    method: j['method'] as String?,
+    invoiceNumber: j['invoiceNumber'] as String?,
+  );
+
+  final DateTime at;
+
+  /// Minus for money given back on a return.
+  final int amountPaisa;
+  final String? method;
+  final String? invoiceNumber;
+}
+
+/// Everything a customer was billed, what they paid and what they owe.
+class Statement {
+  const Statement({required this.customer, required this.balancePaisa, required this.bills, required this.payments});
+
+  factory Statement.fromJson(Map<String, dynamic> j) => Statement(
+    customer: CustomerBalance.fromJson((j['customer'] as Map).cast()),
+    balancePaisa: j['balancePaisa'] as int,
+    bills: [for (final b in j['bills'] as List) StatementBill.fromJson((b as Map).cast())],
+    payments: [for (final p in j['payments'] as List) StatementPayment.fromJson((p as Map).cast())],
+  );
+
+  final CustomerBalance customer;
+  final int balancePaisa;
+  final List<StatementBill> bills;
+  final List<StatementPayment> payments;
+}
+
+/// What one product sold, earned and cost over a period.
+class ProductProfit {
+  const ProductProfit({
+    required this.productId,
+    required this.name,
+    required this.unit,
+    required this.quantitySold,
+    required this.revenuePaisa,
+    this.profitPaisa,
+    this.marginPct,
+  });
+
+  factory ProductProfit.fromJson(Map<String, dynamic> j) => ProductProfit(
+    productId: j['productId'] as String,
+    name: j['name'] as String,
+    unit: j['unit'] as String,
+    quantitySold: j['quantitySold'] as String,
+    revenuePaisa: j['revenuePaisa'] as int,
+    profitPaisa: j['profitPaisa'] as int?,
+    marginPct: (j['marginPct'] as num?)?.toDouble(),
+  );
+
+  final String productId;
+  final String name;
+  final String unit;
+  final String quantitySold;
+  final int revenuePaisa;
+
+  /// Null when some of it was sold without a cost price.
+  final int? profitPaisa;
+  final double? marginPct;
+}
+
+/// Orders to dealers, customer credit, profit per product, and CSV import and export.
 class ShopApi {
   ShopApi(this.api);
 
@@ -155,6 +283,31 @@ class ShopApi {
 
   Future<DealerOrder> cancelOrder(String id) async =>
       DealerOrder.fromJson((await api.post('/orders/$id/cancel') as Map).cast());
+
+  /// Customers who owe the shop, most owed first.
+  Future<List<CustomerBalance>> owing() async => [
+    for (final c in await api.get('/customers', query: {'owing': 'true', 'limit': '200'}) as List)
+      CustomerBalance.fromJson((c as Map).cast()),
+  ];
+
+  Future<Statement> statement(String customerId) async =>
+      Statement.fromJson((await api.get('/customers/$customerId/statement') as Map).cast());
+
+  /// Cash toward what the customer owes; pays their oldest bills first.
+  Future<Statement> payToward(String customerId, int amountPaisa) async => Statement.fromJson(
+    (await api.post('/customers/$customerId/payments', {'amountPaisa': amountPaisa, 'method': 'cash'}) as Map)
+        .cast(),
+  );
+
+  /// A polite reminder listing what is owed, with pay links, to share.
+  Future<String> reminder(String customerId) async =>
+      ((await api.post('/customers/$customerId/reminder')) as Map)['text'] as String;
+
+  /// Profit per product this month so far, most profit first.
+  Future<List<ProductProfit>> productProfit() async => [
+    for (final p in ((await api.get('/reports/products')) as Map)['products'] as List)
+      ProductProfit.fromJson((p as Map).cast()),
+  ];
 
   /// The CSV text and a file name for it.
   Future<({String filename, String csv, int rows})> export(DataKind kind) async {

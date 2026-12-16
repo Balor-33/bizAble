@@ -17,6 +17,8 @@ class SignedInUser {
   final String name;
   final String? email;
   final bool isGuest;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'email': email, 'isGuest': isGuest};
 }
 
 /// Google sign-in, guest access and sign-out, on top of the API's tokens.

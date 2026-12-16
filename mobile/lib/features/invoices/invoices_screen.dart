@@ -11,6 +11,7 @@ import '../../domain/invoice.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
+import '../../ui/payment_amount.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
 
@@ -37,14 +38,18 @@ Future<void> openNewSaleBill(BuildContext context, AppState appState, {required 
 
 /// "Unpaid", "Paid", … as a coloured chip.
 class StatusChip extends StatelessWidget {
-  const StatusChip(this.status, {super.key});
+  const StatusChip(this.status, {super.key, this.partPaid = false});
 
   final String status;
+
+  /// Some of it is paid: shown as "Part paid".
+  final bool partPaid;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final (label, bg, fg) = switch (status) {
+      _ when partPaid => ('Part paid', p.blue, p.blueText),
       'paid' => ('Paid', p.successLight, p.success),
       'unpaid' => ('Unpaid', p.yellowLight, p.yellowText),
       'pending' => ('New', p.blue, p.blueText),
@@ -122,7 +127,7 @@ class InvoiceTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              StatusChip(invoice.status),
+              StatusChip(invoice.status, partPaid: invoice.isPartPaid),
             ],
           ),
         ],
@@ -212,13 +217,18 @@ class InvoiceLines extends StatelessWidget {
           ),
           if (invoice.returnedPaisa > 0) ...[
             row('Returned', '− ${Fmt.paisa(invoice.returnedPaisa)}'),
-            row(
-              const {'unpaid', 'accepted'}.contains(invoice.status)
-                  ? 'Still to pay'
-                  : 'After returns',
-              Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa),
-              strong: true,
-            ),
+            if (!invoice.isPartPaid)
+              row(
+                const {'unpaid', 'accepted'}.contains(invoice.status)
+                    ? 'Still to pay'
+                    : 'After returns',
+                Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa),
+                strong: true,
+              ),
+          ],
+          if (invoice.isPartPaid) ...[
+            row('Paid so far', '− ${Fmt.paisa(invoice.paidPaisa)}'),
+            row('Still to pay', Fmt.paisa(invoice.amountDuePaisa), strong: true),
           ],
         ],
       ),
@@ -923,7 +933,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 children: [
                   Row(
                     children: [
-                      StatusChip(invoice.status),
+                      StatusChip(invoice.status, partPaid: invoice.isPartPaid),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -1030,25 +1040,28 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     ],
                     const SizedBox(height: 10),
                     BizButton(
-                      label: 'Mark paid in cash',
+                      label: 'Record cash payment',
                       icon: BizIcons.check,
                       style: BizButtonStyle.secondary,
                       expand: true,
                       onPressed: _working
                           ? null
-                          : () => _confirm(
-                              'Mark paid in cash?',
-                              '${invoice.party.name} paid ${Fmt.paisa(invoice.amountDuePaisa)} in cash. '
-                                  'This records the sale.',
-                              'Mark paid',
-                              () => _do(
-                                () => api.markPaid(invoice.id),
-                                'Marked paid.',
-                              ),
-                            ),
+                          : () async {
+                              final amount = await askPaymentAmount(
+                                context,
+                                title: 'Cash from ${invoice.party.name}',
+                                duePaisa: invoice.amountDuePaisa,
+                              );
+                              if (amount == null) return;
+                              final all = amount == invoice.amountDuePaisa;
+                              await _do(
+                                () => api.markPaid(invoice.id, amountPaisa: all ? null : amount),
+                                all ? 'Paid in full.' : '${Fmt.paisa(amount)} received.',
+                              );
+                            },
                     ),
                     const SizedBox(height: 4),
-                    BizButton(
+                    if (!invoice.isPartPaid) BizButton(
                       label: 'Cancel invoice',
                       style: BizButtonStyle.danger,
                       expand: true,

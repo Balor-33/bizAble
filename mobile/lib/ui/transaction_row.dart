@@ -23,8 +23,11 @@ class TransactionRow extends StatelessWidget {
     // A refund is a minus sale (money out) or a minus expense (money back in).
     final refund = t.amount < 0;
     final moneyIn = isSale != refund;
+    final waiting = t.pending == null
+        ? ''
+        : (t.pending!.needsAttention ? ' · Needs attention' : ' · Waiting to send');
     final subtitle = '${recordKind(t)} · ${Fmt.time(t.occurredAt)}'
-        '${t.paymentMethod == null ? '' : ' · ${t.paymentMethod}'}';
+        '${t.paymentMethod == null ? '' : ' · ${t.paymentMethod}'}$waiting';
     final row = Semantics(
       container: true,
       button: onTap != null,

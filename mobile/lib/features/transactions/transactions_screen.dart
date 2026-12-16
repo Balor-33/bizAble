@@ -70,7 +70,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _add() async {
     final draft = await showTransactionForm(context, appState: app);
     if (draft == null || !mounted) return;
-    await attempt(context, () => app.recordDraft(draft), done: '${draft.description} saved.');
+    await saveRecord(context, app, draft);
   }
 
   Future<void> _chooseFilter() async {
@@ -259,8 +259,8 @@ class _WeekSummary extends StatelessWidget {
     final p = context.palette;
     final week = metrics.thisWeek;
     final change = BusinessMetrics.change(
-      metrics.previousWeek.profit,
-      week.profit,
+      metrics.previousWeek.net,
+      week.net,
     );
     final days = metrics.lastSevenDays();
     final maxValue = days
@@ -275,7 +275,7 @@ class _WeekSummary extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            'This week net income ${Fmt.spokenRs(week.profit)}. Sales ${Fmt.spokenRs(week.sales)}, '
+            'This week, money in less money out: ${Fmt.spokenRs(week.net)}. Sales ${Fmt.spokenRs(week.sales)}, '
             'spent ${Fmt.spokenRs(week.expenses)}.',
         excludeSemantics: true,
         child: Column(
@@ -297,7 +297,7 @@ class _WeekSummary extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        Fmt.rs(week.profit),
+                        Fmt.rs(week.net),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 25,
@@ -306,7 +306,7 @@ class _WeekSummary extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       const Text(
-                        'Net income',
+                        'Money in less money out',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: BizType.readable,

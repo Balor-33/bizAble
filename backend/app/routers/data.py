@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import Field
 from sqlalchemy import func, select
 
@@ -20,8 +20,9 @@ from ..deps import CurrentBiz, Session
 from ..errors import AppError
 from ..models import Product, Transaction
 from ..schemas.common import UNITS, CamelModel, OutModel
-from ..services import stock
+from ..services import profit, stock
 from ..services.audit import audit
+from ..services.ratelimit import limit
 from ..services.money import QTY_PLACES, qty_str
 
 router = APIRouter(prefix="/data", tags=["data"])
@@ -230,7 +231,8 @@ async def export_records(biz: CurrentBiz, session: Session,
 # ── import ───────────────────────────────────────────────────────────────
 
 @router.post("/import/products", response_model=ImportOut)
-async def import_products(body: ImportIn, biz: CurrentBiz, session: Session) -> ImportOut:
+async def import_products(request: Request, body: ImportIn, biz: CurrentBiz, session: Session) -> ImportOut:
+    limit(request, "import", 10)
     rows = _read(body.csv)
     existing = await _products_by_name(session, biz.id)
     seen: set[str] = set()
@@ -298,7 +300,8 @@ async def import_products(body: ImportIn, biz: CurrentBiz, session: Session) -> 
 
 
 @router.post("/import/records", response_model=ImportOut)
-async def import_records(body: ImportIn, biz: CurrentBiz, session: Session) -> ImportOut:
+async def import_records(request: Request, body: ImportIn, biz: CurrentBiz, session: Session) -> ImportOut:
+    limit(request, "import", 10)
     rows = _read(body.csv)
     products = await _products_by_name(session, biz.id)
     out: list[ImportRow] = []
@@ -346,6 +349,8 @@ async def import_records(body: ImportIn, biz: CurrentBiz, session: Session) -> I
             unit=unit,
             unit_price_paisa=unit_price, payment_method=method, product_id=product.id if product else None,
             source="import", created_by=biz.user.id,
+            cost_paisa=profit.goods_cost(product, quantity) if kind == "sale" else None,
+            stock_paisa=amount if kind == "purchase" else 0,
         ))
 
     if body.commit and plans:

@@ -304,7 +304,7 @@ async def _messages(session, *conditions) -> list[MessageOut]:
     )).all()
     return [MessageOut(id=m.id, shop_name=b.name, to_name=m.to_name, to_phone=m.to_phone, body=m.body,
                        kind=m.kind, invoice_id=str(i.id), number=i.number or "",
-                       total_text=money.format_rs(i.amount_due_paisa),
+                       total_text=money.format_rs(i.amount_due_paisa if invoices.payable(i) else i.total_paisa - i.returned_paisa),
                        status=i.status, pay_url=invoices.pay_url(i), created_at=iso(m.created_at) or "")
             for m, i, b in rows]
 

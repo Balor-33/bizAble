@@ -62,8 +62,10 @@ class InvoiceApi {
   Future<Invoice> cancel(String id) async =>
       _invoice(await api.post('/invoices/$id/cancel'));
 
-  Future<Invoice> markPaid(String id) async =>
-      _invoice(await api.post('/invoices/$id/mark-paid', {'method': 'cash'}));
+  /// Paid in cash: everything owed, or [amountPaisa] of it.
+  Future<Invoice> markPaid(String id, {int? amountPaisa}) async => _invoice(
+    await api.post('/invoices/$id/mark-paid', {'method': 'cash', 'amountPaisa': ?amountPaisa}),
+  );
 
   /// The message to share and the pay link inside it.
   Future<({String text, String payUrl})> share(
@@ -144,8 +146,9 @@ class InvoiceApi {
   Future<Invoice> reject(String id, String reason) async =>
       _invoice(await api.post('/bills/$id/reject', {'reason': reason}));
 
-  Future<Invoice> markBillPaid(String id) async =>
-      _invoice(await api.post('/bills/$id/mark-paid', {'method': 'cash'}));
+  Future<Invoice> markBillPaid(String id, {int? amountPaisa}) async => _invoice(
+    await api.post('/bills/$id/mark-paid', {'method': 'cash', 'amountPaisa': ?amountPaisa}),
+  );
 
   /// Starts an eSewa payment for a bill. [intent] opens the eSewa app on a phone.
   Future<Checkout> payBill(String id, {bool intent = false}) async {

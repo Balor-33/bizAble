@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 from pydantic import Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..config import get_settings
 from ..deps import GoogleBiz, Session
@@ -30,6 +30,8 @@ class DealerOut(OutModel):
     category: str | None
     in_portal: bool                 # a demo dealer: orders show up in the dealer portal
     product_ids: list[str]          # products this dealer has billed the shop for before
+    owed_paisa: int = 0             # what the shop still owes on accepted bills
+    open_bills: int = 0
 
 
 class OrderIn(CamelModel):
@@ -97,20 +99,30 @@ async def list_dealers(biz: GoogleBiz, session: Session) -> list[DealerOut]:
         .distinct()
     )).all():
         supplied.setdefault(cp_id, set()).add(str(product_id))
+    owed = {cp_id: (int(amount), int(count)) for cp_id, amount, count in (await session.execute(
+        select(Invoice.counterparty_id,
+               func.sum(Invoice.total_paisa - Invoice.returned_paisa - Invoice.paid_paisa), func.count())
+        .where(Invoice.business_id == biz.id, Invoice.direction == "purchase", Invoice.status == "accepted")
+        .group_by(Invoice.counterparty_id)
+    )).all()}
 
     out: list[DealerOut] = []
     linked = {cp.demo_dealer_id: cp for cp in suppliers if cp.demo_dealer_id}
     if get_settings().demo_mode:
         for d in (await session.execute(select(DemoDealer).order_by(DemoDealer.code.desc()))).scalars():
             cp = linked.get(d.id)
+            amount, count = owed.get(cp.id, (0, 0)) if cp else (0, 0)
             out.append(DealerOut(id=str(cp.id if cp else d.id), name=d.name, phone=d.phone, location=d.location,
                                  category=d.category, in_portal=True,
-                                 product_ids=sorted(supplied.get(cp.id, set())) if cp else []))
+                                 product_ids=sorted(supplied.get(cp.id, set())) if cp else [],
+                                 owed_paisa=amount, open_bills=count))
     for cp in suppliers:
         if cp.demo_dealer_id and get_settings().demo_mode:
             continue
+        amount, count = owed.get(cp.id, (0, 0))
         out.append(DealerOut(id=str(cp.id), name=cp.name, phone=cp.phone, location=None, category=None,
-                             in_portal=False, product_ids=sorted(supplied.get(cp.id, set()))))
+                             in_portal=False, product_ids=sorted(supplied.get(cp.id, set())),
+                             owed_paisa=amount, open_bills=count))
     return out
 
 

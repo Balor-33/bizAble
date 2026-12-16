@@ -2,12 +2,15 @@
 {"error": {"code": "...", "message": "A full sentence.", "fields": {...}, ...extra}}
 """
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+log = logging.getLogger("bizable")
 
 
 class AppError(Exception):
@@ -79,3 +82,14 @@ def install(app: FastAPI) -> None:
         if exc.status_code == 404 and message == "Not Found":
             message = "That address does not exist."
         return JSONResponse({"error": {"code": code, "message": message}}, status_code=exc.status_code)
+
+    @app.exception_handler(Exception)
+    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+        # A bug. Logged with its request id (and sent to Sentry when SENTRY_DSN is set); the app
+        # gets the same error shape as every other failure.
+        request_id = getattr(request.state, "request_id", None)
+        log.exception("unhandled error %s %s %s", request_id, request.method, request.url.path)
+        body = {"error": {"code": "server_error",
+                          "message": "Something went wrong on our side. Please try again.",
+                          "requestId": request_id}}
+        return JSONResponse(body, status_code=500, headers={"X-Request-ID": request_id} if request_id else None)

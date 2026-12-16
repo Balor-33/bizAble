@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..config import get_settings
-from ..errors import AppError
+from ..errors import AppError, validation
 from ..models import Invoice, Notification, Payment
 from . import esewa, invoices, money
 from .audit import audit
@@ -69,12 +69,20 @@ def checkout_url(payment: Payment) -> str:
     return f"{get_settings().base_url}/pay/checkout/{payment.id}"
 
 
-async def pay_cash(session: AsyncSession, invoice: Invoice, *, user_id: UUID) -> list[Notification]:
-    """Owner says it was paid in cash. Invoice must be locked."""
+async def pay_cash(session: AsyncSession, invoice: Invoice, *, user_id: UUID,
+                   amount_paisa: int | None = None) -> list[Notification]:
+    """Owner says it was paid in cash: all that is owed, or `amount_paisa` of it. Invoice must be locked."""
     if not invoices.payable(invoice):
         raise invoices.not_payable(invoice)
+    due = invoice.amount_due_paisa
+    amount = due if amount_paisa is None else amount_paisa
+    if amount <= 0 or amount > due:
+        raise validation(f"Enter an amount up to {money.format_rs(due)}, the amount still owed.",
+                         amountPaisa=f"From 1 to {due}")
+    # An eSewa attempt still open is left alone: if it completes later, reconcile() flags it
+    # for a refund, as it would be more than is now owed.
     now = datetime.now(UTC)
-    payment = Payment(invoice_id=invoice.id, provider="cash", amount_paisa=invoice.amount_due_paisa,
+    payment = Payment(invoice_id=invoice.id, provider="cash", amount_paisa=amount,
                       status="complete", created_by=user_id, completed_at=now)
     session.add(payment)
     await session.flush()
@@ -149,7 +157,7 @@ async def reconcile(session: AsyncSession, payment_id: UUID, *, cancelled_by_pay
                 payment.status = "complete"
                 payment.completed_at = now
                 payment.provider_ref = result.ref_id
-                if invoices.payable(invoice):
+                if invoices.payable(invoice) and payment.amount_paisa <= invoice.amount_due_paisa:
                     notes = await invoices.settle(session, invoice, payment, actor="esewa", user_id=None)
                 else:
                     # Paid twice (or paid after cancelling). Keep the record and flag it.

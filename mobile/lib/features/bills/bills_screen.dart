@@ -13,6 +13,7 @@ import '../../domain/invoice.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
+import '../../ui/payment_amount.dart';
 import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart';
 import '../returns/return_screen.dart';
@@ -346,10 +347,17 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   Future<void> _paidInCash() async {
+    final amount = await askPaymentAmount(
+      context,
+      title: 'Cash paid to ${_bill.party.name}',
+      duePaisa: _bill.amountDuePaisa,
+    );
+    if (amount == null || !mounted) return;
+    final all = amount == _bill.amountDuePaisa;
     final paid = await attempt(
       context,
-      () => app.backend!.invoices.markBillPaid(_bill.id),
-      done: 'Marked paid in cash.',
+      () => app.backend!.invoices.markBillPaid(_bill.id, amountPaisa: all ? null : amount),
+      done: all ? 'Paid in full.' : '${Fmt.paisa(amount)} paid.',
     );
     if (paid == null || !mounted) return;
     setState(() => _bill = paid);
@@ -428,7 +436,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   scrollBottomPadding(context),
                 ),
                 children: [
-                  Row(children: [StatusChip(bill.status)]),
+                  Row(children: [StatusChip(bill.status, partPaid: bill.isPartPaid)]),
                   if (bill.rejectReason != null) ...[
                     const SizedBox(height: 8),
                     Text(

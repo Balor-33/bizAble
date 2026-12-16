@@ -194,12 +194,18 @@ async def cancel_invoice(invoice_id: UUID, biz: GoogleBiz, session: Session) -> 
 
 
 @router.post("/invoices/{invoice_id}/mark-paid", response_model=InvoiceOut)
-async def mark_invoice_paid(invoice_id: UUID, biz: GoogleBiz, session: Session,
-                            body: MarkPaidIn | None = None) -> InvoiceOut:
-    invoice = await svc.load(session, biz.id, invoice_id, "sale", lock=True)
-    await payments.pay_cash(session, invoice, user_id=biz.user.id)
-    await session.commit()
-    return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)
+async def mark_invoice_paid(invoice_id: UUID, request: Request, biz: GoogleBiz, session: Session,
+                            body: MarkPaidIn | None = None):
+    """The customer paid in cash: all that is owed, or a part (amountPaisa)."""
+    body = body or MarkPaidIn()
+
+    async def handler() -> InvoiceOut:
+        invoice = await svc.load(session, biz.id, invoice_id, "sale", lock=True)
+        await payments.pay_cash(session, invoice, user_id=biz.user.id, amount_paisa=body.amount_paisa)
+        await session.flush()
+        return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)
+
+    return await run_once(request, session, biz.user.id, body, handler, status_code=200)
 
 
 @router.post("/invoices/{invoice_id}/returns", status_code=201)

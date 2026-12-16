@@ -19,9 +19,10 @@ class Invoice {
     this.paymentMethod,
     this.payUrl,
     this.returnedPaisa = 0,
+    this.paidPaisa = 0,
     int? amountDuePaisa,
     this.returns = const [],
-  }) : amountDuePaisa = amountDuePaisa ?? totalPaisa - returnedPaisa;
+  }) : amountDuePaisa = amountDuePaisa ?? totalPaisa - returnedPaisa - paidPaisa;
 
   factory Invoice.fromJson(Map<String, dynamic> j) => Invoice(
     id: j['id'] as String,
@@ -48,6 +49,7 @@ class Invoice {
     paymentMethod: j['paymentMethod'] as String?,
     payUrl: j['payUrl'] as String?,
     returnedPaisa: j['returnedPaisa'] as int? ?? 0,
+    paidPaisa: j['paidPaisa'] as int? ?? 0,
     amountDuePaisa: j['amountDuePaisa'] as int?,
     returns: [
       for (final r in (j['returns'] as List?) ?? const [])
@@ -84,8 +86,14 @@ class Invoice {
   /// The value of everything returned so far, after its share of the discount.
   final int returnedPaisa;
 
-  /// What is still to be paid: the total less returns made before paying.
+  /// Paid so far, in one payment or several.
+  final int paidPaisa;
+
+  /// What is still to be paid: the total less returns less what was paid.
   final int amountDuePaisa;
+
+  /// Some of it is paid, the rest is still owed.
+  bool get isPartPaid => paidPaisa > 0 && const {'unpaid', 'accepted'}.contains(status);
   final List<ReturnRecord> returns;
 
   /// Something on it can still be returned: an issued invoice or an accepted bill, paid or not.

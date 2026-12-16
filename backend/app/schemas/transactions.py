@@ -58,6 +58,10 @@ class TransactionOut(OutModel):
     product_id: str | None
     invoice_id: str | None
     source: str
+    # Sales: what the goods sold cost the shop (null when a product had no cost price).
+    cost_paisa: int | None = None
+    # Expenses: the part that bought stock (it counts as cost when the goods sell).
+    stock_paisa: int = 0
     created_at: str
 
 

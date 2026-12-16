@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
+import '../../app/format.dart';
 import '../../data/api/shop_api.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
@@ -188,6 +189,16 @@ class _OrderSheetState extends State<_OrderSheet> {
                   ],
                   onChanged: (id) => setState(() => _dealerId = id),
                 ),
+              if (dealers != null)
+                for (final d in dealers.where((d) => d.id == _dealerId && d.owedPaisa > 0))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'You still owe ${d.name} ${Fmt.paisa(d.owedPaisa)} on '
+                      '${d.openBills} ${d.openBills == 1 ? 'bill' : 'bills'}.',
+                      style: TextStyle(color: p.yellowText, fontSize: BizType.readable),
+                    ),
+                  ),
               const SizedBox(height: 12),
             ],
             TextFormField(

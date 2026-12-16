@@ -21,7 +21,7 @@ from ..models import Business, DemoEvent, DemoMessage, Invoice, InvoiceLine, Pay
 from ..schemas.common import iso
 from ..schemas.invoices import ReturnIn, ReturnLineOut, ReturnOut
 from ..schemas.transactions import METHOD_TO_DB
-from . import money, stock
+from . import profit, money, stock
 from .audit import audit
 from .payments import OPEN
 
@@ -53,11 +53,6 @@ async def create(session: AsyncSession, business: Business, invoice: Invoice, bo
     if open_payment:
         raise AppError(409, "payment_in_progress",
                        f"A payment for this {what} is in progress. Try again once it finishes.")
-
-    paid = invoice.status == "paid"
-    if paid and body.refund_method is None:
-        raise validation("Say how the money went back: Cash or eSewa.", refundMethod="Cash or eSewa")
-    method = METHOD_TO_DB[body.refund_method] if paid and body.refund_method else "none"
 
     by_id = {str(line.id): line for line in invoice.lines}
     wanted: dict[str, Decimal] = {}
@@ -94,6 +89,14 @@ async def create(session: AsyncSession, business: Business, invoice: Invoice, bo
     else:
         amount = 0
 
+    # Money goes back only for what was paid beyond what the invoice is now worth; the rest of
+    # the return just comes off what is still owed.
+    refund = max(0, invoice.paid_paisa - (invoice.total_paisa - invoice.returned_paisa - amount))
+    paid = refund > 0
+    if paid and body.refund_method is None:
+        raise validation("Say how the money went back: Cash or eSewa.", refundMethod="Cash or eSewa")
+    method = METHOD_TO_DB[body.refund_method] if paid and body.refund_method else "none"
+
     record = Return(business_id=business.id, invoice_id=invoice.id, amount_paisa=amount, refund_method=method,
                     reason=(body.reason or "").strip() or None, created_by=user_id)
     record.lines = [ReturnLine(invoice_line_id=line.id, quantity=q, amount_paisa=a)
@@ -121,16 +124,19 @@ async def create(session: AsyncSession, business: Business, invoice: Invoice, bo
     for line, q in pairs:
         line.returned_quantity += q
     invoice.returned_paisa += amount
+    invoice.paid_paisa -= refund
     counterparty = invoice.counterparty
 
-    if paid and amount:
+    if paid:
         txn = Transaction(
             business_id=business.id, type="sale" if is_sale else "expense",
             description=(f"Return on {invoice.number} · {counterparty.name}" if is_sale
                          else f"Return to {counterparty.name} · {invoice.number}"),
             category="Return" if is_sale else "Stock return",
-            amount_paisa=-amount, occurred_at=record.created_at, payment_method=method,
+            amount_paisa=-refund, occurred_at=record.created_at, payment_method=method,
             invoice_id=invoice.id, source="return", created_by=user_id,
+            cost_paisa=profit.payment_cost(invoice, -refund) if is_sale else None,
+            stock_paisa=0 if is_sale else await profit.bill_stock_part(session, invoice, -refund),
         )
         session.add(txn)
         await session.flush()
@@ -139,13 +145,17 @@ async def create(session: AsyncSession, business: Business, invoice: Invoice, bo
     before = invoice.status
     if all(line.returned_quantity == line.quantity for line in invoice.lines):
         invoice.status = "returned"
+    elif invoice.status != "paid" and invoice.paid_paisa > 0 and invoice.amount_due_paisa <= 0:
+        # Part-paid, and the return covered the rest.
+        invoice.status = "paid"
+        invoice.paid_at = record.created_at
     audit(session, business_id=business.id, user_id=user_id, table="invoices", record_id=invoice.id,
           action="update", before={"status": before},
           after={"status": invoice.status, "returnId": str(record.id), "returnedPaisa": amount,
                  "refundMethod": method})
 
     items = _items(pairs)
-    amount_text = money.format_rs(amount)
+    amount_text = money.format_rs(refund if paid else amount)
     if not is_sale:
         if counterparty.demo_dealer_id:
             money_part = (f"refund of {amount_text} due by {'eSewa' if method == 'esewa' else 'cash'}" if paid
@@ -155,7 +165,7 @@ async def create(session: AsyncSession, business: Business, invoice: Invoice, bo
                                   message=f"{business.name} returned {items} on {invoice.number}: {money_part}"))
         return record, None, False
 
-    text = message_text(business, invoice, items, amount, method)
+    text = message_text(business, invoice, items, refund if paid else amount, method)
     sent = False
     if get_settings().demo_mode and counterparty.phone:
         session.add(DemoMessage(business_id=business.id, invoice_id=invoice.id, to_phone=counterparty.phone,

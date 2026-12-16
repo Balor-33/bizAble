@@ -32,6 +32,9 @@ class _DraftTurn extends _Turn {
   _DraftTurn(this.draft);
   TransactionDraft draft;
   _DraftStatus status = _DraftStatus.pending;
+
+  /// Confirmed without a connection: kept on the phone, sent later.
+  bool waiting = false;
 }
 
 class AssistantScreen extends StatefulWidget {
@@ -137,9 +140,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   Future<void> _confirm(_DraftTurn turn) async {
-    final saved = await attempt(context, () => app.recordDraft(turn.draft));
+    final saved = await saveRecord(context, app, turn.draft);
     if (saved == null || !mounted) return;
-    setState(() => turn.status = _DraftStatus.confirmed);
+    setState(() {
+      turn.status = _DraftStatus.confirmed;
+      turn.waiting = saved.isPending;
+    });
     _scrollToEnd();
   }
 
@@ -539,7 +545,7 @@ class _DraftCard extends StatelessWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     done
-                                        ? 'Added successfully'
+                                        ? (turn.waiting ? 'Saved on this phone · sent when online' : 'Added successfully')
                                         : 'Confirm this $kind',
                                     style: TextStyle(
                                       fontWeight: BizType.bold,

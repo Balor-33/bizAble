@@ -39,9 +39,30 @@ async def lifespan(app: FastAPI):
     await dispose_engine()
 
 
+def _start_sentry(dsn: str, environment: str) -> None:
+    try:
+        import sentry_sdk
+    except ImportError:
+        log.warning("SENTRY_DSN is set but sentry-sdk is not installed; errors go to the log only")
+        return
+
+    def scrub(event, _hint):
+        # Keep the trace and the route; drop bodies, cookies, headers and query strings.
+        request = event.get("request") or {}
+        for key in ("data", "cookies", "headers", "query_string", "env"):
+            request.pop(key, None)
+        event.pop("user", None)
+        return event
+
+    sentry_sdk.init(dsn=dsn, environment=environment, send_default_pii=False, traces_sample_rate=0,
+                    max_request_body_size="never", before_send=scrub)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if settings.sentry_dsn:
+        _start_sentry(settings.sentry_dsn, settings.sentry_environment)
     app = FastAPI(title="BizAble API", version="1.0.0", lifespan=lifespan)
     errors.install(app)
     if settings.allow_dev_login:
@@ -53,7 +74,8 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def request_log(request: Request, call_next):
         # Logs carry ids, routes and status codes only: never names, phones or amounts.
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        request_id = (request.headers.get("x-request-id") or uuid.uuid4().hex)[:64]
+        request.state.request_id = request_id
         started = time.perf_counter()
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
@@ -62,7 +84,12 @@ def create_app() -> FastAPI:
                  response.status_code, (time.perf_counter() - started) * 1000)
         return response
 
-    @app.get("/health", include_in_schema=False)
+    @app.api_route("/ping", methods=["GET", "HEAD"], include_in_schema=False)
+    async def ping() -> dict:
+        """For an uptime monitor that keeps the server awake: does not wake the database."""
+        return {"status": "ok"}
+
+    @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
     async def health() -> dict:
         async with get_engine().connect() as connection:
             await connection.execute(text("SELECT 1"))

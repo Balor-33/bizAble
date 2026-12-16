@@ -1,16 +1,21 @@
-"""Customers, for the invoice form's picker."""
+"""Customers: the invoice form's picker, and who owes the shop what (credit, "udharo")."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
+from pydantic import Field
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from ..deps import CurrentBiz, Session
-from ..errors import AppError, not_found
-from ..models import Counterparty, Invoice
+from ..config import get_settings
+from ..deps import CurrentBiz, GoogleBiz, Session
+from ..errors import AppError, not_found, validation
+from ..models import Counterparty, Invoice, Transaction
 from ..schemas.catalog import CustomerIn, CustomerOut, CustomerPatch
-from ..schemas.common import normalize_phone
+from ..schemas.common import CamelModel, OutModel, iso, normalize_phone
+from ..schemas.transactions import METHOD_TO_API
+from ..services import invoices, money, payments
 from ..services.idempotency import run_once
 
 router = APIRouter(tags=["customers"])
@@ -27,7 +32,8 @@ def _phone(value: str | None) -> str | None:
 
 
 def _stats():
-    unpaid = func.coalesce(func.sum(case((Invoice.status == "unpaid", Invoice.total_paisa - Invoice.returned_paisa), else_=0)), 0)
+    owed = Invoice.total_paisa - Invoice.returned_paisa - Invoice.paid_paisa
+    unpaid = func.coalesce(func.sum(case((Invoice.status == "unpaid", owed), else_=0)), 0)
     count = func.count(Invoice.id).filter(Invoice.status != "draft")
     return unpaid.label("unpaid"), count.label("count")
 
@@ -49,8 +55,12 @@ def customer_out(cp: Counterparty, unpaid: int = 0, count: int = 0) -> CustomerO
 
 @router.get("/customers", response_model=list[CustomerOut])
 async def list_customers(biz: CurrentBiz, session: Session, q: str | None = None,
-                         limit: int = 50) -> list[CustomerOut]:
+                         limit: int = 50, owing: bool = False) -> list[CustomerOut]:
+    """owing=true: only customers who owe something, most owed first."""
     query = _query(biz.id)
+    if owing:
+        unpaid = _stats()[0]
+        query = query.having(unpaid > 0).order_by(unpaid.desc())
     if q and q.strip():
         term = q.strip()
         digits = "".join(ch for ch in term if ch.isdigit())
@@ -106,3 +116,127 @@ async def update_customer(customer_id: UUID, body: CustomerPatch, biz: CurrentBi
         raise AppError(409, "customer_exists", "You already have a customer with that phone number.") from exc
     await session.commit()
     return customer_out(cp, unpaid, count)
+
+
+# ---- credit: statement, payments toward the account, reminders ----------------------------------
+
+class StatementBill(OutModel):
+    id: str
+    number: str
+    issued_at: str | None
+    status: str
+    total_paisa: int
+    returned_paisa: int
+    paid_paisa: int
+    amount_due_paisa: int
+
+
+class StatementPayment(OutModel):
+    occurred_at: str
+    amount_paisa: int            # minus for money given back on a return
+    method: str | None
+    invoice_number: str | None
+
+
+class Statement(OutModel):
+    customer: CustomerOut
+    balance_paisa: int           # what the customer still owes
+    bills: list[StatementBill]   # newest first, drafts and cancelled ones left out
+    payments: list[StatementPayment]
+
+
+class AccountPaymentIn(CamelModel):
+    amount_paisa: int = Field(gt=0)
+    method: Literal["cash"] = "cash"
+
+
+class ReminderOut(OutModel):
+    text: str
+    balance_paisa: int
+
+
+async def _statement(session, biz, customer_id: UUID) -> Statement:
+    cp, unpaid, count = await _get(session, biz, customer_id)
+    bills = (await session.execute(
+        select(Invoice).where(Invoice.business_id == biz.id, Invoice.counterparty_id == cp.id,
+                              Invoice.direction == "sale", Invoice.status.notin_(("draft", "cancelled")))
+        .order_by(Invoice.issued_at.desc())
+    )).scalars().all()
+    numbers = {b.id: b.number for b in bills}
+    paid = (await session.execute(
+        select(Transaction).where(Transaction.business_id == biz.id, Transaction.invoice_id.in_(numbers),
+                                  Transaction.deleted_at.is_(None))
+        .order_by(Transaction.occurred_at.desc())
+    )).scalars().all() if numbers else []
+    return Statement(
+        customer=customer_out(cp, unpaid, count),
+        balance_paisa=int(unpaid),
+        bills=[StatementBill(id=str(b.id), number=b.number or "", issued_at=iso(b.issued_at, biz.tz),
+                             status=b.status, total_paisa=b.total_paisa, returned_paisa=b.returned_paisa,
+                             paid_paisa=b.paid_paisa,
+                             amount_due_paisa=b.amount_due_paisa if b.status == "unpaid" else 0)
+               for b in bills],
+        payments=[StatementPayment(occurred_at=iso(t.occurred_at, biz.tz) or "", amount_paisa=t.amount_paisa,
+                                   method=METHOD_TO_API.get(t.payment_method) if t.payment_method else None,
+                                   invoice_number=numbers.get(t.invoice_id))
+                  for t in paid],
+    )
+
+
+@router.get("/customers/{customer_id}/statement", response_model=Statement)
+async def customer_statement(customer_id: UUID, biz: GoogleBiz, session: Session) -> Statement:
+    """Every bill the customer has had, what they paid and what they still owe."""
+    return await _statement(session, biz, customer_id)
+
+
+@router.post("/customers/{customer_id}/payments")
+async def pay_toward_account(customer_id: UUID, body: AccountPaymentIn, request: Request, biz: GoogleBiz,
+                             session: Session):
+    """The customer paid some money toward what they owe, not for one bill: it pays the oldest
+    unpaid bills first."""
+
+    async def handler() -> Statement:
+        cp, unpaid, _ = await _get(session, biz, customer_id)
+        if body.amount_paisa > int(unpaid):
+            raise validation(f"{cp.name} owes {money.format_rs(int(unpaid))}. Enter that or less.",
+                             amountPaisa=f"At most {int(unpaid)}")
+        ids = (await session.execute(
+            select(Invoice.id).where(Invoice.business_id == biz.id, Invoice.counterparty_id == cp.id,
+                                     Invoice.direction == "sale", Invoice.status == "unpaid")
+            .order_by(Invoice.issued_at, Invoice.id)
+        )).scalars().all()
+        left = body.amount_paisa
+        for invoice_id in ids:
+            if left <= 0:
+                break
+            invoice = await invoices.load(session, biz.id, invoice_id, "sale", lock=True)
+            part = min(left, invoice.amount_due_paisa)
+            if part > 0:
+                await payments.pay_cash(session, invoice, user_id=biz.user.id, amount_paisa=part)
+                left -= part
+        await session.flush()
+        return await _statement(session, biz, customer_id)
+
+    return await run_once(request, session, biz.user.id, body, handler, status_code=200)
+
+
+@router.post("/customers/{customer_id}/reminder", response_model=ReminderOut)
+async def payment_reminder(customer_id: UUID, biz: GoogleBiz, session: Session) -> ReminderOut:
+    """A polite message listing what the customer owes, with a pay link for each bill."""
+    statement = await _statement(session, biz, customer_id)
+    owing = [b for b in reversed(statement.bills) if b.amount_due_paisa > 0]
+    if not owing:
+        raise AppError(409, "nothing_owed", f"{statement.customer.name} does not owe anything.")
+    tokens = dict((await session.execute(
+        select(Invoice.number, Invoice.pay_token).where(Invoice.id.in_([UUID(b.id) for b in owing]))
+    )).all())
+    base = get_settings().base_url
+    lines = [f"• {b.number}: {money.format_rs(b.amount_due_paisa)}"
+             + (f" (pay: {base}/pay/{tokens[b.number]})" if tokens.get(b.number) else "") for b in owing]
+    text = "\n".join([
+        f"Namaste {statement.customer.name},",
+        f"A friendly reminder from {biz.business.name}: {money.format_rs(statement.balance_paisa)} is still due.",
+        *lines,
+        "You can pay with eSewa using the links, or in cash at the shop. Thank you!",
+    ])
+    return ReminderOut(text=text, balance_paisa=statement.balance_paisa)

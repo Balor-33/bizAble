@@ -6,6 +6,7 @@ import '../../app/biz_scaffold.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../customers/credit_screen.dart';
 import '../data/data_screen.dart';
 import '../bills/bills_screen.dart';
 import '../invoices/invoices_screen.dart';
@@ -286,6 +287,13 @@ class ProfileScreen extends StatelessWidget {
                         'Invoices',
                         'Bill customers and share an eSewa pay link',
                         () => openInvoices(context, appState),
+                      ),
+                      item(
+                        BizIcons.profile,
+                        (p.tealLight, p.teal),
+                        'Who owes you',
+                        'Customer credit: payments and reminders',
+                        () => openCredit(context, appState),
                       ),
                       item(
                         BizIcons.box,

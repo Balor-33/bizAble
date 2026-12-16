@@ -23,6 +23,10 @@ class FakeApi {
   final transactions = <Map<String, dynamic>>[];
   Map<String, dynamic>? savedPreferences;
 
+  /// No connection: every request fails as on a phone without signal.
+  bool offline = false;
+  final _seenKeys = <String, http.Response>{};
+
   Map<String, dynamic> _product() => {
     'id': 'p1',
     'name': 'Woven coin purse',
@@ -54,7 +58,10 @@ class FakeApi {
       _json({'error': {'code': code, 'message': message}}, status);
 
   late final client = MockClient((request) async {
+    if (offline) throw http.ClientException('no route to host');
     requests.add(request);
+    final key = request.headers['Idempotency-Key'];
+    if (key != null && _seenKeys.containsKey(key)) return _seenKeys[key]!;
     final path = request.url.path.replaceFirst('/v1', '');
     final body = request.body.isEmpty ? null : jsonDecode(request.body);
     final route = '${request.method} $path';
@@ -115,7 +122,9 @@ class FakeApi {
           'createdAt': body['occurredAt'],
         };
         transactions.insert(0, t);
-        return _json({'transaction': t, 'product': _product()}, 201);
+        final response = _json({'transaction': t, 'product': _product()}, 201);
+        if (key != null) _seenKeys[key] = response;
+        return response;
       case 'GET /reports/dashboard':
         return _json({
           'toCollect': {'amountPaisa': 250050, 'invoiceCount': 2},
@@ -284,5 +293,66 @@ void main() {
     expect(appState.onboarded, isTrue);
     expect(appState.textSize, 120, reason: 'preferences come from the account');
     expect(find.text('Quick actions'), findsOneWidget);
+  });
+
+  testWidgets('Without signal a sale waits on the phone and is sent once later', (tester) async {
+    final fake = FakeApi()
+      ..business = {
+        'id': 'b1',
+        'name': 'Himal Momo',
+        'ownerName': 'Pemba Sherpa',
+        'location': 'Kathmandu',
+        'currency': 'NPR',
+        'timezone': 'Asia/Kathmandu',
+        'isSample': false,
+      };
+    FlutterSecureStorage.setMockInitialValues({
+      'access_token': fake.validToken,
+      'refresh_token': 'refresh-old',
+    });
+    AppState open() => AppState(backend: Backend.connect(baseUrl: 'http://api.test', client: fake.client));
+    const sale = TransactionDraft(
+      type: TransactionType.sale,
+      description: '2 × Woven coin purse',
+      category: 'Sale',
+      amount: 1100,
+      quantity: 2,
+      unitPrice: 550,
+      paymentMethod: 'Cash',
+      productId: 'p1',
+    );
+
+    final first = open();
+    await first.start();
+    expect(first.offline, isFalse);
+
+    fake.offline = true;
+    final saved = await first.recordDraft(sale);
+    expect(saved.isPending, isTrue);
+    expect(first.offline, isTrue);
+    expect(first.pendingRecords, hasLength(1));
+    expect(first.products.single.stock, 7, reason: 'stock follows the sale on the phone');
+    expect(first.transactions.first.description, '2 × Woven coin purse');
+    first.dispose();
+
+    // The phone restarts, still without signal: it opens on the saved copy.
+    final second = open();
+    await second.start();
+    expect(second.status, AppStatus.ready);
+    expect(second.onboarded, isTrue);
+    expect(second.offline, isTrue);
+    expect(second.business.name, 'Himal Momo');
+    expect(second.pendingRecords, hasLength(1));
+    expect(second.products.single.stock, 7);
+
+    // Back online: sent, and sending again cannot save it twice.
+    fake.offline = false;
+    await second.trySync();
+    expect(second.offline, isFalse);
+    expect(second.pendingRecords, isEmpty);
+    expect(fake.transactions, hasLength(1));
+    expect(fake.stock, '7.000');
+    expect(second.transactions.single.isPending, isFalse);
+    second.dispose();
   });
 }

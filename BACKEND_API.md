@@ -28,7 +28,7 @@ plays a dealer sending bills and a customer receiving invoices.
 | Language | `Accept-Language: en` or `ne`. It applies to generated text and error messages. |
 | Paging | Cursor paging: `?limit=50&cursor=…` → `{ "items": [...], "nextCursor": "…" \| null }` |
 | Writes | `POST` routes that create records accept an `Idempotency-Key` header. A retry on a bad connection then cannot record a sale twice. |
-| Errors | `{ "error": { "code": "validation_failed", "message": "Readable sentence", "fields": { "amount": "Must be above zero" } } }`. The app reads `message` aloud when Voice Assisted is on, so write it as a full sentence. |
+| Errors | `{ "error": { "code": "validation_failed", "message": "Readable sentence", "fields": { "amount": "Must be above zero" } } }`. The app reads `message` aloud when Voice Assisted is on, so write it as a full sentence. A bug on the server answers `500` with code `server_error` and a `requestId` to quote. Too many requests: `429 rate_limited`. |
 | Versioning | `/v1` in the path. Changes within v1 only add fields. |
 
 ## 1. Authentication
@@ -161,6 +161,16 @@ edited or deleted here: cancel the invoice instead.
   `purchase`) and sets the product's cost price to `unitPricePaisa`, or to
   `amountPaisa / quantity` when no unit price is sent.
 
+**Profit fields on every record**
+
+- `costPaisa` (sales): what the goods sold cost the shop, taken from the product's cost price
+  when the sale was made. `0` for a service, `null` when the product had no cost price yet.
+  A payment on an invoice carries its share of the invoice's cost; a refund a minus cost.
+- `stockPaisa` (expenses): the part of the expense that bought stock. All of a purchase; on a
+  dealer bill, the share of the bill whose lines went into stock.
+- Profit = sales − `costPaisa` of the sales − (expenses − `stockPaisa`). Buying stock is not a
+  loss on the day; it becomes cost when the goods sell.
+
 ## 5. Reports — Home, Transactions summary card, Insights
 
 The client works these numbers out itself today (`BusinessMetrics`). That
@@ -173,6 +183,13 @@ zones, so the server should calculate them.
 | `GET` | `/reports/weekly?end=2026-12-14` | Transactions: 7 daily sales and expense pairs, week net, and its change against the previous 7 days |
 | `GET` | `/reports/monthly?months=6` | Insights chart: revenue and expenses per month; the current month is marked `estimated` |
 | `GET` | `/reports/insights?period=month` | Insights: headline, explanation, top products and their share, suggestions |
+| `GET` | `/reports/products?from=2026-12-01&to=2026-12-17` | Profit per product: quantity sold, revenue, cost, profit and margin, most profit first. Default: this month so far |
+
+Profit everywhere is real profit: sales less what the goods sold cost less the expenses that
+did not buy stock (see section 4). `today` and `monthToDate` add `costOfSalesPaisa`,
+`stockBoughtPaisa`, `profitPaisa` and `uncostedSalesPaisa` (sales of products with no cost
+price; the profit is too high by their cost, so the app asks for cost prices). Weekly days and
+monthly months add `profitPaisa`.
 
 `GET /reports/dashboard`
 
@@ -263,7 +280,7 @@ guest share the order as a message instead).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/dealers` | Who the shop can order from: suppliers it has had bills from and, in demo mode, the demo dealers. Each has `productIds` it supplied before, to pick the right one |
+| `GET` | `/dealers` | Who the shop can order from: suppliers it has had bills from and, in demo mode, the demo dealers. Each has `productIds` it supplied before, to pick the right one, and `owedPaisa` and `openBills`: what the shop still owes them on accepted bills |
 | `POST` | `/orders` | `{ "dealerId", "productId" \| "description", "quantity", "unit"?, "note"? }`. A demo dealer sees it in the dealer portal and can turn it into a bill |
 | `GET` | `/orders?status=sent\|billed\|cancelled` | The shop's orders |
 | `POST` | `/orders/{id}/cancel` | Cancel an order that has not been billed |
@@ -374,10 +391,13 @@ Until this exists, `CaptionGenerator` in the app fills templates.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/customers?q=` | Search by name or phone, so the picker suggests as the owner types |
+| `GET` | `/customers?q=` | Search by name or phone, so the picker suggests as the owner types. `?owing=true`: only customers who owe, most owed first |
 | `POST` | `/customers` | Add one. An invoice that names a new phone number also adds one |
 | `GET` | `/customers/{id}` | One customer, with what they still owe |
 | `PATCH` | `/customers/{id}` | Edit name or phone |
+| `GET` | `/customers/{id}/statement` | Credit (udharo): `{ customer, balancePaisa, bills: [{ number, status, totalPaisa, returnedPaisa, paidPaisa, amountDuePaisa }], payments: [{ occurredAt, amountPaisa, method, invoiceNumber }] }` |
+| `POST` | `/customers/{id}/payments` | `{ "amountPaisa": 40000, "method": "cash" }`: money toward what they owe, not one bill. Pays the oldest unpaid bills first; returns the statement. At most the balance |
+| `POST` | `/customers/{id}/reminder` | `{ text, balancePaisa }`: a polite message listing each unpaid bill with its pay link, to share. `409 nothing_owed` |
 
 ```json
 { "id": "cus_…", "name": "Sita Gurung", "phone": "+9779812345678", "unpaidPaisa": 99000, "invoiceCount": 4 }
@@ -397,7 +417,7 @@ An invoice is the bill an owner gives a customer.
 | `PATCH` | `/invoices/{id}` | Edit a draft. Issued invoices cannot change |
 | `DELETE` | `/invoices/{id}` | Delete a draft |
 | `POST` | `/invoices/{id}/issue` | Draft → unpaid. Gives it a number, takes stock out, makes the pay link |
-| `POST` | `/invoices/{id}/mark-paid` | The customer paid in cash: `{ "method": "cash" }` |
+| `POST` | `/invoices/{id}/mark-paid` | The customer paid in cash: `{ "method": "cash" }` for all that is owed, or `{ "amountPaisa": 10000 }` for a part. Takes an `Idempotency-Key` |
 | `POST` | `/invoices/{id}/cancel` | Unpaid → cancelled. Puts the stock back |
 | `POST` | `/invoices/{id}/returns` | The customer brought goods back. See [Returns](#returns) |
 | `POST` | `/invoices/{id}/share` | Message text, pay link and QR for sharing. `{ "channel": "native" \| "demo_messenger" }` |
@@ -492,7 +512,7 @@ the dealer takes back while pending becomes `withdrawn`.
 | `GET` | `/bills/{id}` | One bill, with a suggested product for each line |
 | `POST` | `/bills/{id}/accept` | Accept it and add its lines to stock. With `"payNow": true` the response also has an eSewa checkout link |
 | `POST` | `/bills/{id}/reject` | `{ "reason": "Wrong quantity" }`. Nothing changes in stock |
-| `POST` | `/bills/{id}/mark-paid` | Paid in cash: `{ "method": "cash" }` |
+| `POST` | `/bills/{id}/mark-paid` | Paid in cash: all, or a part with `{ "amountPaisa": … }` |
 | `POST` | `/bills/{id}/returns` | Goods go back to the dealer. See [Returns](#returns) |
 | `POST` | `/bills/{id}/payments/esewa` | Start paying with eSewa; returns `{ "paymentId", "flow", "checkoutUrl" }`. `?flow=intent` books with eSewa and `checkoutUrl` opens the eSewa app |
 
@@ -509,8 +529,9 @@ lines and how much of each comes back; the same line can come back over several 
 }
 ```
 
-- `refundMethod` (`"Cash"` or `"eSewa"`) is needed once it was paid; the app records how the
-  money went back, it does not move it.
+- `refundMethod` (`"Cash"` or `"eSewa"`) is needed when money goes back; the app records how the
+  money went back, it does not move it. Money goes back only for what was paid beyond what the
+  invoice is now worth: on a part-paid invoice, the return first comes off what is still owed.
 - The value is each line's share of its total, less the same share of the discount. The return
   that brings back the last of everything takes exactly what is left.
 - **Before paying**, the value comes off what is owed: `amountDuePaisa` drops, and the pay link,
@@ -523,8 +544,13 @@ lines and how much of each comes back; the same line can come back over several 
 - `409 payment_in_progress` while an eSewa payment for it is still open.
 
 Response: `{ "invoice", "returnRecord", "messageText", "customerMessaged" }`. Every invoice and
-bill also carries `returnedPaisa`, `amountDuePaisa`, `returns` and, on each line,
-`returnedQuantity`.
+bill also carries `returnedPaisa`, `paidPaisa`, `amountDuePaisa` (total − returned − paid),
+`returns` and, on each line, `returnedQuantity`.
+
+**Part payments.** An invoice or bill can be paid in several parts (cash, or eSewa for what is
+left). It stays `unpaid` (`accepted` for a bill) with `paidPaisa` growing until nothing is owed,
+then becomes `paid`. Each part is its own sale or expense record ("· part payment",
+"· final payment"). The pay link always asks for what is still owed.
 
 A bill has the same shape as an invoice, with `dealer` in place of
 `customer` and each line carrying a `match`:
@@ -681,10 +707,16 @@ invoice, bill or product. Tapping it opens that invoice or bill.
 In the app, an alert also plays a sound, vibrates, shows a banner, is
 announced to screen readers and is read aloud when Voice Assisted is on.
 
-## 14. Sync and offline (phase 2)
+## 14. Sync and offline
 
-Small shops often lose signal. The app should be able to queue sales
-offline:
+The app keeps working without signal: a sale or purchase recorded offline is
+queued on the phone with its own `Idempotency-Key` and sent with
+`POST /transactions` when the connection is back, so a retry never records it
+twice. If the goods are gone by then, the server answers
+`409 insufficient_stock` and the app shows the record as needing attention.
+Invoices, bills and payments need a connection.
+
+Later, for several phones on one shop:
 
 | Method | Path | Purpose |
 | --- | --- | --- |

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/insights/insights_screen.dart';
 import '../features/settings/accessibility_screen.dart';
+import '../features/sync/pending_sheet.dart';
 import '../ui/biz_icon.dart';
 import '../ui/widgets.dart';
 import 'app_state.dart';
@@ -46,6 +47,7 @@ class BizScaffold extends StatelessWidget {
               ),
             ),
           SpeechStatusBar(appState: appState),
+          OfflineBar(appState: appState),
           Expanded(child: body),
         ],
       ),

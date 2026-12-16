@@ -13,6 +13,7 @@ import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
 import '../bills/bills_screen.dart';
+import '../customers/credit_screen.dart';
 import '../invoices/invoices_screen.dart';
 import '../inventory/inventory_screen.dart' show productTint;
 import '../notifications/notifications_screen.dart';
@@ -182,7 +183,8 @@ class _MoneyCards extends StatelessWidget {
       );
       return;
     }
-    invoices ? openInvoices(context, appState) : openBills(context, appState);
+    // "To collect" is what customers owe: show it by customer.
+    invoices ? openCredit(context, appState) : openBills(context, appState);
   }
 
   @override
@@ -251,6 +253,8 @@ class _Header extends StatelessWidget {
     final current = months.last.totals.profit;
     final previous = months[months.length - 2].totals.profit;
     final change = BusinessMetrics.change(previous, current);
+    // Sales of products with no cost price make the profit look higher.
+    final uncosted = months.last.totals.uncostedSales > 0;
     final maxProfit = months
         .map((m) => m.totals.profit)
         .fold<int>(1, (a, b) => b > a ? b : a);
@@ -348,7 +352,8 @@ class _Header extends StatelessWidget {
                       container: true,
                       label:
                           'Estimated profit this month, ${Fmt.spokenRs(current)}. '
-                          '${change == null ? '' : '${change.abs().toStringAsFixed(1)} percent ${change >= 0 ? 'more' : 'less'} than last month.'}',
+                          '${change == null ? '' : '${change.abs().toStringAsFixed(1)} percent ${change >= 0 ? 'more' : 'less'} than last month.'}'
+                          '${uncosted ? ' Some products have no cost price, so it may be lower.' : ''}',
                       excludeSemantics: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,6 +398,13 @@ class _Header extends StatelessWidget {
                               ),
                             ],
                           ),
+                          if (uncosted) ...[
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Add cost prices for a true figure',
+                              style: TextStyle(color: white78, fontSize: 13),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -660,7 +672,7 @@ class _QuickActions extends StatelessWidget {
     Future<void> record(TransactionType type) async {
       final draft = await showTransactionForm(context, appState: appState, type: type);
       if (draft == null || !context.mounted) return;
-      await attempt(context, () => appState.recordDraft(draft), done: '${draft.description} saved.');
+      await saveRecord(context, appState, draft);
     }
 
     void needsGoogle(VoidCallback go) {
