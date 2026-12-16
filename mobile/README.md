@@ -21,7 +21,7 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000
 ```
 
 ```powershell
-flutter build apk --dart-define=API_BASE_URL=https://bizable-api.onrender.com
+flutter build apk --dart-define=API_BASE_URL=https://bizable.onrender.com
 ```
 
 ### Signing in

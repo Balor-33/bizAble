@@ -84,7 +84,7 @@ unless `DEMO_MODE=true`.
 2. Fill in the settings marked `sync: false`:
    - `DATABASE_URL` and `DATABASE_URL_DIRECT`: from Neon.
    - `PUBLIC_BASE_URL`: the service's address, such as
-     `https://bizable-api.onrender.com`. Pay links and eSewa's return
+     `https://bizable.onrender.com`. Pay links and eSewa's return
      addresses are built from it.
    - `GOOGLE_CLIENT_IDS`: the Android and web client IDs, separated by commas.
    - `ESEWA_MODE` is `standin` in the blueprint. Change it to `test` once

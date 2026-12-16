@@ -44,10 +44,17 @@ class AuthService {
     try {
       account = await GoogleSignIn.instance.authenticate();
     } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled) {
+      final detail = e.description ?? '';
+      // A setup problem (wrong SHA-1 or client ID) can also arrive as "canceled".
+      final setup = detail.contains('28444') || detail.toLowerCase().contains('developer console');
+      if (e.code == GoogleSignInExceptionCode.canceled && !setup) {
         throw ApiException(0, 'canceled', 'Sign-in was cancelled.');
       }
-      throw ApiException(0, 'google_failed', 'Google sign-in did not work. Please try again.');
+      throw ApiException(
+        0,
+        'google_failed',
+        'Google sign-in did not work (${e.code.name}${detail.isEmpty ? '' : ': $detail'}).',
+      );
     }
     final idToken = account.authentication.idToken;
     if (idToken == null) {
