@@ -420,7 +420,8 @@ class _AssistantAvatar extends StatelessWidget {
     background: context.palette.teal,
     foreground: Colors.white,
     size: 36,
-    radius: 12,
+    radius: 18,
+    boxed: true,
   );
 }
 

@@ -28,7 +28,7 @@ class AccessibilityScreen extends StatelessWidget {
             children: [
               PageHeader(
                 title: tr('Accessibility'),
-                subtitle: tr('Customize BizAble for you'),
+                subtitle: tr('Changes apply straight away'),
                 onBack: () => Navigator.of(context).pop(),
               ),
               Expanded(
@@ -40,52 +40,24 @@ class AccessibilityScreen extends StatelessWidget {
                     scrollBottomPadding(context),
                   ),
                   children: [
-                    BizCard(
-                      color: p.teal,
-                      borderColor: Colors.transparent,
-                      radius: 17,
-                      padding: const EdgeInsets.all(15),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          IconTile(
-                            icon: BizIcons.accessibility,
-                            background: Colors.white.withValues(alpha: 0.12),
-                            foreground: Colors.white,
-                            size: 44,
-                            iconSize: 28,
-                            radius: 13,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('Your needs can change'),
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                SizedBox(height: 5),
-                                Text(
-                                  tr('Combine the optional presets below. Changes apply immediately.'),
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: BizType.readable,
-                                    height: 1.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                    GroupLabel(tr('Display & reading')),
+                    GroupedList(
+                      children: [
+                        TextSizeRow(appState: appState),
+                        ...settingToggles(appState),
+                      ],
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: BizTextButton(
+                        label: tr('Back to standard'),
+                        semanticLabel: tr('Back to standard: turn these off and reset text size'),
+                        onPressed: appState.isPresetSelected(Preset.standard)
+                            ? null
+                            : () => appState.selectPreset(Preset.standard),
                       ),
                     ),
-                    GroupLabel(tr('Quick presets')),
-                    PresetOptions(appState: appState),
-                    GroupLabel(tr('Display & reading')),
+                    const SizedBox(height: 6),
                     BizCard(
                       padding: const EdgeInsets.all(15),
                       child: Semantics(
@@ -115,13 +87,6 @@ class AccessibilityScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    GroupedList(
-                      children: [
-                        TextSizeRow(appState: appState),
-                        ...settingToggles(appState),
-                      ],
                     ),
                     GroupLabel(tr('Voice assistance')),
                     BizCard(

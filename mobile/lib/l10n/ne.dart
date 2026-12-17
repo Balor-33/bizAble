@@ -1752,4 +1752,12 @@ const ne = <String, String>{
       'डेमो: {name} ले अहिले eSewa बाट {amount} तिर्छन्',
   '{name} paid with eSewa.':
       '{name} ले eSewa बाट तिर्नुभयो।',
+  'Back to standard':
+      'सामान्यमा फर्कनुहोस्',
+  'Back to standard: turn these off and reset text size':
+      'सामान्यमा फर्कनुहोस्: यी सबै बन्द गर्नुहोस् र अक्षरको आकार पहिलेजस्तै बनाउनुहोस्',
+  'More settings':
+      'थप सेटिङहरू',
+  'Changes apply straight away':
+      'परिवर्तन तुरुन्तै लागू हुन्छ',
 };

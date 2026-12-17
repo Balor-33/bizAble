@@ -56,7 +56,6 @@ class MainShell extends StatelessWidget {
     return BizScaffold(
       appState: appState,
       summary: _summary(),
-      accessibilityButton: appState.tab == MainTab.home,
       background: appState.tab == MainTab.assistant
           ? const Color(0xFFF5F8F9)
           : null,
