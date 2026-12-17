@@ -102,7 +102,11 @@ async def test_insufficient_stock_on_issue(client, owner):
     assert r.status_code == 409 and r.json()["error"]["available"] == "1"
     # Nothing was saved: no invoice and no number used.
     assert (await client.get("/v1/invoices", headers=owner)).json()["items"] == []
+    # Nothing is sold beyond stock, even when an older app asks to.
     r = await client.post("/v1/invoices", json={**body, "allowNegativeStock": True}, headers=owner)
+    assert r.status_code == 409
+    r = await client.post("/v1/invoices", json={**body, "lines": [{"productId": tote["id"], "quantity": "1"}]},
+                          headers=owner)
     assert r.status_code == 201 and r.json()["number"] == "INV-0001"
 
 

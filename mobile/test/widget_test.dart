@@ -8,6 +8,7 @@ import 'package:biz_able_mobile/app/floating_nav_bar.dart';
 import 'package:biz_able_mobile/data/demo_business_repository.dart';
 import 'package:biz_able_mobile/domain/business_metrics.dart';
 import 'package:biz_able_mobile/domain/business_transaction.dart';
+import 'package:biz_able_mobile/domain/product.dart';
 import 'package:biz_able_mobile/domain/transaction_draft.dart';
 import 'package:biz_able_mobile/features/assistant/demo_entry_interpreter.dart';
 
@@ -90,13 +91,45 @@ void main() {
     expect(navLabel('Assistant'), findsOneWidget);
   });
 
+  testWidgets('Assistant asks which product, with the choices in view', (
+    tester,
+  ) async {
+    final appState = await pumpApp(tester, const Size(375, 812));
+    final before = appState.transactions.length;
+
+    await tester.tap(navTooltip('Assistant'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'sold 2 caps');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    // The buttons must be on screen above the message box, not scrolled out of view.
+    final choice = find.text('Woven coin purse');
+    expect(choice, findsOneWidget);
+    final box = tester.getRect(find.byType(TextField));
+    expect(tester.getRect(choice).bottom, lessThanOrEqualTo(box.top));
+
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    expect(find.text('SALE PREVIEW'), findsOneWidget);
+    await tester.ensureVisible(find.text('Confirm'));
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(appState.transactions.length, before + 1);
+    expect(appState.transactions.first.productId, 'coin-purse');
+  });
+
   testWidgets('Assistant records a typed sale within stock', (tester) async {
     final appState = await pumpApp(tester, const Size(390, 844));
     final before = appState.transactions.length;
 
     await tester.tap(navTooltip('Assistant'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Sold 3 dhaka tote bags for 800 each');
+    await tester.enterText(
+      find.byType(TextField),
+      'Sold 3 dhaka tote bags for 800 each',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -141,10 +174,14 @@ void main() {
 
   group('Assistant', () {
     final repo = DemoBusinessRepository(now: now);
-    final brain = AssistantBrain(products: repo.products, metrics: BusinessMetrics(repo.transactions, now: now));
+    final brain = AssistantBrain(
+      products: repo.products,
+      metrics: BusinessMetrics(repo.transactions, now: now),
+    );
 
     String text(String message) => (brain.respond(message) as TextReply).text;
-    TransactionDraft draft(String message) => (brain.respond(message) as DraftReply).draft;
+    TransactionDraft draft(String message) =>
+        (brain.respond(message) as DraftReply).draft;
 
     test('understands romanized Nepali', () {
       final d = draft('Aaja 2 ota jhola 800 rupaiya ko dar le beche.');
@@ -166,10 +203,54 @@ void main() {
 
     test('will not sell more than is in stock', () {
       expect(text('sold 5 dhaka tote bags'), contains('only have 3'));
+      expect(draft('sold 3 dhaka tote bags').quantity, 3);
     });
 
-    test('will not sell what the shop does not have', () {
-      expect(text('sold 2 kg rice'), contains('only record sales of products in your inventory'));
+    test('asks which product when the name is not in the inventory', () {
+      final ask = brain.respond('sold 2 noodles') as ChoiceReply;
+      expect(ask.text, contains('“noodles”'));
+      expect(ask.choices, hasLength(4));
+      final d = (brain.respond(
+        ask.message,
+        product: ask.choices.firstWhere((p) => p.id == 'coin-purse'),
+      ) as DraftReply).draft;
+      expect(d.productId, 'coin-purse');
+      expect(d.quantity, 2);
+    });
+
+    test('finds a product by a typo or without its spaces', () {
+      expect(draft('sold 1 lokta jornal').productId, 'lokta-journal');
+      expect(draft('sold 1 dhakatote').productId, 'dhaka-tote');
+    });
+
+    test('asks which one when two products fit', () {
+      final two = AssistantBrain(
+        products: [
+          for (final (id, name) in [
+            ('basmati', 'Basmati Rice'),
+            ('jeera', 'Jeera Masino Rice'),
+          ])
+            Product(
+              id: id,
+              name: name,
+              price: 100,
+              stock: 20,
+              visual: ProductVisual.bag,
+              unit: 'kg',
+            ),
+        ],
+        metrics: BusinessMetrics(const [], now: now),
+      );
+      final ask = two.respond('sold 2 kg chamal') as ChoiceReply;
+      expect(ask.choices.map((p) => p.id), ['basmati', 'jeera']);
+      expect(
+        (two.respond('sold 2 kg basmati') as DraftReply).draft.productId,
+        'basmati',
+      );
+      expect(
+        (two.respond('how much rice do i have') as TextReply).text,
+        allOf(contains('Basmati'), contains('Jeera')),
+      );
     });
 
     test('a purchase of a product adds it to stock', () {
@@ -188,7 +269,10 @@ void main() {
     });
 
     test('answers stock questions', () {
-      expect(text('how many lokta journals do I have'), startsWith('You have 2 of Lokta paper journal.'));
+      expect(
+        text('how many lokta journals do I have'),
+        startsWith('You have 2 of Lokta paper journal.'),
+      );
       expect(text('check stock'), contains('Felt laptop sleeve: 18'));
       expect(text('what is running low'), contains('Dhaka tote bag'));
     });

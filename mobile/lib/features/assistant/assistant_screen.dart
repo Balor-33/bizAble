@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -7,6 +9,7 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/business_transaction.dart';
+import '../../domain/product.dart';
 import '../../domain/transaction_draft.dart';
 import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
@@ -27,6 +30,16 @@ class _UserTurn extends _Turn {
 class _ReplyTurn extends _Turn {
   _ReplyTurn(this.text);
   final String text;
+}
+
+/// "Which product was it?" with a button for each.
+class _ChoiceTurn extends _Turn {
+  _ChoiceTurn(this.reply);
+  final ChoiceReply reply;
+  Product? picked;
+
+  String get speech =>
+      '${reply.text} ${reply.choices.map((p) => p.name).join(', ')}.';
 }
 
 class _DraftTurn extends _Turn {
@@ -59,11 +72,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   String get _greeting => app.simple
       ? tr('How can I help?')
-      : tr('Namaste {name}! What would you like help with today?', {'name': app.business.firstName});
+      : tr('Namaste {name}! What would you like help with today?', {
+          'name': app.business.firstName,
+        });
 
   String get _latestReply {
     for (final turn in _turns.reversed) {
       if (turn is _ReplyTurn) return turn.text;
+      if (turn is _ChoiceTurn) return turn.speech;
       if (turn is _DraftTurn) return _draftSpeech(turn);
     }
     return _greeting;
@@ -77,7 +93,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
     super.dispose();
   }
 
+  /// Until when the chat keeps itself scrolled to the newest reply as it grows.
+  DateTime _followUntil = DateTime(0);
+
   void _scrollToEnd() {
+    // A reply can grow after its first frame (on the web, text is measured again once a
+    // font arrives): keep following it for a moment, so its buttons never stay hidden
+    // below the message box.
+    _followUntil = DateTime.now().add(const Duration(seconds: 2));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
       final reduce = MediaQuery.disableAnimationsOf(context);
@@ -90,6 +113,24 @@ class _AssistantScreenState extends State<AssistantScreen> {
               curve: Curves.easeOut,
             );
     });
+  }
+
+  bool _onScrollMetrics(ScrollMetricsNotification n) {
+    if (DateTime.now().isBefore(_followUntil) &&
+        n.metrics.pixels < n.metrics.maxScrollExtent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      });
+    }
+    return false;
+  }
+
+  /// The owner scrolled the chat themselves: stop following.
+  bool _onUserScroll(UserScrollNotification n) {
+    if (n.direction != ScrollDirection.idle) _followUntil = DateTime(0);
+    return false;
   }
 
   void _send(String text) {
@@ -111,20 +152,42 @@ class _AssistantScreenState extends State<AssistantScreen> {
       });
       final last = _turns.last;
       if (app.voice) {
-        app.speak(
-          last is _ReplyTurn ? last.text : _draftSpeech(last as _DraftTurn),
-        );
+        app.speak(_speechOf(last));
       }
       _scrollToEnd();
     });
   }
 
-  _Turn _respond(String message) {
-    final reply = AssistantBrain(products: app.products, metrics: app.metrics).respond(message);
+  _Turn _respond(String message, {Product? product}) {
+    final reply = AssistantBrain(
+      products: app.products,
+      metrics: app.metrics,
+    ).respond(message, product: product);
     return switch (reply) {
       DraftReply(:final draft) => _DraftTurn(draft),
       TextReply(:final text) => _ReplyTurn(text),
+      ChoiceReply() => _ChoiceTurn(reply),
     };
+  }
+
+  String _speechOf(_Turn turn) => switch (turn) {
+    _ReplyTurn(:final text) => text,
+    _ChoiceTurn() => turn.speech,
+    _DraftTurn() => _draftSpeech(turn),
+    _UserTurn(:final text) => text,
+  };
+
+  /// The owner picked a product: answer their message again with it.
+  void _pick(_ChoiceTurn turn, Product product) {
+    if (turn.picked != null || _processing) return;
+    setState(() {
+      turn.picked = product;
+      _turns
+        ..add(_UserTurn(product.name))
+        ..add(_respond(turn.reply.message, product: product));
+    });
+    if (app.voice) app.speak(_speechOf(_turns.last));
+    _scrollToEnd();
   }
 
   String _draftSpeech(_DraftTurn turn) {
@@ -134,12 +197,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
     final kind = _kindOf(d);
     if (d.quantity != null) {
-      return tr('Please check this {kind}: {what} at {price} rupees each, for a total of {total} rupees.', {
-        'kind': kind,
-        'what': d.description,
-        'price': d.unitPrice,
-        'total': Fmt.grouped(d.amount),
-      });
+      return tr(
+        'Please check this {kind}: {what} at {price} rupees each, for a total of {total} rupees.',
+        {
+          'kind': kind,
+          'what': d.description,
+          'price': d.unitPrice,
+          'total': Fmt.grouped(d.amount),
+        },
+      );
     }
     return tr('Please check this {kind}: {what}, {total} rupees.', {
       'kind': kind,
@@ -174,10 +240,18 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final p = context.palette;
     final chips = [
       (BizIcons.box, tr('Check stock'), () => _send('Check stock')),
-      (BizIcons.plus, tr('What should I order?'), () => _send('What should I order?')),
+      (
+        BizIcons.plus,
+        tr('What should I order?'),
+        () => _send('What should I order?'),
+      ),
       if (!app.simple) ...[
         (BizIcons.chart, tr('Today’s summary'), () => _send('Today’s summary')),
-        (BizIcons.insights, tr('Best seller'), () => _send('Best seller this month')),
+        (
+          BizIcons.insights,
+          tr('Best seller'),
+          () => _send('Best seller this month'),
+        ),
       ],
     ];
     return Column(
@@ -196,56 +270,72 @@ class _AssistantScreenState extends State<AssistantScreen> {
         Expanded(
           child: Semantics(
             liveRegion: true,
-            child: ListView(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-              children: [
-                Center(
-                  child: Text(
-                    tr('Today'),
-                    style: TextStyle(
-                      color: p.muted,
-                      fontSize: BizType.readable,
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: _onUserScroll,
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: _onScrollMetrics,
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                  children: [
+                    Center(
+                      child: Text(
+                        tr('Today'),
+                        style: TextStyle(
+                          color: p.muted,
+                          fontSize: BizType.readable,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                _AssistantBubble(
-                  text: _greeting,
-                  onReadAloud: () => app.speak(_greeting),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 44, top: 5, bottom: 18),
-                  child: Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      for (final (icon, label, onTap) in chips)
-                        _Chip(icon: icon, label: label, onTap: onTap),
-                    ],
-                  ),
-                ),
-                for (final turn in _turns)
-                  switch (turn) {
-                    _UserTurn() => _UserBubble(text: turn.text),
-                    _ReplyTurn() => _AssistantBubble(
-                      text: turn.text,
-                      onReadAloud: () => app.speak(turn.text),
+                    const SizedBox(height: 18),
+                    _AssistantBubble(
+                      text: _greeting,
+                      onReadAloud: () => app.speak(_greeting),
                     ),
-                    _DraftTurn() => _DraftCard(
-                      turn: turn,
-                      simple: app.simple,
-                      voice: app.voice,
-                      onReadAloud: () => app.speak(_draftSpeech(turn)),
-                      onConfirm: () => _confirm(turn),
-                      onEdit: () => _edit(turn),
-                      onCancel: () =>
-                          setState(() => turn.status = _DraftStatus.cancelled),
-                      onInsights: () => openInsights(context, app),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: 44,
+                        top: 5,
+                        bottom: 18,
+                      ),
+                      child: Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final (icon, label, onTap) in chips)
+                            _Chip(icon: icon, label: label, onTap: onTap),
+                        ],
+                      ),
                     ),
-                  },
-                if (_processing) const _Processing(),
-              ],
+                    for (final turn in _turns)
+                      switch (turn) {
+                        _UserTurn() => _UserBubble(text: turn.text),
+                        _ReplyTurn() => _AssistantBubble(
+                          text: turn.text,
+                          onReadAloud: () => app.speak(turn.text),
+                        ),
+                        _ChoiceTurn() => _ChoiceCard(
+                          turn: turn,
+                          onReadAloud: () => app.speak(turn.speech),
+                          onPick: (product) => _pick(turn, product),
+                        ),
+                        _DraftTurn() => _DraftCard(
+                          turn: turn,
+                          simple: app.simple,
+                          voice: app.voice,
+                          onReadAloud: () => app.speak(_draftSpeech(turn)),
+                          onConfirm: () => _confirm(turn),
+                          onEdit: () => _edit(turn),
+                          onCancel: () => setState(
+                            () => turn.status = _DraftStatus.cancelled,
+                          ),
+                          onInsights: () => openInsights(context, app),
+                        ),
+                      },
+                    if (_processing) const _Processing(),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -263,8 +353,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 }
 
-String _kindOf(TransactionDraft d) =>
-    tr(d.type == TransactionType.sale ? 'sale' : (d.productId != null ? 'purchase' : 'expense'));
+String _kindOf(TransactionDraft d) => tr(
+  d.type == TransactionType.sale
+      ? 'sale'
+      : (d.productId != null ? 'purchase' : 'expense'),
+);
 
 class _AssistantAvatar extends StatelessWidget {
   const _AssistantAvatar();
@@ -304,6 +397,71 @@ class _AssistantBubble extends StatelessWidget {
                     label: tr('Read aloud'),
                     icon: BizIcons.speaker,
                     onPressed: onReadAloud,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    required this.turn,
+    required this.onReadAloud,
+    required this.onPick,
+  });
+
+  final _ChoiceTurn turn;
+  final VoidCallback onReadAloud;
+  final ValueChanged<Product> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AssistantAvatar(),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _BubbleBox(text: turn.reply.text),
+                BizTextButton(
+                  label: tr('Read aloud'),
+                  icon: BizIcons.speaker,
+                  onPressed: onReadAloud,
+                ),
+                const SizedBox(height: 6),
+                if (turn.picked == null)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final product in turn.reply.choices)
+                        BizButton(
+                          label: product.name,
+                          style: BizButtonStyle.secondary,
+                          semanticLabel: tr('It was {name}', {
+                            'name': product.name,
+                          }),
+                          onPressed: () => onPick(product),
+                        ),
+                    ],
+                  )
+                else
+                  Text(
+                    tr('You picked {name}.', {'name': turn.picked!.name}),
+                    style: TextStyle(
+                      color: p.muted,
+                      fontSize: BizType.readable,
+                    ),
                   ),
               ],
             ),
@@ -462,6 +620,7 @@ class _DraftCard extends StatelessWidget {
   });
 
   final _DraftTurn turn;
+
   final bool simple;
   final bool voice;
   final VoidCallback onReadAloud;
@@ -478,7 +637,9 @@ class _DraftCard extends StatelessWidget {
     final done = turn.status == _DraftStatus.confirmed;
     if (turn.status == _DraftStatus.cancelled) {
       return _AssistantBubble(
-        text: tr('Okay, I didn’t save that. Tell me again whenever you’re ready.'),
+        text: tr(
+          'Okay, I didn’t save that. Tell me again whenever you’re ready.',
+        ),
       );
     }
     final rows = <(String, String)>[
@@ -509,7 +670,9 @@ class _DraftCard extends StatelessWidget {
                 _BubbleBox(
                   text: simple
                       ? tr('Check this {kind}.', {'kind': kind})
-                      : tr('Please check the details of this {kind}.', {'kind': kind}),
+                      : tr('Please check the details of this {kind}.', {
+                          'kind': kind,
+                        }),
                 ),
                 if (voice)
                   BizTextButton(
@@ -542,8 +705,12 @@ class _DraftCard extends StatelessWidget {
                                 children: [
                                   Text(
                                     done
-                                        ? tr('{kind} recorded', {'kind': kind}).toUpperCase()
-                                        : tr('{kind} preview', {'kind': kind}).toUpperCase(),
+                                        ? tr('{kind} recorded', {
+                                            'kind': kind,
+                                          }).toUpperCase()
+                                        : tr('{kind} preview', {
+                                            'kind': kind,
+                                          }).toUpperCase(),
                                     style: TextStyle(
                                       color: p.teal,
                                       fontWeight: BizType.heavy,
@@ -554,8 +721,14 @@ class _DraftCard extends StatelessWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     done
-                                        ? (turn.waiting ? tr('Saved on this phone · sent when online') : tr('Added successfully'))
-                                        : tr('Confirm this {kind}', {'kind': kind}),
+                                        ? (turn.waiting
+                                              ? tr(
+                                                  'Saved on this phone · sent when online',
+                                                )
+                                              : tr('Added successfully'))
+                                        : tr('Confirm this {kind}', {
+                                            'kind': kind,
+                                          }),
                                     style: TextStyle(
                                       fontWeight: BizType.bold,
                                       fontSize: BizType.readable,
@@ -746,7 +919,11 @@ class _Composer extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (listening)
-              _VoicePanel(onCancel: onCancelVoice, onUseSample: onUseSample, sample: sample)
+              _VoicePanel(
+                onCancel: onCancelVoice,
+                onUseSample: onUseSample,
+                sample: sample,
+              )
             else
               Padding(
                 padding: const EdgeInsets.only(right: 62),
@@ -815,7 +992,9 @@ class _Composer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 62),
               child: Text(
-                tr('AI can make mistakes. Review business details before confirming.'),
+                tr(
+                  'AI can make mistakes. Review business details before confirming.',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
@@ -828,7 +1007,11 @@ class _Composer extends StatelessWidget {
 }
 
 class _VoicePanel extends StatelessWidget {
-  const _VoicePanel({required this.onCancel, required this.onUseSample, required this.sample});
+  const _VoicePanel({
+    required this.onCancel,
+    required this.onUseSample,
+    required this.sample,
+  });
 
   final String sample;
 
@@ -885,7 +1068,9 @@ class _VoicePanel extends StatelessWidget {
                       style: TextStyle(fontWeight: BizType.bold, color: p.text),
                     ),
                     Text(
-                      tr('No microphone yet. Try saying: “{sample}”', {'sample': sample}),
+                      tr('No microphone yet. Try saying: “{sample}”', {
+                        'sample': sample,
+                      }),
                       style: TextStyle(
                         color: p.muted,
                         fontSize: BizType.readable,

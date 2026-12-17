@@ -350,9 +350,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Send a record the server refused again, once the owner has fixed the
-  /// cause; [anyway] records a sale even if stock says it is not there.
-  Future<void> retryPending(BusinessTransaction t, {bool anyway = false}) async {
-    await backend!.repository.retryPending(t.pending!.key, allowNegativeStock: anyway);
+  /// cause.
+  Future<void> retryPending(BusinessTransaction t) async {
+    await backend!.repository.retryPending(t.pending!.key);
     await refreshProducts();
   }
 

@@ -24,6 +24,7 @@ class TransactionIn(CamelModel):
     product_id: str | None = None
     source: Literal["manual", "assistant_text", "assistant_voice"] = "manual"
     # A purchase naming a product puts stock in and sets its cost price.
+    # Ignored: nothing is ever sold beyond stock. Kept so requests from older apps still parse.
     allow_negative_stock: bool = False
 
     @model_validator(mode="after")

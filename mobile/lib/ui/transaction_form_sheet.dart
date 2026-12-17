@@ -135,38 +135,13 @@ class _TransactionFormState extends State<_TransactionForm> {
   String? _quantityError(String? value) {
     final n = num.tryParse((value ?? '').trim());
     if (n == null || n <= 0) return tr('Enter an amount above zero.');
-    // More than the stock count is allowed after a question on Save: the count may be wrong,
-    // and a sale that happened must not be lost.
-    return null;
-  }
-
-  /// True when this sale is of more than the product's stock count.
-  bool get _beyondStock {
     final p = _product;
-    final n = num.tryParse(_quantity.text.trim());
-    return _isSale && p != null && p.tracksStock && n != null && n > p.stock;
-  }
-
-  /// "Only 25 kg of Rice in stock. Record 30 kg anyway?" True to record it.
-  Future<bool> _confirmBeyondStock(Product p, num quantity) async {
-    final left = roundQty(p.stock - quantity)!;
-    final answer = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(p.stock <= 0
-            ? tr('No {name} left in stock', {'name': p.name})
-            : tr('Only {stock} of {name} in stock', {'stock': p.stockLabel, 'name': p.name})),
-        content: Text(tr(
-          'Record {amount} anyway? Stock will show {left} until you count it and correct it in Inventory.',
-          {'amount': p.amountLabel(quantity), 'left': p.amountLabel(left)},
-        )),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(tr('Go back'))),
-          FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Record anyway'))),
-        ],
-      ),
-    );
-    return answer ?? false;
+    // Nothing is sold that the stock count says is not there: add the stock or correct the
+    // count in Inventory first.
+    if (_isSale && p != null && p.tracksStock && n > p.stock) {
+      return p.stock <= 0 ? tr('None left in stock.') : tr('Only {stock} in stock.', {'stock': p.stockLabel});
+    }
+    return null;
   }
 
   String? _positive(String? value) {
@@ -174,15 +149,12 @@ class _TransactionFormState extends State<_TransactionForm> {
     return n == null || n <= 0 ? tr('Enter a whole number above zero.') : null;
   }
 
-  Future<void> _submit() async {
+  void _submit() {
     if (!_form.currentState!.validate()) return;
     final TransactionDraft draft;
     final p = _product;
     if (p != null) {
       final quantity = roundQty(_qty)!;
-      final anyway = _beyondStock;
-      if (anyway && !await _confirmBeyondStock(p, quantity)) return;
-      if (!mounted) return;
       final price = int.parse(_price.text.trim());
       draft = TransactionDraft(
         type: _type,
@@ -194,7 +166,6 @@ class _TransactionFormState extends State<_TransactionForm> {
         unitPrice: price,
         paymentMethod: _method,
         productId: p.id,
-        allowNegativeStock: anyway,
       );
     } else {
       final initial = widget.initial;
@@ -317,9 +288,7 @@ class _TransactionFormState extends State<_TransactionForm> {
                         decoration: _decoration(
                           product.unit == 'pcs' ? tr('How many?') : tr('How many {unit}?', {'unit': tr(product.unit)}),
                           helper: _isSale && product.tracksStock
-                              ? _beyondStock
-                                  ? tr('More than the {stock} in stock', {'stock': product.stockLabel})
-                                  : tr('{stock} in stock', {'stock': product.stockLabel})
+                              ? tr('{stock} in stock', {'stock': product.stockLabel})
                               : null,
                         ),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),

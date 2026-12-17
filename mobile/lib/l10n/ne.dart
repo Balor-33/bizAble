@@ -1622,4 +1622,24 @@ const ne = <String, String>{
       'स्टक {stock} देखिन्छ: गनेभन्दा बढी बिक्यो। गनेर मिलाउनुहोस्।',
   'Shows {stock} · Count again':
       '{stock} देखिन्छ · फेरि गन्नुहोस्',
+  'You have no {name} in stock. If you record this, stock will show {left} until you count it and correct it in Inventory.':
+      'स्टकमा {name} छैन। यो लेखे सामानमा गनेर नमिलाउँदासम्म स्टक {left} देखिन्छ।',
+  'You only have {stock} of {name}. If you record this, stock will show {left} until you count it and correct it in Inventory.':
+      'तपाईंसँग {name} {stock} मात्र छ। यो लेखे सामानमा गनेर नमिलाउँदासम्म स्टक {left} देखिन्छ।',
+  'Which {name} was it?':
+      'कुन {name} थियो?',
+  'product':
+      'सामान',
+  'Which product did you sell?':
+      'कुन सामान बेच्नुभयो?',
+  'I don’t have “{name}” in your inventory. Which product was it?':
+      'तपाईंको सामानमा “{name}” छैन। कुन सामान थियो?',
+  'These are your best sellers. If it is another one, say its name as it is in Inventory.':
+      'यी धेरै बिक्ने सामान हुन्। अर्कै हो भने सामानमा लेखिएको नाम भन्नुहोस्।',
+  'It was {name}':
+      '{name} थियो',
+  'You picked {name}.':
+      'तपाईंले {name} छान्नुभयो।',
+  'Add the stock or correct the count in Inventory, then try again. If the sale did not happen, remove it.':
+      'सामानमा स्टक थप्नुहोस् वा गन्ती मिलाउनुहोस्, अनि फेरि प्रयास गर्नुहोस्। बिक्री नभएको हो भने यसलाई हटाउनुहोस्।',
 };

@@ -113,8 +113,7 @@ async def create_invoice(body: InvoiceIn, request: Request, biz: GoogleBiz, sess
         audit(session, business_id=biz.id, user_id=biz.user.id, table="invoices", record_id=invoice.id,
               action="create", after={"status": "draft", "totalPaisa": invoice.total_paisa})
         if issue:
-            notes.extend(n.id for n in await svc.issue(session, biz.id, invoice, user_id=biz.user.id,
-                                                       allow_negative=body.allow_negative_stock))
+            notes.extend(n.id for n in await svc.issue(session, biz.id, invoice, user_id=biz.user.id))
             await session.flush()
         if body.cash_sale:
             notes.extend(n.id for n in await payments.pay_cash(session, invoice, user_id=biz.user.id))
@@ -194,8 +193,7 @@ async def issue_invoice(invoice_id: UUID, biz: GoogleBiz, session: Session, back
                         body: IssueIn | None = None) -> InvoiceOut:
     await svc.lock_business(session, biz.id)
     invoice = await svc.load(session, biz.id, invoice_id, "sale", lock=True)
-    notes = await svc.issue(session, biz.id, invoice, user_id=biz.user.id,
-                            allow_negative=bool(body and body.allow_negative_stock))
+    notes = await svc.issue(session, biz.id, invoice, user_id=biz.user.id)
     await session.commit()
     background.add_task(push.dispatch, [n.id for n in notes])
     return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)

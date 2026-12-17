@@ -185,16 +185,15 @@ class ApiBusinessRepository implements BusinessRepository {
     return SyncResult(sent: sent, refused: refused);
   }
 
-  /// Send a refused record again; with [allowNegativeStock], even though the
-  /// stock on the server says the goods are not there (they were sold).
-  Future<void> retryPending(String key, {bool allowNegativeStock = false}) async {
+  /// Send a refused record again, once the owner has fixed the cause (for a
+  /// sale refused for stock: added the stock or corrected the count).
+  Future<void> retryPending(String key) async {
     await _loadQueue();
     final entry = _queue.firstWhere((e) => e['key'] == key);
     final path = _path(entry);
-    final body = {
-      ...(entry['body'] as Map).cast<String, dynamic>(),
-      if (allowNegativeStock && path == '/transactions') 'allowNegativeStock': true,
-    };
+    // Never sent with allowNegativeStock, even if an older version queued it: nothing
+    // is sold beyond stock.
+    final body = Map<String, dynamic>.of((entry['body'] as Map).cast<String, dynamic>())..remove('allowNegativeStock');
     try {
       final data = await api.post(path, body, key, recordTimeout) as Map;
       _queue.remove(entry);
@@ -453,7 +452,6 @@ class ApiBusinessRepository implements BusinessRepository {
       if (draft.unitPrice != null) 'unitPricePaisa': draft.unitPrice! * 100,
       'paymentMethod': ?draft.paymentMethod,
       'productId': ?draft.productId,
-      if (draft.allowNegativeStock) 'allowNegativeStock': true,
     };
     final key = ApiClient.newKey();
     try {

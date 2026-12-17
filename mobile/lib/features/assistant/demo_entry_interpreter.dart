@@ -20,6 +20,15 @@ class DraftReply extends AssistantReply {
   final TransactionDraft draft;
 }
 
+/// A question back to the owner: which of these products they meant. Picking one answers
+/// [message] again with that product.
+class ChoiceReply extends AssistantReply {
+  const ChoiceReply(this.text, this.choices, this.message);
+  final String text;
+  final List<Product> choices;
+  final String message;
+}
+
 /// The BizAble assistant's understanding of typed (or spoken) messages.
 ///
 /// It runs on the phone with rules, not a language model: it records sales,
@@ -32,17 +41,23 @@ class AssistantBrain {
   final List<Product> products;
   final BusinessMetrics metrics;
 
-  AssistantReply respond(String message) {
+  /// The answer to [message]. [product] is the one the owner picked after being asked.
+  AssistantReply respond(String message, {Product? product}) {
     final text = _normalize(message);
     if (text.isEmpty) return TextReply(tr('Tell me what you sold or bought, or ask about your stock.'));
 
     final kind = _kind(text);
-    if (kind != null) return _record(kind, text);
+    if (kind != null) return _record(kind, text, message, product);
 
     if (_has(text, ['order', 'reorder', 'restock', 'buy more', 'should i buy'])) return _whatToOrder();
     if (_has(text, ['low', 'running out', 'finishing', 'sakiyo', 'sakdai'])) return _lowStock();
     if (_has(text, ['best', 'top', 'most sold', 'selling most', 'popular'])) return _bestSeller();
-    final asked = _findProduct(text);
+    final askedAll = _matches(text);
+    final asked = askedAll.firstOrNull;
+    // "how much rice do I have" with two kinds of rice: answer for both.
+    if (askedAll.length > 1 && !_has(text, ['price', 'cost', 'rate', 'how much is', 'kati ho', 'margin', 'profit on'])) {
+      return TextReply(askedAll.map((m) => (_stockOf(m.$1) as TextReply).text).join(' '));
+    }
     if (asked != null && _has(text, ['price', 'cost', 'rate', 'how much is', 'kati ho', 'margin', 'profit on'])) {
       return _price(asked.$1);
     }
@@ -68,18 +83,41 @@ class AssistantBrain {
     return null;
   }
 
-  AssistantReply _record(TransactionType type, String text) {
-    final found = _findProduct(text);
+  AssistantReply _record(TransactionType type, String text, String message, Product? picked) {
+    final List<(Product, int)> matches = picked != null ? [(picked, text.length)] : _matches(text);
+    final found = matches.length == 1 ? matches.first : null;
     final amount = _amount(text, found?.$2);
     final money = _money(text, found?.$2);
 
+    // Two products fit equally well ("rice" with Basmati and Jeera Masino): ask, never guess.
+    if (matches.length > 1) {
+      final said = _saidName(text);
+      return ChoiceReply(
+        tr('Which {name} was it?', {'name': said.isEmpty ? tr('product') : said}),
+        [for (final m in matches) m.$1],
+        message,
+      );
+    }
+
     if (type == TransactionType.sale) {
       if (found == null) {
-        return TextReply(
-          products.isEmpty
-              ? tr('You have no products yet. Add them in Inventory, then tell me what you sold.')
-              : tr('I can only record sales of products in your inventory, and I did not find one in that. '
-                    'You have {names}.', {'names': _list(products.map((p) => p.name))}),
+        if (products.isEmpty) {
+          return TextReply(tr('You have no products yet. Add them in Inventory, then tell me what you sold.'));
+        }
+        // A name the shop uses that is not the product's name ("noodles" for Wai Wai): let the
+        // owner pick it rather than turning the sale away.
+        final said = _saidName(text);
+        final picks = _byPopularity().take(6).toList();
+        final more = products.length > picks.length;
+        return ChoiceReply(
+          [
+            said.isEmpty
+                ? tr('Which product did you sell?')
+                : tr('I don’t have “{name}” in your inventory. Which product was it?', {'name': said}),
+            if (more) tr('These are your best sellers. If it is another one, say its name as it is in Inventory.'),
+          ].join(' '),
+          picks,
+          message,
         );
       }
       final p = found.$1;
@@ -286,27 +324,83 @@ class AssistantBrain {
     return w;
   }
 
-  /// The product the message is about, with where its name was found.
-  (Product, int)? _findProduct(String text) {
+  /// The products the message is about, with where each name was found: one when it is
+  /// clear, more when several fit equally well, none when nothing does.
+  ///
+  /// A name matches whole ("dhaka topi"), without its spaces ("waiwai" for Wai Wai), by any
+  /// word of three letters or more ("topi"), or by a word with a small typo ("basmti").
+  List<(Product, int)> _matches(String text) {
     final words = text.split(RegExp(r'[^a-z0-9]+')).where((w) => w.isNotEmpty).map((w) => _nepali[w] ?? w).toList();
     final stems = words.map(_stem).toSet();
-    (Product, int, int)? best;
+    final joined = {...words, for (var i = 0; i + 1 < words.length; i++) words[i] + words[i + 1]};
+    final scored = <(Product, int, int)>[];
     for (final p in products) {
       final name = p.name.toLowerCase();
+      final compact = name.replaceAll(RegExp(r'[^a-z0-9]'), '');
       var score = 0;
-      if (text.contains(name)) {
+      if (text.contains(name) || (compact.length >= 4 && joined.contains(compact))) {
         score = 100 + name.length;
       } else {
-        final parts = name.split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3).map(_stem);
-        score = parts.where(stems.contains).fold(0, (a, w) => a + w.length);
+        for (final part in name.split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3).map(_stem)) {
+          if (stems.contains(part)) {
+            score += part.length * 2;
+          } else if (part.length >= 5 && stems.any((w) => _nearly(w, part))) {
+            score += part.length * 2 - 1;
+          }
+        }
+        // Two words of the name run together: "dhakatote" for Dhaka tote bag.
+        final raw = name.split(RegExp(r'[^a-z0-9]+')).where((w) => w.isNotEmpty).toList();
+        for (var i = 0; i + 1 < raw.length; i++) {
+          final pair = raw[i] + raw[i + 1];
+          if (pair.length >= 5 && (words.contains(pair) || stems.contains(_stem(pair)))) score += pair.length * 2;
+        }
       }
-      if (score > 0 && (best == null || score > best.$3)) {
+      if (score > 0) {
         final at = text.indexOf(name.split(' ').first);
-        best = (p, at < 0 ? text.length : at, score);
+        scored.add((p, at < 0 ? text.length : at, score));
       }
     }
-    return best == null ? null : (best.$1, best.$2);
+    if (scored.isEmpty) return const [];
+    final top = scored.map((m) => m.$3).reduce((a, b) => a > b ? a : b);
+    return [for (final m in scored) if (m.$3 == top) (m.$1, m.$2)];
   }
+
+  /// One letter added, missing, changed or two swapped, or two of those in a long word.
+  static bool _nearly(String a, String b) {
+    if (a[0] != b[0] || (a.length - b.length).abs() > 2) return false;
+    final allowed = b.length >= 8 ? 2 : 1;
+    var prev = List<int>.generate(b.length + 1, (j) => j);
+    List<int>? before;
+    for (var i = 1; i <= a.length; i++) {
+      final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+      for (var j = 1; j <= b.length; j++) {
+        final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+        var d = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost].reduce((x, y) => x < y ? x : y);
+        if (before != null && i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+          d = d < before[j - 2] + 1 ? d : before[j - 2] + 1;
+        }
+        cur[j] = d;
+      }
+      before = prev;
+      prev = cur;
+    }
+    return prev[b.length] <= allowed;
+  }
+
+  /// What the owner called the product: the message without the numbers, units, money and
+  /// verbs. "sold 3 packets noodles for 75 by esewa" → "noodles".
+  String _saidName(String text) {
+    final skip = {
+      ..._sellWords, ..._buyWords, ..._payWords, ..._unitWords.keys,
+      'i', 'a', 'an', 'the', 'of', 'to', 'for', 'at', 'on', 'by', 'with', 'and', 'in', 'each', 'per',
+      'rs', 'npr', 'rupee', 'rupees', 'rupaiya', 'cash', 'esewa', 'today', 'aaja', 'ko', 'dar', 'le', 'ma',
+      'yesterday', 'hijo', 'customer', 'just', 'some', 'something', 'thing', 'things', 'item', 'items', 'it',
+    };
+    return text.split(RegExp(r'[^a-z\-]+')).where((w) => w.isNotEmpty && !skip.contains(w)).join(' ').trim();
+  }
+
+  /// Every product, best sellers first, for the owner to pick from.
+  List<Product> _byPopularity() => [...products]..sort((a, b) => b.soldLast30Days.compareTo(a.soldLast30Days));
 
   static const _unitWords = {
     'kg': 'kg', 'kgs': 'kg', 'kilo': 'kg', 'kilos': 'kg', 'kilogram': 'kg', 'kilograms': 'kg', 'kg.': 'kg',
