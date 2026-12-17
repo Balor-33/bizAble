@@ -128,6 +128,7 @@ async def create_transaction(body: TransactionIn, request: Request, biz: Current
             txn.stock_paisa = body.amount_paisa
         session.add(txn)
         await session.flush()
+        stock_before = product.stock if product is not None else None
         if product is not None and body.quantity is not None and product.tracks_stock:
             if body.type == "sale":
                 note = await stock.move(session, product, -body.quantity, "sale", user_id=biz.user.id,
@@ -138,8 +139,10 @@ async def create_transaction(body: TransactionIn, request: Request, biz: Current
                 await stock.move(session, product, body.quantity, "purchase", user_id=biz.user.id,
                                  transaction_id=txn.id)
         if product is not None and body.type == "expense" and body.quantity:
-            product.cost_price_paisa = (body.unit_price_paisa if body.unit_price_paisa is not None
-                                        else int((body.amount_paisa / body.quantity).quantize(Decimal(1))))
+            profit.receive(product, body.quantity,
+                           body.unit_price_paisa if body.unit_price_paisa is not None
+                           else int((body.amount_paisa / body.quantity).quantize(Decimal(1))),
+                           stock_before)
         audit(session, business_id=biz.id, user_id=biz.user.id, table="transactions", record_id=txn.id,
               action="create", after={"type": txn.type, "amountPaisa": txn.amount_paisa})
         await session.flush()

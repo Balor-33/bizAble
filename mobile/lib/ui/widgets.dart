@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/app_state.dart';
 import '../app/biz_able_theme.dart';
 import 'biz_icon.dart';
+import '../l10n/l10n.dart';
 
 // ---------------------------------------------------------------- Buttons --
 
@@ -293,7 +294,7 @@ class PageHeader extends StatelessWidget {
                 BizIconButton(
                   icon: BizIcons.arrow,
                   iconTurns: 0.5,
-                  label: 'Go back',
+                  label: tr('Go back'),
                   onPressed: onBack,
                 ),
                 const SizedBox(width: 12),
@@ -647,14 +648,14 @@ class SearchRow extends StatelessWidget {
     required this.hint,
     required this.onChanged,
     this.onFilter,
-    this.filterLabel = 'Filter',
+    this.filterLabel,
     this.filterActive = false,
   });
 
   final String hint;
   final ValueChanged<String> onChanged;
   final VoidCallback? onFilter;
-  final String filterLabel;
+  final String? filterLabel;
   final bool filterActive;
 
   @override
@@ -689,7 +690,7 @@ class SearchRow extends StatelessWidget {
           const SizedBox(width: 8),
           BizIconButton(
             icon: BizIcons.filter,
-            label: filterLabel,
+            label: filterLabel ?? tr('Filter'),
             onPressed: onFilter,
             size: 48,
             badge: filterActive,
@@ -876,8 +877,8 @@ class TextSizeRow extends StatelessWidget {
           ),
         );
     return SettingRow(
-      title: 'Text size',
-      subtitle: '${appState.textSize}%',
+      title: tr('Text size'),
+      subtitle: tr('{textSize}%', {'textSize': appState.textSize}),
       liveSubtitle: true,
       trailing: Container(
         decoration: BoxDecoration(
@@ -893,13 +894,13 @@ class TextSizeRow extends StatelessWidget {
             children: [
               step(
                 BizIcons.minus,
-                'Decrease text size',
+                tr('Decrease text size'),
                 -10,
                 appState.textSize > AppState.minTextSize,
               ),
               step(
                 BizIcons.plus,
-                'Increase text size',
+                tr('Increase text size'),
                 10,
                 appState.textSize < AppState.maxTextSize,
               ),
@@ -914,39 +915,39 @@ class TextSizeRow extends StatelessWidget {
 /// High Contrast / Voice Assisted / Simplified / Reduced motion switches.
 List<Widget> settingToggles(AppState appState) => [
   SettingRow(
-    title: 'High Contrast',
-    subtitle: 'Strengthen colors, borders, and focus cues',
+    title: tr('High Contrast'),
+    subtitle: tr('Strengthen colors, borders, and focus cues'),
     trailing: BizToggle(
       value: appState.highContrast,
       onChanged: appState.setHighContrast,
-      label: 'High Contrast',
+      label: tr('High Contrast'),
     ),
   ),
   SettingRow(
-    title: 'Voice Assisted',
-    subtitle: 'Add read-aloud guidance',
+    title: tr('Voice Assisted'),
+    subtitle: tr('Add read-aloud guidance'),
     trailing: BizToggle(
       value: appState.voice,
       onChanged: appState.setVoice,
-      label: 'Voice Assisted',
+      label: tr('Voice Assisted'),
     ),
   ),
   SettingRow(
-    title: 'Simplified',
-    subtitle: 'Show fewer choices at once',
+    title: tr('Simplified'),
+    subtitle: tr('Show fewer choices at once'),
     trailing: BizToggle(
       value: appState.simple,
       onChanged: appState.setSimple,
-      label: 'Simplified',
+      label: tr('Simplified'),
     ),
   ),
   SettingRow(
-    title: 'Reduced motion',
-    subtitle: 'Limit animation and movement',
+    title: tr('Reduced motion'),
+    subtitle: tr('Limit animation and movement'),
     trailing: BizToggle(
       value: appState.reduceMotion,
       onChanged: appState.setReduceMotion,
-      label: 'Reduced motion',
+      label: tr('Reduced motion'),
     ),
   ),
 ];
@@ -984,7 +985,7 @@ class PresetOptions extends StatelessWidget {
     final oneColumn = layout == PresetLayout.list || appState.largeText;
     return Semantics(
       container: true,
-      label: 'Accessibility presets',
+      label: tr('Accessibility presets'),
       child: oneColumn
           ? Column(
               children: [

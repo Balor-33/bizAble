@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'business_transaction.dart';
 import 'product.dart';
 
@@ -120,45 +121,43 @@ class BusinessMetrics {
       )
       .toList();
 
+  /// The first day of this month, in the owner's calendar (Bikram Sambat or Gregorian).
+  DateTime get monthStart => BizCalendar.monthStart(today);
+
+  /// Day of the month today, 1 on the first.
+  int get dayOfMonth => BizCalendar.dayOfMonth(today);
+
   /// From the 1st of this month up to the end of today.
-  Totals get monthToDate => between(
-    DateTime(now.year, now.month),
-    today.add(const Duration(days: 1)),
-  );
+  Totals get monthToDate => between(monthStart, today.add(const Duration(days: 1)));
 
   /// The same days of last month, for a like-for-like comparison.
   Totals get lastMonthToDate {
-    final start = DateTime(now.year, now.month - 1);
-    final lastDay = DateTime(now.year, now.month, 0).day;
-    final end = DateTime(
-      start.year,
-      start.month,
-      (now.day).clamp(1, lastDay),
-    ).add(const Duration(days: 1));
-    return between(start, end);
+    final start = BizCalendar.addMonths(monthStart, -1);
+    final days = dayOfMonth.clamp(1, BizCalendar.daysInMonth(start));
+    return between(start, DateTime(start.year, start.month, start.day + days));
   }
 
   /// Percentage change from [before] to [after]; null when there is no base.
   static double? change(int before, int after) =>
       before == 0 ? null : (after - before) * 100 / before.abs();
 
-  int get daysInMonth => DateTime(now.year, now.month + 1, 0).day;
+  int get daysInMonth => BizCalendar.daysInMonth(monthStart);
 
   /// The last [count] months, oldest first. The current month is projected
   /// from the days so far and marked [MonthPoint.estimated].
   List<MonthPoint> months({int count = 6}) {
     final points = <MonthPoint>[];
     for (var back = count - 1; back >= 0; back--) {
-      final start = DateTime(now.year, now.month - back);
+      final start = BizCalendar.addMonths(monthStart, -back);
       if (back == 0) {
         final soFar = monthToDate;
-        final factor = daysInMonth / now.day;
+        final factor = daysInMonth / dayOfMonth;
         points.add(MonthPoint(start, soFar.scaled(factor), estimated: true));
       } else {
         points.add(
           MonthPoint(
             start,
-            between(start, DateTime(start.year, start.month + 1)),
+            between(start, BizCalendar.addMonths(start, 1)),
           ),
         );
       }
@@ -189,7 +188,7 @@ class BusinessMetrics {
   );
 
   TopProduct? topProductThisMonth(List<Product> products) {
-    final start = DateTime(now.year, now.month);
+    final start = monthStart;
     final byProduct = <String, int>{};
     var total = 0;
     for (final t in transactions) {

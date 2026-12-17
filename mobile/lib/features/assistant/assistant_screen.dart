@@ -13,6 +13,7 @@ import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/widgets.dart';
 import 'demo_entry_interpreter.dart';
+import '../../l10n/l10n.dart';
 
 enum _DraftStatus { pending, confirmed, cancelled }
 
@@ -57,8 +58,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
   AppState get app => widget.appState;
 
   String get _greeting => app.simple
-      ? 'How can I help?'
-      : 'Namaste ${app.business.firstName}! What would you like help with today?';
+      ? tr('How can I help?')
+      : tr('Namaste {name}! What would you like help with today?', {'name': app.business.firstName});
 
   String get _latestReply {
     for (final turn in _turns.reversed) {
@@ -129,14 +130,22 @@ class _AssistantScreenState extends State<AssistantScreen> {
   String _draftSpeech(_DraftTurn turn) {
     final d = turn.draft;
     if (turn.status == _DraftStatus.confirmed) {
-      return '${d.description} was recorded.';
+      return tr('{what} was recorded.', {'what': d.description});
     }
     final kind = _kindOf(d);
     if (d.quantity != null) {
-      return 'Please check this $kind: ${d.description} at ${d.unitPrice} rupees each, '
-          'for a total of ${Fmt.grouped(d.amount)} rupees.';
+      return tr('Please check this {kind}: {what} at {price} rupees each, for a total of {total} rupees.', {
+        'kind': kind,
+        'what': d.description,
+        'price': d.unitPrice,
+        'total': Fmt.grouped(d.amount),
+      });
     }
-    return 'Please check this $kind: ${d.description}, ${Fmt.grouped(d.amount)} rupees.';
+    return tr('Please check this {kind}: {what}, {total} rupees.', {
+      'kind': kind,
+      'what': d.description,
+      'total': Fmt.grouped(d.amount),
+    });
   }
 
   Future<void> _confirm(_DraftTurn turn) async {
@@ -154,8 +163,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
       context,
       appState: app,
       initial: turn.draft,
-      title: 'Edit this record',
-      submitLabel: 'Update preview',
+      title: tr('Edit this record'),
+      submitLabel: tr('Update preview'),
     );
     if (edited != null && mounted) setState(() => turn.draft = edited);
   }
@@ -164,22 +173,22 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final chips = [
-      (BizIcons.box, 'Check stock', () => _send('Check stock')),
-      (BizIcons.plus, 'What should I order?', () => _send('What should I order?')),
+      (BizIcons.box, tr('Check stock'), () => _send('Check stock')),
+      (BizIcons.plus, tr('What should I order?'), () => _send('What should I order?')),
       if (!app.simple) ...[
-        (BizIcons.chart, 'Today’s summary', () => _send('Today’s summary')),
-        (BizIcons.insights, 'Best seller', () => _send('Best seller this month')),
+        (BizIcons.chart, tr('Today’s summary'), () => _send('Today’s summary')),
+        (BizIcons.insights, tr('Best seller'), () => _send('Best seller this month')),
       ],
     ];
     return Column(
       children: [
         PageHeader(
-          title: 'BizAble Assistant',
-          subtitle: 'Record sales and purchases, ask about stock',
+          title: tr('BizAble Assistant'),
+          subtitle: tr('Record sales and purchases, ask about stock'),
           actions: [
             BizIconButton(
               icon: BizIcons.speaker,
-              label: 'Read latest reply aloud',
+              label: tr('Read latest reply aloud'),
               onPressed: () => app.speak(_latestReply),
             ),
           ],
@@ -193,7 +202,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               children: [
                 Center(
                   child: Text(
-                    'Today',
+                    tr('Today'),
                     style: TextStyle(
                       color: p.muted,
                       fontSize: BizType.readable,
@@ -255,7 +264,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 }
 
 String _kindOf(TransactionDraft d) =>
-    d.type == TransactionType.sale ? 'sale' : (d.productId != null ? 'purchase' : 'expense');
+    tr(d.type == TransactionType.sale ? 'sale' : (d.productId != null ? 'purchase' : 'expense'));
 
 class _AssistantAvatar extends StatelessWidget {
   const _AssistantAvatar();
@@ -292,7 +301,7 @@ class _AssistantBubble extends StatelessWidget {
                 _BubbleBox(text: text),
                 if (onReadAloud != null)
                   BizTextButton(
-                    label: 'Read aloud',
+                    label: tr('Read aloud'),
                     icon: BizIcons.speaker,
                     onPressed: onReadAloud,
                   ),
@@ -400,7 +409,7 @@ class _Processing extends StatelessWidget {
     final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       liveRegion: true,
-      label: 'Understanding your request',
+      label: tr('Understanding your request'),
       child: Padding(
         padding: const EdgeInsets.only(left: 44, bottom: 14),
         child: Row(
@@ -423,7 +432,7 @@ class _Processing extends StatelessWidget {
             const SizedBox(width: 4),
             ExcludeSemantics(
               child: Text(
-                'Understanding your request',
+                tr('Understanding your request'),
                 style: TextStyle(color: p.muted, fontSize: BizType.readable),
               ),
             ),
@@ -468,22 +477,22 @@ class _DraftCard extends StatelessWidget {
     final kind = _kindOf(d);
     final done = turn.status == _DraftStatus.confirmed;
     if (turn.status == _DraftStatus.cancelled) {
-      return const _AssistantBubble(
-        text: 'Okay, I didn’t save that. Tell me again whenever you’re ready.',
+      return _AssistantBubble(
+        text: tr('Okay, I didn’t save that. Tell me again whenever you’re ready.'),
       );
     }
     final rows = <(String, String)>[
       if (d.quantity != null) ...[
-        ('Product', d.description.replaceFirst(RegExp(r'^.* × '), '')),
-        ('Quantity', d.description.replaceFirst(RegExp(r' × .*$'), '')),
+        (tr('Product'), d.description.replaceFirst(RegExp(r'^.* × '), '')),
+        (tr('Quantity'), d.description.replaceFirst(RegExp(r' × .*$'), '')),
         (
-          '${d.type == TransactionType.sale ? 'Price' : 'Cost'} ${d.unit == null || d.unit == 'pcs' ? 'each' : 'per ${d.unit}'}',
+          '${d.type == TransactionType.sale ? tr('Price') : tr('Cost')} ${d.unit == null || d.unit == 'pcs' ? tr('each') : tr('per {unit}', {'unit': tr(d.unit!)})}',
           Fmt.rs(d.unitPrice ?? 0),
         ),
-        ('Paid by', d.paymentMethod ?? 'Cash'),
+        (tr('Paid by'), tr(d.paymentMethod ?? 'Cash')),
       ] else ...[
-        ('Description', d.description),
-        ('Category', d.category),
+        (tr('Description'), d.description),
+        (tr('Category'), tr(d.category)),
       ],
     ];
     return Padding(
@@ -499,12 +508,12 @@ class _DraftCard extends StatelessWidget {
               children: [
                 _BubbleBox(
                   text: simple
-                      ? 'Check this $kind.'
-                      : 'Please check the details of this $kind.',
+                      ? tr('Check this {kind}.', {'kind': kind})
+                      : tr('Please check the details of this {kind}.', {'kind': kind}),
                 ),
                 if (voice)
                   BizTextButton(
-                    label: 'Read $kind details aloud',
+                    label: tr('Read {kind} details aloud', {'kind': kind}),
                     icon: BizIcons.speaker,
                     onPressed: onReadAloud,
                   ),
@@ -533,8 +542,8 @@ class _DraftCard extends StatelessWidget {
                                 children: [
                                   Text(
                                     done
-                                        ? '${kind.toUpperCase()} RECORDED'
-                                        : '${kind.toUpperCase()} PREVIEW',
+                                        ? tr('{kind} recorded', {'kind': kind}).toUpperCase()
+                                        : tr('{kind} preview', {'kind': kind}).toUpperCase(),
                                     style: TextStyle(
                                       color: p.teal,
                                       fontWeight: BizType.heavy,
@@ -545,8 +554,8 @@ class _DraftCard extends StatelessWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     done
-                                        ? (turn.waiting ? 'Saved on this phone · sent when online' : 'Added successfully')
-                                        : 'Confirm this $kind',
+                                        ? (turn.waiting ? tr('Saved on this phone · sent when online') : tr('Added successfully'))
+                                        : tr('Confirm this {kind}', {'kind': kind}),
                                     style: TextStyle(
                                       fontWeight: BizType.bold,
                                       fontSize: BizType.readable,
@@ -598,7 +607,7 @@ class _DraftCard extends StatelessWidget {
                           child: Row(
                             children: [
                               Text(
-                                'Total',
+                                tr('Total'),
                                 style: TextStyle(color: p.muted, fontSize: 15),
                               ),
                               const Spacer(),
@@ -615,7 +624,7 @@ class _DraftCard extends StatelessWidget {
                         ),
                         if (done)
                           BizButton(
-                            label: 'View updated insights',
+                            label: tr('View updated insights'),
                             trailingIcon: BizIcons.arrow,
                             style: BizButtonStyle.secondary,
                             expand: true,
@@ -626,7 +635,7 @@ class _DraftCard extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: BizButton(
-                                  label: 'Edit',
+                                  label: tr('Edit'),
                                   icon: BizIcons.edit,
                                   style: BizButtonStyle.secondary,
                                   expand: true,
@@ -636,7 +645,7 @@ class _DraftCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: BizButton(
-                                  label: 'Confirm',
+                                  label: tr('Confirm'),
                                   icon: BizIcons.check,
                                   expand: true,
                                   onPressed: onConfirm,
@@ -646,7 +655,7 @@ class _DraftCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           BizButton(
-                            label: 'Cancel',
+                            label: tr('Cancel'),
                             style: BizButtonStyle.danger,
                             expand: true,
                             onPressed: onCancel,
@@ -745,7 +754,7 @@ class _Composer extends StatelessWidget {
                   children: [
                     Semantics(
                       button: true,
-                      label: 'Open voice input demo',
+                      label: tr('Open voice input demo'),
                       excludeSemantics: true,
                       child: Material(
                         color: p.teal,
@@ -768,8 +777,8 @@ class _Composer extends StatelessWidget {
                         controller: controller,
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => onSend(),
-                        decoration: const InputDecoration(
-                          hintText: 'Type a message…',
+                        decoration: InputDecoration(
+                          hintText: tr('Type a message…'),
                           isDense: true,
                           contentPadding: EdgeInsets.symmetric(
                             horizontal: 13,
@@ -782,7 +791,7 @@ class _Composer extends StatelessWidget {
                     const SizedBox(width: 8),
                     Semantics(
                       button: true,
-                      label: 'Send message',
+                      label: tr('Send message'),
                       excludeSemantics: true,
                       child: Material(
                         color: p.tealLight,
@@ -806,7 +815,7 @@ class _Composer extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 62),
               child: Text(
-                'AI can make mistakes. Review business details before confirming.',
+                tr('AI can make mistakes. Review business details before confirming.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
@@ -872,11 +881,11 @@ class _VoicePanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Voice input is coming',
+                      tr('Voice input is coming'),
                       style: TextStyle(fontWeight: BizType.bold, color: p.text),
                     ),
                     Text(
-                      'No microphone yet. Try saying: “$sample”',
+                      tr('No microphone yet. Try saying: “{sample}”', {'sample': sample}),
                       style: TextStyle(
                         color: p.muted,
                         fontSize: BizType.readable,
@@ -914,7 +923,7 @@ class _VoicePanel extends StatelessWidget {
                 Expanded(
                   flex: 2,
                   child: BizButton(
-                    label: 'Cancel',
+                    label: tr('Cancel'),
                     icon: BizIcons.close,
                     style: BizButtonStyle.secondary,
                     expand: true,
@@ -925,7 +934,7 @@ class _VoicePanel extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: BizButton(
-                    label: 'Try it',
+                    label: tr('Try it'),
                     icon: BizIcons.check,
                     expand: true,
                     onPressed: onUseSample,

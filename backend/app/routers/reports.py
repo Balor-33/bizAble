@@ -3,7 +3,6 @@
 Two kinds of number: money in and out (sales, expenses), and profit, which is sales less what the
 goods sold cost less the expenses that did not buy stock. See services/profit.py."""
 
-import calendar
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -15,6 +14,8 @@ from ..deps import CurrentBiz, Session
 from ..errors import AppError
 from ..models import Invoice, InvoiceLine, Product, Transaction
 from ..schemas.common import OutModel
+from ..services import credit, months as cal
+from ..services.months import Calendar
 from ..services.money import qty_str
 
 router = APIRouter(tags=["reports"])
@@ -41,6 +42,8 @@ class MonthToDate(OutModel):
 class ToCollect(OutModel):
     amount_paisa: int
     invoice_count: int
+    overdue_paisa: int = 0          # the part past its due date
+    overdue_customers: int = 0
 
 
 class ToPay(OutModel):
@@ -134,52 +137,49 @@ def _change(before: int, after: int) -> float | None:
     return None if before == 0 else round((after - before) * 100 / abs(before), 1)
 
 
-def _add_months(d: date, n: int) -> date:
-    month = d.month - 1 + n
-    return date(d.year + month // 12, month % 12 + 1, 1)
-
-
-async def _by_month(session, biz_id, tz_name: str, first: date, end: datetime) -> dict[str, Totals]:
-    local = func.timezone(tz_name, Transaction.occurred_at)
-    month = func.to_char(local, "YYYY-MM")
+async def _by_month(session, biz_id, tz_name: str, first: date, end: datetime,
+                    calendar: Calendar) -> dict[str, Totals]:
+    """Totals per month from `first`, keyed "YYYY-MM" in the calendar. Summed by day in SQL, then
+    into months here, since PostgreSQL does not know Bikram Sambat."""
+    local_day = func.date(func.timezone(tz_name, Transaction.occurred_at))
     rows = (await session.execute(
-        select(month, *_sums()).where(
+        select(local_day, *_sums()).where(
             *_live(biz_id),
             Transaction.occurred_at >= datetime.combine(first, datetime.min.time(), ZoneInfo(tz_name)),
             Transaction.occurred_at < end)
-        .group_by(month)
+        .group_by(local_day)
     )).all()
-    return {r[0]: _make_totals(r[1:]) for r in rows}
+    sums: dict[str, list[int]] = {}
+    for day, *values in rows:
+        month = cal.key(cal.month_start(day, calendar), calendar)
+        sums[month] = [a + int(b) for a, b in zip(sums.get(month, [0] * len(values)), values, strict=True)]
+    return {k: _make_totals(v) for k, v in sums.items()}
 
 
 EMPTY = Totals(sales_paisa=0, expenses_paisa=0)
 
 
 @router.get("/reports/dashboard", response_model=Dashboard)
-async def dashboard(biz: CurrentBiz, session: Session) -> Dashboard:
+async def dashboard(biz: CurrentBiz, session: Session, calendar: Calendar = "ad") -> Dashboard:
+    """calendar=bs: months are Bikram Sambat months (keys like "2083-09")."""
     tz = ZoneInfo(biz.tz)
     today = datetime.now(tz).date()
     tomorrow = today + timedelta(days=1)
-    month_start = today.replace(day=1)
-    days_in_month = calendar.monthrange(today.year, today.month)[1]
+    month_start = cal.month_start(today, calendar)
 
     today_totals = await _totals(session, biz.id, *_bounds(tz, today, tomorrow))
     mtd = await _totals(session, biz.id, *_bounds(tz, month_start, tomorrow))
-    last_start = _add_months(month_start, -1)
-    last_days = calendar.monthrange(last_start.year, last_start.month)[1]
-    last_end = last_start.replace(day=min(today.day, last_days)) + timedelta(days=1)
-    last_mtd = await _totals(session, biz.id, *_bounds(tz, last_start, last_end))
+    last_mtd = await _totals(session, biz.id, *_bounds(tz, *cal.same_days_last_month(today, calendar)))
 
-    factor = days_in_month / today.day
+    factor = cal.days_in(month_start, calendar) / cal.day_of_month(today, calendar)
     mtd_profit = mtd.profit_paisa
     estimated_profit = round(mtd_profit * factor)
 
-    first = _add_months(month_start, -5)
-    months = await _by_month(session, biz.id, biz.tz, first, _bounds(tz, today, tomorrow)[1])
+    first = cal.add_months(month_start, -5, calendar)
+    months = await _by_month(session, biz.id, biz.tz, first, _bounds(tz, today, tomorrow)[1], calendar)
     profit_by_month = []
     for i in range(6):
-        m = _add_months(first, i)
-        key = m.strftime("%Y-%m")
+        key = cal.key(cal.add_months(first, i, calendar), calendar)
         current = i == 5
         profit_by_month.append(MonthProfit(
             month=key, profit_paisa=estimated_profit if current else months.get(key, EMPTY).profit_paisa,
@@ -190,6 +190,7 @@ async def dashboard(biz: CurrentBiz, session: Session) -> Dashboard:
         select(func.coalesce(func.sum(owed), 0), func.count())
         .where(Invoice.business_id == biz.id, Invoice.direction == "sale", Invoice.status == "unpaid")
     )).one()
+    overdue_customers, overdue_paisa = await credit.overdue_summary(session, biz.id, today)
     pay = (await session.execute(
         select(func.coalesce(func.sum(owed), 0), func.count())
         .where(Invoice.business_id == biz.id, Invoice.direction == "purchase", Invoice.status == "accepted")
@@ -202,7 +203,8 @@ async def dashboard(biz: CurrentBiz, session: Session) -> Dashboard:
                                   profit_paisa=mtd.profit_paisa, uncosted_sales_paisa=mtd.uncosted_sales_paisa),
         estimated_month_profit_paisa=estimated_profit,
         profit_change_pct=_change(last_mtd.profit_paisa, mtd_profit),
-        to_collect=ToCollect(amount_paisa=int(collect[0]), invoice_count=int(collect[1])),
+        to_collect=ToCollect(amount_paisa=int(collect[0]), invoice_count=int(collect[1]),
+                             overdue_paisa=overdue_paisa, overdue_customers=overdue_customers),
         to_pay=ToPay(amount_paisa=int(pay[0]), bill_count=int(pay[1])),
         profit_by_month=profit_by_month,
     )
@@ -234,18 +236,19 @@ async def weekly(biz: CurrentBiz, session: Session, end: date | None = None) -> 
 
 
 @router.get("/reports/monthly", response_model=Monthly)
-async def monthly(biz: CurrentBiz, session: Session, months: int = 6) -> Monthly:
+async def monthly(biz: CurrentBiz, session: Session, months: int = 6, calendar: Calendar = "ad") -> Monthly:
     if not 1 <= months <= 24:
         raise AppError(422, "validation_failed", "months must be from 1 to 24.")
     tz = ZoneInfo(biz.tz)
     today = datetime.now(tz).date()
-    month_start = today.replace(day=1)
-    first = _add_months(month_start, -(months - 1))
-    data = await _by_month(session, biz.id, biz.tz, first, _bounds(tz, today, today + timedelta(days=1))[1])
-    factor = calendar.monthrange(today.year, today.month)[1] / today.day
+    month_start = cal.month_start(today, calendar)
+    first = cal.add_months(month_start, -(months - 1), calendar)
+    data = await _by_month(session, biz.id, biz.tz, first, _bounds(tz, today, today + timedelta(days=1))[1],
+                           calendar)
+    factor = cal.days_in(month_start, calendar) / cal.day_of_month(today, calendar)
     out = []
     for i in range(months):
-        key = _add_months(first, i).strftime("%Y-%m")
+        key = cal.key(cal.add_months(first, i, calendar), calendar)
         t = data.get(key, EMPTY)
         sales, expenses, profit = t.sales_paisa, t.expenses_paisa, t.profit_paisa
         current = i == months - 1
@@ -275,12 +278,12 @@ class ProductReport(OutModel):
 
 @router.get("/reports/products", response_model=ProductReport)
 async def product_profit(biz: CurrentBiz, session: Session, start: date | None = Query(None, alias="from"),
-                         end: date | None = Query(None, alias="to")) -> ProductReport:
-    """What each product sold, earned and cost between two dates (default: this month so far).
-    Counts quick sales and issued invoices, less what came back."""
+                         end: date | None = Query(None, alias="to"), calendar: Calendar = "ad") -> ProductReport:
+    """What each product sold, earned and cost between two dates (default: this month so far, in
+    the calendar). Counts quick sales and issued invoices, less what came back."""
     tz = ZoneInfo(biz.tz)
     today = datetime.now(tz).date()
-    start = start or today.replace(day=1)
+    start = start or cal.month_start(today, calendar)
     end = end or today
     if end < start or (end - start).days > 366:
         raise AppError(422, "validation_failed", "Choose up to a year, with 'to' on or after 'from'.")

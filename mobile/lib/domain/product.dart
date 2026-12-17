@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// Background tint for a product's placeholder image (from the design).
 enum ProductVisual { bag, sleeve, purse, journal }
 
@@ -61,10 +62,11 @@ class Product {
   String get stockLabel => amountLabel(stock);
 
   /// [n] in this product's unit: "3" for pieces, "2.5 kg" otherwise.
-  String amountLabel(num n) => unit == 'pcs' ? qtyText(n) : '${qtyText(n)} $unit';
+  String amountLabel(num n) =>
+      unit == 'pcs' ? L.digits(qtyText(n)) : '${L.digits(qtyText(n))} ${tr(unit)}';
 
   /// "kg", or "" for pieces: for "Price per kg".
-  String get perUnit => unit == 'pcs' ? 'each' : 'per $unit';
+  String get perUnit => unit == 'pcs' ? tr('each') : tr('per {unit}', {'unit': tr(unit)});
 
   Product copyWith({
     String? name,

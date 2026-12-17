@@ -1,0 +1,1575 @@
+// Nepali text for the app, keyed by the English that tr() is given.
+// Keep {placeholders} exactly as they are in the English.
+
+const ne = <String, String>{
+  'Opening BizAble':
+      'BizAble खुल्दै छ',
+  'Waking up the server… The first time after a quiet spell this can take up to a minute.':
+      'सर्भर ब्युँझाउँदै… केही समय नचलेपछि पहिलो पटक एक मिनेटसम्म लाग्न सक्छ।',
+  'Try again':
+      'फेरि प्रयास गर्नुहोस्',
+  'Read screen summary':
+      'स्क्रिनको सारांश पढ्नुहोस्',
+  'Stop reading':
+      'पढ्न रोक्नुहोस्',
+  'Open accessibility quick settings':
+      'पहुँचका छिटो सेटिङ खोल्नुहोस्',
+  'Accessibility':
+      'पहुँच',
+  'Quick settings':
+      'छिटो सेटिङ',
+  'Close accessibility settings':
+      'पहुँच सेटिङ बन्द गर्नुहोस्',
+  'Combine any of the three optional presets, or choose Standard to reset them.':
+      'तीनमध्ये जुनसुकै विकल्प मिलाउनुहोस्, वा सबै हटाउन सामान्य छान्नुहोस्।',
+  'Open full accessibility settings':
+      'पूरा पहुँच सेटिङ खोल्नुहोस्',
+  'Today':
+      'आज',
+  'Yesterday':
+      'हिजो',
+  'today at {time}':
+      'आज {time}',
+  'yesterday at {time}':
+      'हिजो {time}',
+  '{day} at {time}':
+      '{day} {time}',
+  'Dashboard. Review your profit, see stock alerts, or choose a quick action.':
+      'ड्यासबोर्ड। आफ्नो नाफा हेर्नुहोस्, स्टकका सूचना हेर्नुहोस्, वा छिटो काम छान्नुहोस्।',
+  'Sales and purchases. Review your weekly net income and everything you sold, bought and paid for.':
+      'बिक्री र खरिद। हप्ताको खुद आम्दानी र तपाईंले बेचेको, किनेको र तिरेको सबै हेर्नुहोस्।',
+  'Inventory. All products are in stock.':
+      'सामान। सबै सामान स्टकमा छन्।',
+  'Inventory. {n} products are running low: {names}.':
+      'सामान। {n} वटा सामान सकिन लागेका छन्: {names}।',
+  ' and ':
+      ' र ',
+  'BizAble Assistant. Tell it what you sold or bought, or ask about your stock.':
+      'BizAble सहायक। के बेच्नुभयो वा किन्नुभयो भन्नुहोस्, वा स्टकबारे सोध्नुहोस्।',
+  'Profile. Open accessibility settings, business insights, or import and export your data.':
+      'प्रोफाइल। पहुँच सेटिङ, व्यवसायको विश्लेषण, वा आफ्नो डाटा आयात र निर्यात खोल्नुहोस्।',
+  'Draft':
+      'मस्यौदा',
+  'each':
+      'प्रति वटा',
+  'per {unit}':
+      'प्रति {unit}',
+  'How can I help?':
+      'म कसरी मद्दत गरूँ?',
+  'Namaste {name}! What would you like help with today?':
+      'नमस्ते {name}! आज के मद्दत चाहियो?',
+  '{what} was recorded.':
+      '{what} दर्ता भयो।',
+  'Please check this {kind}: {what} at {price} rupees each, for a total of {total} rupees.':
+      'यो {kind} जाँच्नुहोस्: {what}, प्रति वटा {price} रुपैयाँ, जम्मा {total} रुपैयाँ।',
+  'Please check this {kind}: {what}, {total} rupees.':
+      'यो {kind} जाँच्नुहोस्: {what}, {total} रुपैयाँ।',
+  'Edit this record':
+      'यो रेकर्ड सच्याउनुहोस्',
+  'Update preview':
+      'पूर्वावलोकन अद्यावधिक गर्नुहोस्',
+  'Check stock':
+      'स्टक हेर्नुहोस्',
+  'What should I order?':
+      'के अर्डर गरूँ?',
+  'Today’s summary':
+      'आजको सारांश',
+  'Best seller':
+      'धेरै बिकेको',
+  'BizAble Assistant':
+      'BizAble सहायक',
+  'Record sales and purchases, ask about stock':
+      'बिक्री र खरिद दर्ता गर्नुहोस्, स्टकबारे सोध्नुहोस्',
+  'Read latest reply aloud':
+      'पछिल्लो जवाफ सुनाउनुहोस्',
+  'Read aloud':
+      'सुनाउनुहोस्',
+  'Understanding your request':
+      'तपाईंको कुरा बुझ्दै',
+  'Okay, I didn’t save that. Tell me again whenever you’re ready.':
+      'ठीक छ, त्यो सेभ गरिनँ। तयार हुँदा फेरि भन्नुहोस्।',
+  'Product':
+      'सामान',
+  'Quantity':
+      'परिमाण',
+  'Price':
+      'मूल्य',
+  'Cost':
+      'लागत',
+  'Paid by':
+      'भुक्तानी',
+  'Description':
+      'विवरण',
+  'Category':
+      'प्रकार',
+  'Check this {kind}.':
+      'यो {kind} जाँच्नुहोस्।',
+  'Please check the details of this {kind}.':
+      'यो {kind} को विवरण जाँच्नुहोस्।',
+  'Read {kind} details aloud':
+      '{kind} को विवरण सुनाउनुहोस्',
+  '{kind} recorded':
+      '{kind} दर्ता भयो',
+  '{kind} preview':
+      '{kind} पूर्वावलोकन',
+  'Saved on this phone · sent when online':
+      'फोनमा सेभ भयो · इन्टरनेट आएपछि पठाइन्छ',
+  'Added successfully':
+      'सफलतापूर्वक थपियो',
+  'Confirm this {kind}':
+      'यो {kind} पक्का गर्नुहोस्',
+  'Total':
+      'जम्मा',
+  'View updated insights':
+      'नयाँ विश्लेषण हेर्नुहोस्',
+  'Edit':
+      'सच्याउनुहोस्',
+  'Confirm':
+      'पक्का गर्नुहोस्',
+  'Cancel':
+      'रद्द गर्नुहोस्',
+  'Open voice input demo':
+      'आवाज इनपुटको नमुना खोल्नुहोस्',
+  'Type a message…':
+      'सन्देश लेख्नुहोस्…',
+  'Send message':
+      'सन्देश पठाउनुहोस्',
+  'AI can make mistakes. Review business details before confirming.':
+      'AI ले गल्ती गर्न सक्छ। पक्का गर्नुअघि विवरण जाँच्नुहोस्।',
+  'Voice input is coming':
+      'आवाज इनपुट आउँदै छ',
+  'No microphone yet. Try saying: “{sample}”':
+      'माइक्रोफोन अहिले छैन। यसो भनेर हेर्नुहोस्: “{sample}”',
+  'Try it':
+      'प्रयास गर्नुहोस्',
+  'sale':
+      'बिक्री',
+  'purchase':
+      'खरिद',
+  'expense':
+      'खर्च',
+  'Tell me what you sold or bought, or ask about your stock.':
+      'के बेच्नुभयो वा किन्नुभयो भन्नुहोस्, वा स्टकबारे सोध्नुहोस्।',
+  'This week':
+      'यो हप्ता',
+  'This month':
+      'यो महिना',
+  'You have no products yet. Add them in Inventory, then tell me what you sold.':
+      'तपाईंसँग अहिलेसम्म कुनै सामान छैन। पहिले सामानमा थप्नुहोस्, अनि के बेच्नुभयो भन्नुहोस्।',
+  'I can only record sales of products in your inventory, and I did not find one in that. You have {names}.':
+      'म तपाईंको सामान सूचीमा भएका सामानको बिक्री मात्र दर्ता गर्न सक्छु, र त्यसमा कुनै भेटिनँ। तपाईंसँग {names} छन्।',
+  '{name} is counted in {unit}. Say the amount in {unit}, such as “{example}”.':
+      '{name} {unit} मा गनिन्छ। परिमाण {unit} मा भन्नुहोस्, जस्तै “{example}”।',
+  'You have no {name} left in stock, so I can’t record that sale.':
+      '{name} स्टकमा बाँकी छैन, त्यसैले यो बिक्री दर्ता गर्न सकिनँ।',
+  'You only have {stock} of {name}, so you can’t sell {amount}.':
+      'तपाईंसँग {name} {stock} मात्र छ, त्यसैले {amount} बेच्न सकिँदैन।',
+  'How much {name} did you buy? Say it in {unit}, such as “{example}”.':
+      '{name} कति किन्नुभयो? {unit} मा भन्नुहोस्, जस्तै “{example}”।',
+  'What did you pay for the {amount} of {name}? Say it like “{example}”.':
+      '{amount} {name} का लागि कति तिर्नुभयो? यसरी भन्नुहोस्: “{example}”।',
+  'How much was it? Say it like “spent 500 on transport” or “paid 15000 for rent”.':
+      'कति थियो? यसरी भन्नुहोस्: “spent 500 on transport” वा “paid 15000 for rent”।',
+  'What was it for? Say it like “spent 500 on transport”.':
+      'केका लागि थियो? यसरी भन्नुहोस्: “spent 500 on transport”।',
+  '{name} is a service, so it has no stock. It sells for {price} {per}.':
+      '{name} सेवा हो, त्यसैले यसको स्टक हुँदैन। यो {per} {price} मा बिक्छ।',
+  'You have {stock} of {name}.':
+      'तपाईंसँग {name} {stock} छ।',
+  'That is low (you are warned at {amount}).':
+      'यो कम हो ({amount} मा सूचना दिइन्छ)।',
+  'You sold {amount} in the last 30 days.':
+      'पछिल्लो ३० दिनमा {amount} बेच्नुभयो।',
+  '{amount} is on order.':
+      '{amount} अर्डरमा छ।',
+  'I suggest ordering {amount}.':
+      '{amount} अर्डर गर्न सुझाव दिन्छु।',
+  'You have no stocked products yet. Add them in Inventory.':
+      'स्टक राखिने कुनै सामान छैन। सामानमा थप्नुहोस्।',
+  'low':
+      'कम',
+  'Your stock: {lines}.':
+      'तपाईंको स्टक: {lines}।',
+  'Nothing is low.':
+      'कुनै पनि कम छैन।',
+  'Nothing is running low. Everything is above its warning level.':
+      'कुनै सामान सकिन लागेको छैन। सबै सूचना-सीमाभन्दा माथि छन्।',
+  'Running low: {list}. Tap Order on the product to ask your dealer for more.':
+      'सकिन लागेका: {list}। डिलरसँग थप माग्न सामानमा अर्डर थिच्नुहोस्।',
+  '{stock} left':
+      '{stock} बाँकी',
+  'You don’t need to order anything yet. I’ll suggest it when stock runs low.':
+      'अहिले केही अर्डर गर्नुपर्दैन। स्टक घट्दा म भन्छु।',
+  'I suggest ordering {list}. That covers about two weeks of sales. Tap Order on each product in Inventory.':
+      '{list} अर्डर गर्न सुझाव दिन्छु। यसले करिब दुई हप्ताको बिक्री धान्छ। सामान पेजमा हरेक सामानको अर्डर थिच्नुहोस्।',
+  '{amount} of {name}':
+      '{name} {amount}',
+  'more {name}':
+      'थप {name}',
+  '{name} sells for {price} {per}.':
+      '{name} {per} {price} मा बिक्छ।',
+  'It costs you {cost}, so you make {margin} on each.':
+      'यसको लागत {cost} हो, त्यसैले हरेकमा {margin} नाफा हुन्छ।',
+  'Add its cost price in Inventory to see your profit on it.':
+      'यसमा कति नाफा हुन्छ हेर्न सामानमा यसको लागत मूल्य थप्नुहोस्।',
+  'No product sales yet this month.':
+      'यो महिना अहिलेसम्म कुनै सामान बिकेको छैन।',
+  '{name} is your best seller this month: {amount}, {pct} of your sales.':
+      'यो महिना सबैभन्दा धेरै बिकेको {name}: {amount}, तपाईंको बिक्रीको {pct}।',
+  '{when} you sold {sales} from {count} and spent {spent}, so you are {profit} up.':
+      '{when} तपाईंले {count} बाट {sales} बेच्नुभयो र {spent} खर्च गर्नुभयो, त्यसैले {profit} नाफामा हुनुहुन्छ।',
+  '{when} you sold {sales} from {count} and spent {spent}, so you are {profit} down.':
+      '{when} तपाईंले {count} बाट {sales} बेच्नुभयो र {spent} खर्च गर्नुभयो, त्यसैले {profit} घाटामा हुनुहुन्छ।',
+  'I can record what you sold or bought, and answer questions. Try “{example}”, “Bought 10 kg rice for 1200”, “Spent 500 on transport”, “How much rice do I have?” or “What should I order?”':
+      'म तपाईंले बेचेको वा किनेको दर्ता गर्न र प्रश्नको जवाफ दिन सक्छु। यसो भनेर हेर्नुहोस्: “{example}”, “Bought 10 kg rice for 1200”, “Spent 500 on transport”, “How much rice do I have?” वा “What should I order?”',
+  '{n} product is low.':
+      '{n} वटा सामान कम छ।',
+  '{n} sale':
+      '{n} बिक्री',
+  'Bills from dealers.':
+      'डिलरका बिलहरू।',
+  'Loading.':
+      'लोड हुँदै।',
+  '{n} need your action.':
+      '{n} वटामा तपाईंको काम बाँकी।',
+  'Bills':
+      'बिलहरू',
+  'From your dealers':
+      'तपाईंका डिलरबाट',
+  'No bills yet. When a dealer sends you a bill, it appears here.':
+      'अहिलेसम्म कुनै बिल छैन। डिलरले बिल पठाएपछि यहाँ देखिन्छ।',
+  'Needs your action':
+      'तपाईंको काम बाँकी',
+  'Done':
+      'सकियो',
+  'Say how many {unit} of {name} the bill adds.':
+      'बिलले {name} कति {unit} थप्छ, भन्नुहोस्।',
+  'Bill accepted. The items are in your stock.':
+      'बिल स्वीकार भयो। सामान स्टकमा थपियो।',
+  'Reject this bill?':
+      'यो बिल अस्वीकार गर्ने?',
+  'Reason for the dealer':
+      'डिलरलाई कारण',
+  'Not now':
+      'अहिले होइन',
+  'Reject':
+      'अस्वीकार गर्नुहोस्',
+  'Please give a reason.':
+      'कृपया कारण दिनुहोस्।',
+  'Bill rejected.':
+      'बिल अस्वीकार भयो।',
+  'Return saved. {name} was told.':
+      'फिर्ता सेभ भयो। {name} लाई जानकारी दिइयो।',
+  'Cash paid to {name}':
+      '{name} लाई नगद तिरियो',
+  'Cash {amount} to {name} for {number}':
+      '{number} का लागि {name} लाई नगद {amount}',
+  'Paid in full.':
+      'पूरा तिरियो।',
+  '{amount} paid.':
+      '{amount} तिरियो।',
+  'Could not open eSewa.':
+      'eSewa खोल्न सकिएन।',
+  'Paid with eSewa. {name} has been told.':
+      'eSewa बाट तिरियो। {name} लाई जानकारी दिइयो।',
+  'The eSewa payment did not go through.':
+      'eSewa भुक्तानी भएन।',
+  'eSewa has not confirmed the payment yet. It updates here when it does.':
+      'eSewa ले भुक्तानी अझै पक्का गरेको छैन। पक्का भएपछि यहाँ देखिन्छ।',
+  'Bill {title} from {name}, {v3}, {status}.':
+      '{name} को बिल {title}, {v3}, {status}।',
+  'Bill {title}':
+      'बिल {title}',
+  'Rejected: {rejectReason}':
+      'अस्वीकार: {rejectReason}',
+  'Into your stock':
+      'स्टकमा',
+  'Accept and pay with eSewa':
+      'स्वीकार गरी eSewa बाट तिर्नुहोस्',
+  'Accept, pay later':
+      'स्वीकार गर्नुहोस्, पछि तिर्ने',
+  'Reject bill':
+      'बिल अस्वीकार गर्नुहोस्',
+  'Pay {v1} with eSewa':
+      'eSewa बाट {v1} तिर्नुहोस्',
+  'I paid in cash':
+      'मैले नगद तिरें',
+  'Return items to {name}':
+      '{name} लाई सामान फिर्ता गर्नुहोस्',
+  'Last time this went into {product}.':
+      'पोहोर यो {product} मा गएको थियो।',
+  'Looks like your {product}.':
+      'तपाईंको {product} जस्तो देखिन्छ।',
+  'Put it into':
+      'कुन सामानमा',
+  'Add to {name}':
+      '{name} मा थप्नुहोस्',
+  'New product: {description}':
+      'नयाँ सामान: {description}',
+  'Not for stock':
+      'स्टकका लागि होइन',
+  'How many {unit} is that?':
+      'त्यो कति {unit} हो?',
+  'The bill counts in {unit}; {name} is counted in {v3}.':
+      'बिल {unit} मा गन्छ; {name} {v3} मा गनिन्छ।',
+  'Finish paying in eSewa, then come back here.':
+      'eSewa मा भुक्तानी सकेर यहाँ फर्कनुहोस्।',
+  'Check now':
+      'अहिले जाँच्नुहोस्',
+  'Close':
+      'बन्द गर्नुहोस्',
+  'Who owes you. Loading.':
+      'उधारो कसले तिर्न बाँकी। लोड हुँदै।',
+  '{n} customers owe you {amount} in all.':
+      '{n} जना ग्राहकले जम्मा {amount} तिर्न बाँकी।',
+  'Who owes you':
+      'उधारो',
+  'Customers who bought on credit':
+      'उधारोमा किन्ने ग्राहक',
+  '{amount} from {who}':
+      '{who} बाट {amount}',
+  'Invoices':
+      'बिजकहरू',
+  'All invoices':
+      'सबै बिजक',
+  'Nobody owes you anything. When you give an invoice and it is not paid yet, the customer shows up here.':
+      'कसैले तिर्न बाँकी छैन। बिजक दिएर पैसा नआएको ग्राहक यहाँ देखिन्छ।',
+  '{amount} is past its due date, from {who}. They are listed first.':
+      '{who} को {amount} म्याद नाघेको छ। उनीहरू सबैभन्दा माथि छन्।',
+  'Overdue {v1}':
+      'म्याद नाघेको {v1}',
+  'Cash from {name}':
+      '{name} बाट नगद',
+  'Cash {amount} from {name}':
+      '{name} बाट नगद {amount}',
+  '{v1} received from {name}.':
+      '{name} बाट {v1} आयो।',
+  '{name} owes {v2}.':
+      '{name} ले {v2} तिर्न बाँकी।',
+  'Owes {amount}':
+      '{amount} बाँकी',
+  'Owes nothing':
+      'केही बाँकी छैन',
+  'Record cash payment':
+      'नगद भुक्तानी दर्ता गर्नुहोस्',
+  'Record cash from {name} toward what they owe':
+      '{name} ले तिरेको नगद दर्ता गर्नुहोस्',
+  'Share a reminder':
+      'सम्झना पठाउनुहोस्',
+  'A payment goes to the oldest bills first.':
+      'भुक्तानी सबैभन्दा पुरानो बिलमा पहिले जान्छ।',
+  '{amount} paid':
+      '{amount} तिरियो',
+  'Payments':
+      'भुक्तानीहरू',
+  '− {amount} back':
+      '− {amount} फिर्ता',
+  '{n} customer':
+      '{n} जना ग्राहक',
+  'Columns: name, unit (pcs, kg, l…), selling_price, cost_price, stock, low_stock_at. A product with the same name is updated; its stock is set to the file’s count.':
+      'स्तम्भहरू: name, unit (pcs, kg, l…), selling_price, cost_price, stock, low_stock_at। उही नामको सामान अद्यावधिक हुन्छ; यसको स्टक फाइलको संख्यामा मिलाइन्छ।',
+  'Columns: date (2026-12-17 or 17/12/2026), type (sale, purchase or expense), description, amount, and optionally product, quantity, unit_price, payment_method. Imported history does not change your stock.':
+      'स्तम्भहरू: date (2026-12-17 वा 17/12/2026), type (sale, purchase वा expense), description, amount, र चाहेमा product, quantity, unit_price, payment_method। आयात गरेको पुरानो रेकर्डले स्टक बदल्दैन।',
+  'Nothing to export yet.':
+      'निर्यात गर्न अहिले केही छैन।',
+  'Copied {n} rows. Paste them into a spreadsheet.':
+      '{n} पङ्क्ति कपी भयो। स्प्रेडसिटमा टाँस्नुहोस्।',
+  'Imported {n} rows, skipped {skipped}.':
+      '{n} पङ्क्ति आयात भयो, {skipped} छाडियो।',
+  'Imported {n} rows.':
+      '{n} पङ्क्ति आयात भयो।',
+  'Check before importing':
+      'आयात गर्नुअघि जाँच्नुहोस्',
+  ', {n} will be skipped':
+      ', {n} छाडिनेछ',
+  'Nothing is saved yet.':
+      'अहिलेसम्म केही सेभ भएको छैन।',
+  'new product':
+      'नयाँ सामान',
+  'new record':
+      'नयाँ रेकर्ड',
+  'Nothing to import':
+      'आयात गर्न केही छैन',
+  'Import and export. Move your inventory and records in or out as CSV files.':
+      'आयात र निर्यात। सामान र रेकर्ड CSV फाइलमा ल्याउनुहोस् वा लैजानुहोस्।',
+  'Import and export':
+      'आयात र निर्यात',
+  'CSV files for Excel or Google Sheets':
+      'Excel वा Google Sheets का लागि CSV फाइल',
+  'Export':
+      'निर्यात',
+  'Export {v1} as a CSV file':
+      '{v1} CSV फाइलमा निर्यात गर्नुहोस्',
+  'Working…':
+      'काम हुँदै…',
+  'Import':
+      'आयात',
+  'Import {v1} from a CSV file':
+      'CSV फाइलबाट {v1} आयात गर्नुहोस्',
+  '{n} row is ready':
+      '{n} पङ्क्ति तयार छ',
+  'Import {n} row':
+      '{n} पङ्क्ति आयात गर्नुहोस्',
+  'Sales, revenue, and expenses':
+      'बिक्री, आम्दानी र खर्च',
+  'Today’s sales':
+      'आजको बिक्री',
+  'Monthly revenue':
+      'महिनाको आम्दानी',
+  'Expenses':
+      'खर्च',
+  'Quick actions':
+      'छिटो काम',
+  'Common business tasks':
+      'व्यवसायका सामान्य काम',
+  'Stock alerts and recent activity':
+      'स्टक सूचना र पछिल्ला काम',
+  'Inventory alerts':
+      'स्टक सूचना',
+  'All products are in stock':
+      'सबै सामान स्टकमा छन्',
+  'View all':
+      'सबै हेर्नुहोस्',
+  'Recent sales and purchases':
+      'पछिल्ला बिक्री र खरिद',
+  'See all':
+      'सबै हेर्नुहोस्',
+  'Nothing sold or bought yet today.':
+      'आज अहिलेसम्म केही बेचिएको वा किनिएको छैन।',
+  'Invoices and dealer bills need a Google account.':
+      'बिजक र डिलरका बिलका लागि Google खाता चाहिन्छ।',
+  'Profile':
+      'प्रोफाइल',
+  'To collect':
+      'उठाउन बाँकी',
+  '{amount} overdue':
+      '{amount} म्याद नाघेको',
+  'To pay':
+      'तिर्न बाँकी',
+  'Guest mode · Sample business':
+      'अतिथि मोड · नमुना व्यवसाय',
+  'Guest · {name}':
+      'अतिथि · {name}',
+  'Your dashboard':
+      'तपाईंको ड्यासबोर्ड',
+  'Here’s your business today':
+      'आज तपाईंको व्यवसाय',
+  'Notifications':
+      'सूचनाहरू',
+  'No new notifications.':
+      'नयाँ सूचना छैन।',
+  '{n} products are running low.':
+      '{n} वटा सामान सकिन लागेका छन्।',
+  'Estimated profit this month, {amount}.':
+      'यो महिनाको अनुमानित नाफा, {amount}।',
+  '{pct} percent more than last month.':
+      'गत महिनाभन्दा {pct} प्रतिशत बढी।',
+  '{pct} percent less than last month.':
+      'गत महिनाभन्दा {pct} प्रतिशत कम।',
+  'Some products have no cost price, so it may be lower.':
+      'केही सामानको लागत मूल्य छैन, त्यसैले नाफा अझ कम हुन सक्छ।',
+  'Estimated profit':
+      'अनुमानित नाफा',
+  'First month of records':
+      'रेकर्डको पहिलो महिना',
+  '{pct}% more than last month':
+      'गत महिनाभन्दा {pct}% बढी',
+  '{pct}% less than last month':
+      'गत महिनाभन्दा {pct}% कम',
+  'Add cost prices for a true figure':
+      'सही अङ्कका लागि लागत मूल्य थप्नुहोस्',
+  'BizAble AI Assistant.':
+      'BizAble AI सहायक।',
+  'Get help':
+      'मद्दत लिनुहोस्',
+  'What can I help you with?':
+      'म के मद्दत गरूँ?',
+  'BIZABLE AI ASSISTANT':
+      'BIZABLE AI सहायक',
+  'Speak or type in नेपाली or English':
+      'नेपाली वा English मा बोल्नुहोस् वा लेख्नुहोस्',
+  'Bills for customers need a Google account.':
+      'ग्राहकलाई बिलका लागि Google खाता चाहिन्छ।',
+  'Add sale':
+      'बिक्री थप्नुहोस्',
+  'Add purchase or expense':
+      'खरिद वा खर्च थप्नुहोस्',
+  'Cash sale bill':
+      'नगद बिक्रीको बिल',
+  'New invoice':
+      'नयाँ बिजक',
+  'Only {stock} left':
+      '{stock} मात्र बाँकी',
+  '{amount} ordered':
+      '{amount} अर्डर गरिएको',
+  'Low stock':
+      'स्टक कम',
+  'Order':
+      'अर्डर',
+  'Order more {name} from a dealer':
+      'डिलरबाट थप {name} अर्डर गर्नुहोस्',
+  '{n} item needs attention':
+      '{n} वटामा ध्यान चाहिन्छ',
+  '{n} unpaid invoice':
+      '{n} वटा नतिरिएको बिजक',
+  '{n} bill from dealers':
+      'डिलरबाट {n} वटा बिल',
+  'Business insights for {range}. {message}':
+      '{range} को व्यवसाय विश्लेषण। {message}',
+  'Business insights':
+      'व्यवसाय विश्लेषण',
+  'Read insights aloud':
+      'विश्लेषण सुनाउनुहोस्',
+  'Six-month chart and explanation':
+      'छ महिनाको चार्ट र व्याख्या',
+  'What’s working':
+      'के राम्रो चलिरहेको छ',
+  'Based on your business data':
+      'तपाईंको व्यवसायको डाटामा आधारित',
+  'Profit by product':
+      'सामान अनुसार नाफा',
+  'This month: what each sold and earned after its cost':
+      'यो महिना: हरेक सामान कति बिक्यो र लागत कटाएर कति कमायो',
+  'Your first month of records':
+      'तपाईंको रेकर्डको पहिलो महिना',
+  'Your profit is growing steadily':
+      'तपाईंको नाफा राम्रोसँग बढ्दै छ',
+  'Your profit is holding steady':
+      'तपाईंको नाफा स्थिर छ',
+  'Your profit dipped this month':
+      'यो महिना तपाईंको नाफा घट्यो',
+  ', mostly from {product} sales':
+      ', धेरैजसो {product} को बिक्रीबाट',
+  'Keep recording sales and expenses to see how this month compares{driver}.':
+      'यो महिना कस्तो भयो हेर्न बिक्री र खर्च दर्ता गरिरहनुहोस्{driver}।',
+  'You earned {pct}% more profit than at this point last month{driver}.':
+      'गत महिनाको यही बेलाभन्दा {pct}% बढी नाफा कमाउनुभयो{driver}।',
+  'You earned {pct}% less profit than at this point last month. Check your expenses for anything unusual.':
+      'गत महिनाको यही बेलाभन्दा {pct}% कम नाफा कमाउनुभयो। खर्चमा केही असामान्य छ कि हेर्नुहोस्।',
+  'Only {stock} left, so consider restocking soon.':
+      '{stock} मात्र बाँकी छ, चाँडै थप मगाउने विचार गर्नुहोस्।',
+  '{product} leads sales':
+      '{product} बिक्रीमा अगाडि',
+  'It brought in {pct} of this month’s revenue.':
+      'यो महिनाको आम्दानीको {pct} यसैबाट आयो।',
+  'You keep {pct} of every sale':
+      'हरेक बिक्रीको {pct} तपाईंको नाफा',
+  'After what the goods cost you and your other expenses, that is {amount} profit so far this month. Stock you bought and have not sold yet is not counted against it.':
+      'सामानको लागत र अरू खर्च कटाएर यो महिना अहिलेसम्म {amount} नाफा भयो। किनेर नबिकेको स्टक यसमा घटाइएको छैन।',
+  'Add cost prices for a true profit':
+      'सही नाफाका लागि लागत मूल्य थप्नुहोस्',
+  '{amount} of this month’s sales were of products with no cost price, so the profit here is higher than it really is. Add what you pay for them in Inventory.':
+      'यो महिनाको {amount} बिक्री लागत मूल्य नभएका सामानको हो, त्यसैले यहाँको नाफा वास्तविकभन्दा बढी देखिन्छ। सामानमा तिनको किन्ने मूल्य थप्नुहोस्।',
+  'Overview':
+      'सारांश',
+  'Revenue':
+      'आम्दानी',
+  'BIZABLE INSIGHT':
+      'BIZABLE विश्लेषण',
+  'Hear explanation':
+      'व्याख्या सुन्नुहोस्',
+  'no comparison yet':
+      'तुलना गर्न अझै डाटा छैन',
+  '{pct} percent up on last month':
+      'गत महिनाभन्दा {pct} प्रतिशत बढी',
+  '{pct} percent down on last month':
+      'गत महिनाभन्दा {pct} प्रतिशत कम',
+  'Profit':
+      'नाफा',
+  '{n} thousand':
+      '{n} हजार',
+  'Revenue rose from {from} in {first} to an estimated {to} in {last}.':
+      'आम्दानी {first} मा {from} बाट बढेर {last} मा अनुमानित {to} पुग्यो।',
+  'Revenue fell from {from} in {first} to an estimated {to} in {last}.':
+      'आम्दानी {first} मा {from} बाट घटेर {last} मा अनुमानित {to} भयो।',
+  'Expenses stayed between {lo} and {hi}.':
+      'खर्च {lo} देखि {hi} बीचमा रह्यो।',
+  'Revenue and expenses':
+      'आम्दानी र खर्च',
+  'Last 6 months':
+      'पछिल्ला ६ महिना',
+  'Chart description:':
+      'चार्टको व्याख्या:',
+  '* This month is estimated from the days so far.':
+      '* यो महिनाको अङ्क अहिलेसम्मका दिनबाट अनुमान गरिएको हो।',
+  '{qty} sold':
+      '{qty} बिक्यो',
+  '{qty} {unit} sold':
+      '{qty} {unit} बिक्यो',
+  '{name}: {sold} for {amount}.':
+      '{name}: {sold}, {amount} मा।',
+  'Profit unknown: no cost price.':
+      'नाफा थाहा छैन: लागत मूल्य छैन।',
+  'Profit {amount}.':
+      'नाफा {amount}।',
+  'No cost price':
+      'लागत मूल्य छैन',
+  '{v1}% margin':
+      '{v1}% नाफा दर',
+  '{name} saved.':
+      '{name} सेभ भयो।',
+  'Inventory':
+      'सामान',
+  '{n} low stock':
+      '{n} वटा स्टक कम',
+  'Import or export products as a CSV file':
+      'सामान CSV फाइलमा आयात वा निर्यात गर्नुहोस्',
+  'Add':
+      'थप्नुहोस्',
+  'Add a product':
+      'सामान थप्नुहोस्',
+  'Search products':
+      'सामान खोज्नुहोस्',
+  'Show all products':
+      'सबै सामान देखाउनुहोस्',
+  'Show only low stock products':
+      'स्टक कम भएका मात्र देखाउनुहोस्',
+  'Showing low stock only. Tap to show all.':
+      'स्टक कम भएका मात्र देखाइएको। सबै हेर्न थिच्नुहोस्।',
+  'Tap to show them.':
+      'हेर्न थिच्नुहोस्।',
+  'Showing low stock only.':
+      'स्टक कम भएका मात्र देखाइएको।',
+  'Order from your dealer to avoid missed sales.':
+      'बिक्री नछुटोस् भनेर डिलरबाट अर्डर गर्नुहोस्।',
+  'No products yet. Tap Add to put in what you sell, or bring in a list with CSV.':
+      'अहिलेसम्म कुनै सामान छैन। बेच्ने सामान राख्न थप्नुहोस् थिच्नुहोस्, वा CSV बाट सूची ल्याउनुहोस्।',
+  'No matching products.':
+      'मिल्ने सामान छैन।',
+  '{stock} in stock':
+      '{stock} स्टकमा',
+  'low stock':
+      'स्टक कम',
+  'in stock':
+      'स्टकमा',
+  'a service, charged per {unit}':
+      'सेवा, प्रति {unit} शुल्क',
+  '{name}, sells for {price}':
+      '{name}, {price} मा बिक्छ',
+  ', costs {cost}':
+      ', लागत {cost}',
+  ' {amount} on order.':
+      ' {amount} अर्डरमा।',
+  'Edit {name}':
+      '{name} सच्याउनुहोस्',
+  'Sells {price} {per}':
+      '{per} {price} मा बिक्छ',
+  'Sells {price} · costs {cost}':
+      'बिक्री {price} · लागत {cost}',
+  'Profit {v1} {perUnit}':
+      '{perUnit} नाफा {v1}',
+  'In stock':
+      'स्टकमा',
+  'Service · per {unit}':
+      'सेवा · प्रति {unit}',
+  '{v1} ordered':
+      '{v1} अर्डर गरिएको',
+  'Order {amount}':
+      '{amount} अर्डर गर्नुहोस्',
+  'Order more':
+      'थप अर्डर गर्नुहोस्',
+  'items':
+      'सामान',
+  'Update {name}':
+      '{name} अद्यावधिक गर्नुहोस्',
+  'Product name':
+      'सामानको नाम',
+  'Enter a name.':
+      'नाम लेख्नुहोस्।',
+  'Counted in':
+      'गन्ने एकाइ',
+  'Selling price each':
+      'प्रति वटा बिक्री मूल्य',
+  'Selling price per {unit}':
+      'प्रति {unit} बिक्री मूल्य',
+  'Enter a price above zero.':
+      'शून्यभन्दा बढी मूल्य लेख्नुहोस्।',
+  'Cost price':
+      'लागत मूल्य',
+  'Optional · what you pay':
+      'ऐच्छिक · तपाईंले तिर्ने मूल्य',
+  'Profit {amount}':
+      'नाफा {amount}',
+  'on each':
+      'प्रति वटा',
+  'You lose {amount} {per} at this price':
+      'यो मूल्यमा {per} {amount} घाटा हुन्छ',
+  'One less in stock':
+      'स्टक एक घटाउनुहोस्',
+  'In stock ({_unitWord})':
+      'स्टकमा ({_unitWord})',
+  'Was {stock}. Type the new count.':
+      'पहिले {stock} थियो। नयाँ संख्या लेख्नुहोस्।',
+  'Enter a number, such as 12 or 2.5.':
+      'संख्या लेख्नुहोस्, जस्तै १२ वा २.५।',
+  'One more in stock':
+      'स्टक एक बढाउनुहोस्',
+  'In stock: {qty} {unit}':
+      'स्टकमा: {qty} {unit}',
+  'Warn me when stock is at or below ({_unitWord})':
+      'स्टक यति वा कम हुँदा सूचना दिनुहोस् ({_unitWord})',
+  'Save product':
+      'सामान सेभ गर्नुहोस्',
+  '{n} product':
+      '{n} वटा सामान',
+  '{n} product is running low':
+      '{n} वटा सामान सकिन लागेको छ',
+  'Overdue':
+      'म्याद नाघेको',
+  'Part paid':
+      'केही तिरिएको',
+  'Paid':
+      'तिरिएको',
+  'Unpaid':
+      'नतिरिएको',
+  'New':
+      'नयाँ',
+  'Rejected':
+      'अस्वीकृत',
+  'Cancelled':
+      'रद्द',
+  'Withdrawn':
+      'फिर्ता लिइएको',
+  'Returned':
+      'फिर्ता भएको',
+  '{qty} {unit} returned':
+      '{qty} {unit} फिर्ता भयो',
+  'Subtotal':
+      'उप-जम्मा',
+  'Discount ({pct}%)':
+      'छुट ({pct}%)',
+  'Discount':
+      'छुट',
+  'Still to pay':
+      'तिर्न बाँकी',
+  'After returns':
+      'फिर्तापछि',
+  'Paid so far':
+      'अहिलेसम्म तिरिएको',
+  'Invoices.':
+      'बिजकहरू।',
+  '{n} shown.':
+      '{n} वटा देखाइएको।',
+  'Bills you send to customers':
+      'ग्राहकलाई पठाउने बिल',
+  'Cash sale':
+      'नगद बिक्री',
+  'New cash sale, paid now':
+      'नयाँ नगद बिक्री, अहिले नै तिरिएको',
+  'Show':
+      'देखाउनुहोस्',
+  'All':
+      'सबै',
+  'No invoices here yet. Tap New to bill a customer.':
+      'अहिलेसम्म यहाँ कुनै बिजक छैन। ग्राहकलाई बिल दिन नयाँ थिच्नुहोस्।',
+  'Please fill this in':
+      'कृपया यो भर्नुहोस्',
+  'Total {amount}.':
+      'जम्मा {amount}।',
+  'Paid now in cash · a bill for the customer':
+      'अहिले नै नगद तिरिएको · ग्राहकका लागि बिल',
+  'Customer, items and total':
+      'ग्राहक, सामान र जम्मा',
+  'Add your products in Inventory first. Bills are made from what you have in stock.':
+      'पहिले सामानमा आफ्ना सामान थप्नुहोस्। बिल तपाईंको स्टकमा भएका सामानबाट बन्छ।',
+  'Customer':
+      'ग्राहक',
+  'Customer name (optional)':
+      'ग्राहकको नाम (ऐच्छिक)',
+  'Customer name':
+      'ग्राहकको नाम',
+  'Mobile number (optional)':
+      'मोबाइल नम्बर (ऐच्छिक)',
+  'Items':
+      'सामानहरू',
+  'Add another item':
+      'अर्को सामान थप्नुहोस्',
+  'Discount and note':
+      'छुट र टिप्पणी',
+  'Discount % (optional)':
+      'छुट % (ऐच्छिक)',
+  'Enter 0 to 100':
+      '० देखि १०० सम्म लेख्नुहोस्',
+  'Note (optional)':
+      'टिप्पणी (ऐच्छिक)',
+  'When to pay':
+      'कहिले तिर्ने',
+  'Saving…':
+      'सेभ हुँदै…',
+  'Record cash sale':
+      'नगद बिक्री दर्ता गर्नुहोस्',
+  'Save and send invoice':
+      'सेभ गरी बिजक पठाउनुहोस्',
+  'Above 0':
+      '० भन्दा बढी',
+  'None in stock':
+      'स्टकमा छैन',
+  'Only {stock}':
+      '{stock} मात्र',
+  'Item':
+      'सामान',
+  'Choose a product':
+      'सामान छान्नुहोस्',
+  'Remove this item':
+      'यो सामान हटाउनुहोस्',
+  'Quantity ({unit})':
+      'परिमाण ({unit})',
+  'Price each (रु)':
+      'प्रति वटा मूल्य (रु)',
+  'Enter a price':
+      'मूल्य लेख्नुहोस्',
+  'Receipt':
+      'रसिद',
+  'Invoice':
+      'बिजक',
+  'Sent to {name} in the demo messenger.':
+      'नमुना मेसेन्जरमा {name} लाई पठाइयो।',
+  'Return saved. {name} was told in the demo messenger.':
+      'फिर्ता सेभ भयो। नमुना मेसेन्जरमा {name} लाई जानकारी दिइयो।',
+  'Return saved.':
+      'फिर्ता सेभ भयो।',
+  'Share message':
+      'सन्देश सेयर गर्नुहोस्',
+  'Return on {title}':
+      '{title} को फिर्ता',
+  'Pay by {date}.':
+      '{date} सम्ममा तिर्नुहोस्।',
+  'Invoice {title} for {name}, {v3}, {status}.':
+      '{name} का लागि बिजक {title}, {v3}, {status}।',
+  'paid {date}':
+      '{date} मा तिरियो',
+  'paid {date} by {method}':
+      '{date} मा {method} बाट तिरियो',
+  'Cash':
+      'नगद',
+  'was due {date}':
+      'म्याद {date} थियो',
+  'No day set to pay by':
+      'तिर्ने दिन तोकिएको छैन',
+  'Change':
+      'बदल्नुहोस्',
+  'Pay with eSewa':
+      'eSewa बाट तिर्नुहोस्',
+  'QR code for the pay page':
+      'भुक्तानी पेजको QR कोड',
+  'The customer scans this, or opens the link you share, to pay with eSewa.':
+      'ग्राहकले यो स्क्यान गरेर, वा तपाईंले पठाएको लिङ्क खोलेर eSewa बाट तिर्छन्।',
+  'Customer returned items':
+      'ग्राहकले सामान फिर्ता गरे',
+  'Send this invoice':
+      'यो बिजक पठाउनुहोस्',
+  'Invoice sent.':
+      'बिजक पठाइयो।',
+  'Share receipt':
+      'रसिद सेयर गर्नुहोस्',
+  'Share the receipt with the customer':
+      'ग्राहकलाई रसिद पठाउनुहोस्',
+  'Share pay link':
+      'भुक्तानी लिङ्क सेयर गर्नुहोस्',
+  'Send to demo messenger':
+      'नमुना मेसेन्जरमा पठाउनुहोस्',
+  'Cash {amount} from {name} for {number}':
+      '{number} का लागि {name} बाट नगद {amount}',
+  '{amount} received.':
+      '{amount} प्राप्त भयो।',
+  'Cancel invoice':
+      'बिजक रद्द गर्नुहोस्',
+  'Cancel this invoice?':
+      'यो बिजक रद्द गर्ने?',
+  'Its items go back into stock and the pay link stops working.':
+      'यसका सामान स्टकमा फर्कन्छन् र भुक्तानी लिङ्क चल्न छाड्छ।',
+  'Invoice cancelled.':
+      'बिजक रद्द भयो।',
+  'Notifications.':
+      'सूचनाहरू।',
+  'No notifications yet.':
+      'अहिलेसम्म कुनै सूचना छैन।',
+  'Welcome to BizAble. Choose a language and continue.':
+      'BizAble मा स्वागत छ। भाषा छानेर अगाडि बढ्नुहोस्।',
+  'Choose your accessibility presets. You can combine High Contrast, Voice Assisted, and Simplified.':
+      'आफ्ना पहुँच विकल्प छान्नुहोस्। उच्च कन्ट्रास्ट, आवाज सहायता र सरल मोड सँगै प्रयोग गर्न सकिन्छ।',
+  'Tell us about your business: its name, your name, and where it is.':
+      'आफ्नो व्यवसायबारे बताउनुहोस्: यसको नाम, तपाईंको नाम, र यो कहाँ छ।',
+  'Your setup uses {presets}. Sign in with Google to keep your records and send invoices, or continue as a guest to set up your shop on this phone.':
+      'तपाईंको सेटिङ: {presets}। रेकर्ड सुरक्षित राख्न र बिजक पठाउन Google बाट साइन इन गर्नुहोस्, वा यही फोनमा पसल बनाउन अतिथिका रूपमा अगाडि बढ्नुहोस्।',
+  'Your setup uses {presets}. Google sign-up is not connected. Choose Continue as guest to explore the sample dashboard without an account.':
+      'तपाईंको सेटिङ: {presets}। Google साइन-अप जोडिएको छैन। खाता बिना नमुना ड्यासबोर्ड हेर्न अतिथिका रूपमा अगाडि बढ्नुहोस् छान्नुहोस्।',
+  'Step {v1} of 3':
+      '३ मध्ये चरण {v1}',
+  'Progress':
+      'प्रगति',
+  'Step {n} of 3':
+      '३ मध्ये चरण {n}',
+  'Read this step aloud':
+      'यो चरण सुनाउनुहोस्',
+  'Back':
+      'पछाडि',
+  'Continue':
+      'अगाडि बढ्नुहोस्',
+  'Your business, your way':
+      'तपाईंको व्यवसाय, तपाईंको तरिका',
+  'Built to help you work independently':
+      'आफैं काम गर्न सघाउन बनाइएको',
+  'Manage sales, inventory, and business decisions with an AI assistant that adapts to you.':
+      'तपाईं अनुसार चल्ने AI सहायकसँग बिक्री, सामान र व्यवसायका निर्णय सम्हाल्नुहोस्।',
+  'Choose language':
+      'भाषा छान्नुहोस्',
+  'Make BizAble yours':
+      'BizAble लाई आफ्नो बनाउनुहोस्',
+  'How would you like to use the app?':
+      'एप कसरी चलाउन चाहनुहुन्छ?',
+  'Combine optional presets or keep the Standard experience. Changes apply as you choose.':
+      'विकल्पहरू मिलाउनुहोस् वा सामान्य अनुभव राख्नुहोस्। छान्ने बित्तिकै लागू हुन्छ।',
+  'Your setup':
+      'तपाईंको सेटिङ',
+  'Ready for you':
+      'तपाईंका लागि तयार',
+  'Get started with BizAble':
+      'BizAble सुरु गर्नुहोस्',
+  'Sign in with Google to keep your records safe and send invoices. Or start as a guest on this phone.':
+      'रेकर्ड सुरक्षित राख्न र बिजक पठाउन Google बाट साइन इन गर्नुहोस्। वा यही फोनमा अतिथिका रूपमा सुरु गर्नुहोस्।',
+  'Sign in with Google':
+      'Google बाट साइन इन गर्नुहोस्',
+  'Continue as guest':
+      'अतिथिका रूपमा अगाडि बढ्नुहोस्',
+  'As a guest you set up your own shop on this phone. Sign in with Google later to keep it, send invoices and receive bills from dealers.':
+      'अतिथिका रूपमा तपाईं यही फोनमा आफ्नो पसल बनाउनुहुन्छ। पछि राख्न, बिजक पठाउन र डिलरका बिल पाउन Google बाट साइन इन गर्नुहोस्।',
+  'Developer sign-in (local server only)':
+      'डेभलपर साइन इन (स्थानीय सर्भर मात्र)',
+  'Email':
+      'इमेल',
+  'Sign in with this email':
+      'यो इमेलबाट साइन इन गर्नुहोस्',
+  'Almost done':
+      'लगभग सकियो',
+  'About your business':
+      'तपाईंको व्यवसायबारे',
+  'This shows on your invoices and dashboard. You can change it later in Profile.':
+      'यो तपाईंको बिजक र ड्यासबोर्डमा देखिन्छ। पछि प्रोफाइलमा बदल्न सकिन्छ।',
+  'Business name':
+      'व्यवसायको नाम',
+  'Sarita Handicrafts':
+      'सरिता हस्तकला',
+  'Your name':
+      'तपाईंको नाम',
+  'Location':
+      'ठेगाना',
+  'Pokhara, Nepal':
+      'पोखरा, नेपाल',
+  'Open my dashboard':
+      'मेरो ड्यासबोर्ड खोल्नुहोस्',
+  'Explore the app now with guest access. Google sign-up isn’t connected in this prototype.':
+      'अतिथि पहुँचबाट अहिले नै एप हेर्नुहोस्। यो नमुनामा Google साइन-अप जोडिएको छैन।',
+  'Sign up with Google':
+      'Google बाट साइन अप गर्नुहोस्',
+  'Google sign-up isn’t connected in this prototype. No information is sent to Google. You can still continue as a guest.':
+      'यो नमुनामा Google साइन-अप जोडिएको छैन। Google लाई कुनै जानकारी पठाइँदैन। अतिथिका रूपमा अगाडि बढ्न सक्नुहुन्छ।',
+  'Guest access opens the dashboard with sample data for this session. No account is created.':
+      'अतिथि पहुँचले यो सत्रका लागि नमुना डाटासहित ड्यासबोर्ड खोल्छ। कुनै खाता बन्दैन।',
+  'Order sent to {dealer}. Their bill will come to Bills.':
+      '{dealer} लाई अर्डर पठाइयो। उनको बिल बिलहरूमा आउँछ।',
+  'Order saved. Share it with {dealer}.':
+      'अर्डर सेभ भयो। {dealer} लाई सेयर गर्नुहोस्।',
+  'Share':
+      'सेयर गर्नुहोस्',
+  'Could not load your dealers. Check the connection.':
+      'तपाईंका डिलर लोड गर्न सकिएन। इन्टरनेट जाँच्नुहोस्।',
+  'Namaste,':
+      'नमस्ते,',
+  '{shop} would like to order {amount} of {product}.':
+      '{shop} लाई {product} {amount} चाहियो।',
+  'Please send the bill. Thank you.':
+      'कृपया बिल पठाउनुहोस्। धन्यवाद।',
+  'Order {name}':
+      '{name} अर्डर गर्नुहोस्',
+  'you sell about {amount} a week':
+      'तपाईं हप्तामा करिब {amount} बेच्नुहुन्छ',
+  '{amount} already ordered':
+      '{amount} पहिले नै अर्डर गरिएको',
+  'No dealers yet. A dealer is added when they send you a bill.':
+      'अहिलेसम्म कुनै डिलर छैन। डिलरले बिल पठाएपछि थपिन्छ।',
+  'Order from':
+      'कसबाट अर्डर गर्ने',
+  'supplied this before':
+      'पहिले यो दिएका',
+  'You still owe {dealer} {amount} on {bills}.':
+      '{dealer} लाई {bills} मा अझै {amount} तिर्न बाँकी।',
+  'How many?':
+      'कति?',
+  'How many {unit}?':
+      'कति {unit}?',
+  'Suggested: enough for about two weeks of sales.':
+      'सुझाव: करिब दुई हप्ताको बिक्रीलाई पुग्ने।',
+  'Enter an amount above zero.':
+      'शून्यभन्दा बढी परिमाण लेख्नुहोस्।',
+  'Note for the dealer (optional)':
+      'डिलरलाई टिप्पणी (ऐच्छिक)',
+  'For example: before Friday':
+      'जस्तै: शुक्रबारअघि',
+  'Sending…':
+      'पठाउँदै…',
+  'Send order':
+      'अर्डर पठाउनुहोस्',
+  'Share as a message':
+      'सन्देशका रूपमा सेयर गर्नुहोस्',
+  '{n} bill':
+      '{n} वटा बिल',
+  'App language':
+      'एपको भाषा',
+  'Your business':
+      'तपाईंको व्यवसाय',
+  'Save':
+      'सेभ गर्नुहोस्',
+  'Business details saved.':
+      'व्यवसायको विवरण सेभ भयो।',
+  'Sign out?':
+      'साइन आउट गर्ने?',
+  'Your guest business stays on the server. Continue as guest on this phone to get it back.':
+      'तपाईंको अतिथि व्यवसाय सर्भरमै रहन्छ। फिर्ता पाउन यही फोनमा अतिथिका रूपमा अगाडि बढ्नुहोस्।',
+  'Your records stay safe. Sign in with Google to see them again.':
+      'तपाईंका रेकर्ड सुरक्षित रहन्छन्। फेरि हेर्न Google बाट साइन इन गर्नुहोस्।',
+  'Sign out':
+      'साइन आउट',
+  '{title}. {subtitle}':
+      '{title}। {subtitle}',
+  'Your business and preferences':
+      'तपाईंको व्यवसाय र रोजाइ',
+  'Edit profile':
+      'प्रोफाइल सच्याउनुहोस्',
+  'Profile editing arrives with sign-in. You are using a sample business.':
+      'साइन इनपछि प्रोफाइल सच्याउन मिल्छ। तपाईं नमुना व्यवसाय चलाउँदै हुनुहुन्छ।',
+  'Money':
+      'पैसा',
+  'Bill customers and share an eSewa pay link':
+      'ग्राहकलाई बिल दिनुहोस् र eSewa भुक्तानी लिङ्क पठाउनुहोस्',
+  'Customer credit: payments and reminders':
+      'ग्राहकको उधारो: भुक्तानी र सम्झना',
+  'Bills from dealers':
+      'डिलरका बिलहरू',
+  'Accept, reject and pay with eSewa':
+      'स्वीकार, अस्वीकार र eSewa बाट भुक्तानी',
+  'Keep this business with Google':
+      'यो व्यवसाय Google सँग राख्नुहोस्',
+  'Sign in to save it and use invoices and bills':
+      'सेभ गर्न र बिजक तथा बिल चलाउन साइन इन गर्नुहोस्',
+  'Signed in with Google.':
+      'Google बाट साइन इन गरिएको।',
+  'Invoices and bills':
+      'बिजक र बिल',
+  'Sign in with Google on the phone app to use them':
+      'चलाउन फोन एपमा Google बाट साइन इन गर्नुहोस्',
+  'Your experience':
+      'तपाईंको अनुभव',
+  'Accessibility & display':
+      'पहुँच र देखावट',
+  'Language':
+      'भाषा',
+  'Voice & speech':
+      'आवाज र बोली',
+  'Read-aloud settings':
+      'पढेर सुनाउने सेटिङ',
+  'Tools & support':
+      'उपकरण र सहयोग',
+  'Trends, best sellers and profit':
+      'प्रवृत्ति, धेरै बिकेका र नाफा',
+  'Inventory and records as CSV files':
+      'सामान र रेकर्ड CSV फाइलमा',
+  'Accessibility review':
+      'पहुँच समीक्षा',
+  'WCAG checks and annotations':
+      'WCAG जाँच र टिप्पणी',
+  'Account':
+      'खाता',
+  'Guest on this phone':
+      'यो फोनमा अतिथि',
+  'by eSewa':
+      'eSewa बाट',
+  'in cash':
+      'नगदमा',
+  'You give {who} {amount} back {how}. It comes off your sales, and the items go back into stock. {who} gets a message.':
+      'तपाईंले {who} लाई {amount} {how} फिर्ता दिनुहुन्छ। यो तपाईंको बिक्रीबाट घट्छ, र सामान स्टकमा फर्कन्छ। {who} लाई सन्देश जान्छ।',
+  '{amount} comes off what {who} owes, so they now owe {left}. The items go back into stock and {who} gets a message.':
+      '{who} ले तिर्नुपर्ने रकमबाट {amount} घट्छ, अब {left} बाँकी हुन्छ। सामान स्टकमा फर्कन्छ र {who} लाई सन्देश जान्छ।',
+  '{who} gives you {amount} back {how}. It comes off your expenses, and the items leave your stock. {who} is told.':
+      '{who} ले तपाईंलाई {amount} {how} फिर्ता दिन्छन्। यो तपाईंको खर्चबाट घट्छ, र सामान स्टकबाट जान्छ। {who} लाई जानकारी दिइन्छ।',
+  '{amount} comes off what you owe {who}, so you now owe {left}. The items leave your stock and {who} is told.':
+      'तपाईंले {who} लाई तिर्नुपर्ने रकमबाट {amount} घट्छ, अब {left} बाँकी हुन्छ। सामान स्टकबाट जान्छ र {who} लाई जानकारी दिइन्छ।',
+  'Choose how much comes back.':
+      'कति फिर्ता आउने छान्नुहोस्।',
+  'Return items to {who} on bill {number}.':
+      'बिल {number} मा {who} लाई सामान फिर्ता गर्नुहोस्।',
+  'Return items from {who} on invoice {number}.':
+      'बिजक {number} मा {who} बाट सामान फिर्ता लिनुहोस्।',
+  'Return to dealer':
+      'डिलरलाई फिर्ता',
+  'Customer return':
+      'ग्राहकको फिर्ता',
+  'What goes back':
+      'के फिर्ता जान्छ',
+  'What came back':
+      'के फिर्ता आयो',
+  'How the dealer pays you back':
+      'डिलरले पैसा कसरी फिर्ता दिन्छन्',
+  'How you pay them back':
+      'तपाईंले पैसा कसरी फिर्ता दिनुहुन्छ',
+  'Refund method':
+      'फिर्ताको तरिका',
+  'Reason (optional)':
+      'कारण (ऐच्छिक)',
+  'Why is it going back?':
+      'किन फिर्ता जाँदै छ?',
+  'Why is it coming back?':
+      'किन फिर्ता आयो?',
+  'Damaged in delivery':
+      'ढुवानीमा बिग्रियो',
+  'Wrong size':
+      'नाप मिलेन',
+  'Refund':
+      'पैसा फिर्ता',
+  'Comes off the bill':
+      'बिलबाट घट्छ',
+  'Record return':
+      'फिर्ता दर्ता गर्नुहोस्',
+  '{qty} already returned':
+      '{qty} पहिले नै फिर्ता भएको',
+  'One less of {description}':
+      '{description} एक घटाउनुहोस्',
+  'How many':
+      'कति',
+  'How many ({unit})':
+      'कति ({unit})',
+  'Enter a number, such as 1 or 0.5.':
+      'संख्या लेख्नुहोस्, जस्तै १ वा ०.५।',
+  'At most {qty}.':
+      'बढीमा {qty}।',
+  'One more of {description}':
+      '{description} एक बढाउनुहोस्',
+  'All {v1}{unit}':
+      'सबै {v1}{unit}',
+  'Returns':
+      'फिर्ताहरू',
+  'taken off the bill':
+      'बिलबाट घटाइयो',
+  'taken off what they owe':
+      'तिर्नुपर्ने रकमबाट घटाइयो',
+  'refunded to you by eSewa':
+      'eSewa बाट तपाईंलाई फिर्ता दिइयो',
+  'refunded by eSewa':
+      'eSewa बाट फिर्ता दिइयो',
+  'refunded to you in cash':
+      'तपाईंलाई नगद फिर्ता दिइयो',
+  'refunded in cash':
+      'नगद फिर्ता दिइयो',
+  'Accessibility settings. Current setup: {presetSummary}. Text size {textSize} percent.':
+      'पहुँच सेटिङ। अहिलेको सेटिङ: {presetSummary}। अक्षरको आकार {textSize} प्रतिशत।',
+  'Customize BizAble for you':
+      'BizAble लाई आफू अनुकूल बनाउनुहोस्',
+  'Your needs can change':
+      'तपाईंको आवश्यकता बदलिन सक्छ',
+  'Combine the optional presets below. Changes apply immediately.':
+      'तलका विकल्प मिलाउनुहोस्। तुरुन्तै लागू हुन्छ।',
+  'Quick presets':
+      'छिटो विकल्प',
+  'Display & reading':
+      'देखावट र पढाइ',
+  'Text size preview':
+      'अक्षरको आकारको नमुना',
+  'The quick brown fox':
+      'नमुना अक्षर',
+  'Clear text helps everyone run their business with confidence.':
+      'स्पष्ट अक्षरले सबैलाई ढुक्कसँग व्यवसाय चलाउन सघाउँछ।',
+  'Voice assistance':
+      'आवाज सहायता',
+  'Speech rate':
+      'बोल्ने गति',
+  'Preview voice':
+      'आवाज सुन्नुहोस्',
+  'This is the BizAble voice preview. You can change the speaking speed anytime.':
+      'यो BizAble को आवाजको नमुना हो। बोल्ने गति जुनसुकै बेला बदल्न सक्नुहुन्छ।',
+  'Target: WCAG 2.2 AA':
+      'लक्ष्य: WCAG 2.2 AA',
+  'Contrast':
+      'कन्ट्रास्ट',
+  'Check text and controls in both color modes.':
+      'दुवै रङ मोडमा अक्षर र बटन जाँच्नुहोस्।',
+  'Touch targets':
+      'थिच्ने ठाउँ',
+  'Check tap areas, including icon buttons.':
+      'आइकन बटनसहित थिच्ने ठाउँ जाँच्नुहोस्।',
+  'Typography':
+      'अक्षर',
+  'Check legibility at larger text sizes.':
+      'ठूला अक्षरमा पढ्न सजिलो छ कि जाँच्नुहोस्।',
+  'Focus states':
+      'फोकस',
+  'Check that keyboard focus stays visible.':
+      'किबोर्ड फोकस देखिइरहन्छ कि जाँच्नुहोस्।',
+  'Logical reading order':
+      'पढ्ने क्रम',
+  'Header, primary content, actions, then navigation.':
+      'शीर्षक, मुख्य सामग्री, कामहरू, अनि नेभिगेसन।',
+  'Descriptive controls':
+      'स्पष्ट बटन',
+  'Every icon button includes a spoken action label.':
+      'हरेक आइकन बटनमा बोलिने नाम छ।',
+  'Live status updates':
+      'तत्कालको स्थिति',
+  'Listening, processing, errors, and confirmations are announced.':
+      'सुन्दै, काम गर्दै, त्रुटि र पक्का भएको कुरा सुनाइन्छ।',
+  'Screen-reader annotations':
+      'स्क्रिन रिडर टिप्पणी',
+  'Offline':
+      'अफलाइन',
+  'showing what was saved {when}':
+      '{when} सेभ भएको देखाउँदै',
+  '{n} waiting to send':
+      '{n} पठाउन बाँकी',
+  'new sales are kept on this phone':
+      'नयाँ बिक्री यही फोनमा राखिन्छ',
+  'View':
+      'हेर्नुहोस्',
+  'Waiting to send':
+      'पठाउन बाँकी',
+  'Everything is sent.':
+      'सबै पठाइयो।',
+  'These were saved on this phone without a connection. They are sent by themselves when the connection is back.':
+      'यी इन्टरनेट नहुँदा यही फोनमा सेभ भएका हुन्। इन्टरनेट आएपछि आफैं पठाइन्छ।',
+  'Send now':
+      'अहिले पठाउनुहोस्',
+  'Sale':
+      'बिक्री',
+  'Purchase or expense':
+      'खरिद वा खर्च',
+  'If the goods really went, record it anyway: the stock count goes below zero, and you can correct it in Inventory.':
+      'सामान साँच्चै गएको हो भने पनि दर्ता गर्नुहोस्: स्टक शून्यभन्दा तल जान्छ, र सामानमा सच्याउन सकिन्छ।',
+  'Record anyway':
+      'जे भए पनि दर्ता गर्नुहोस्',
+  '{description} saved.':
+      '{description} सेभ भयो।',
+  'Remove':
+      'हटाउनुहोस्',
+  'Remove this record?':
+      'यो रेकर्ड हटाउने?',
+  '{description} was never sent. It will be removed from this phone.':
+      '{description} कहिल्यै पठाइएन। यो फोनबाट हटाइनेछ।',
+  'Keep':
+      'राख्नुहोस्',
+  '{n} record needs your attention':
+      '{n} वटा रेकर्डमा ध्यान चाहिन्छ',
+  '{description} deleted.':
+      '{description} मेटियो।',
+  'Show records from':
+      'कहिलेदेखिका रेकर्ड देखाउने',
+  'Search sales and purchases':
+      'बिक्री र खरिद खोज्नुहोस्',
+  'Filter records by date. Showing {period}.':
+      'मितिअनुसार रेकर्ड छान्नुहोस्। {period} देखाउँदै।',
+  'Sales':
+      'बिक्री',
+  'Purchases':
+      'खरिद',
+  'No matching records':
+      'मिल्ने रेकर्ड छैन',
+  'Try a different search or filter.':
+      'अर्को खोज वा छनोट प्रयोग गर्नुहोस्।',
+  'Sales & Purchases':
+      'बिक्री र खरिद',
+  'What you sold, bought and paid for':
+      'तपाईंले बेचेको, किनेको र तिरेको',
+  'Add a sale, purchase or expense':
+      'बिक्री, खरिद वा खर्च थप्नुहोस्',
+  'This week, money in less money out: {v1}. Sales {v2}, spent {v3}.':
+      'यो हप्ता, आएको पैसाबाट गएको पैसा घटाउँदा: {v1}। बिक्री {v2}, खर्च {v3}।',
+  'Money in less money out':
+      'आएको पैसा घटाउ गएको पैसा',
+  'Sales {amount}':
+      'बिक्री {amount}',
+  'Spent {amount}':
+      'खर्च {amount}',
+  '{n} record':
+      '{n} वटा रेकर्ड',
+  'customer':
+      'ग्राहक',
+  'Pay by {v1}':
+      '{v1} सम्ममा तिर्ने',
+  'In a week':
+      'एक हप्तामा',
+  'In 15 days':
+      '१५ दिनमा',
+  'In a month':
+      'एक महिनामा',
+  'Another day':
+      'अर्को दिन',
+  'Pay by':
+      'तिर्ने म्याद',
+  'Pay by {date}':
+      '{date} सम्ममा तिर्ने',
+  'Overdue by {n} day':
+      'म्याद {n} दिन नाघेको',
+  '{what} saved on this phone. It will be sent when you are back online.':
+      '{what} यही फोनमा सेभ भयो। इन्टरनेट आएपछि पठाइनेछ।',
+  '{what} saved.':
+      '{what} सेभ भयो।',
+  'Record payment':
+      'भुक्तानी दर्ता गर्नुहोस्',
+  'Still owed: {v1}. Change the amount if only part was paid.':
+      'तिर्न बाँकी: {v1}। केही मात्र तिरेको भए रकम बदल्नुहोस्।',
+  'Amount paid (रु)':
+      'तिरेको रकम (रु)',
+  'Enter the amount paid':
+      'तिरेको रकम लेख्नुहोस्',
+  'At most {amount}':
+      'बढीमा {amount}',
+  'Add a record':
+      'रेकर्ड थप्नुहोस्',
+  'Save record':
+      'रेकर्ड सेभ गर्नुहोस्',
+  'None left in stock.':
+      'स्टकमा बाँकी छैन।',
+  'Only {stock} in stock.':
+      'स्टकमा {stock} मात्र छ।',
+  'Enter a whole number above zero.':
+      'शून्यभन्दा बढी पूर्ण संख्या लेख्नुहोस्।',
+  'Other expenses':
+      'अन्य खर्च',
+  'Record type':
+      'रेकर्डको प्रकार',
+  'Add your products in Inventory first. A sale is always of something in your stock.':
+      'पहिले सामानमा आफ्ना सामान थप्नुहोस्। बिक्री सधैं स्टकमा भएको सामानको हुन्छ।',
+  'What did you sell?':
+      'के बेच्नुभयो?',
+  'What did you buy or pay for?':
+      'के किन्नुभयो वा केको लागि तिर्नुभयो?',
+  'Choose a product or “Something else”':
+      'सामान वा “अरू केही” छान्नुहोस्',
+  'Something else (rent, transport, bills…)':
+      'अरू केही (भाडा, यातायात, बिल…)',
+  'Choose a product.':
+      'सामान छान्नुहोस्।',
+  'Choose what it was for.':
+      'केका लागि थियो छान्नुहोस्।',
+  'Price {per}':
+      '{per} मूल्य',
+  'Cost {per}':
+      '{per} लागत',
+  'Total {v1}':
+      'जम्मा {v1}',
+  'Adds to your stock and sets the cost price.':
+      'स्टकमा थपिन्छ र लागत मूल्य मिलाइन्छ।',
+  'Sets the cost price.':
+      'लागत मूल्य मिलाइन्छ।',
+  'What was it for?':
+      'केका लागि थियो?',
+  'For example: shop rent':
+      'जस्तै: पसलको भाडा',
+  'Describe the expense.':
+      'खर्चको विवरण लेख्नुहोस्।',
+  'Amount':
+      'रकम',
+  'You paid by':
+      'तिर्ने तरिका',
+  'Usually:':
+      'प्रायः:',
+  'Suggested:':
+      'सुझाव:',
+  'Use {v1}':
+      '{v1} प्रयोग गर्नुहोस्',
+  ' · Needs attention':
+      ' · ध्यान चाहिन्छ',
+  ' · Waiting to send':
+      ' · पठाउन बाँकी',
+  'Received':
+      'आयो',
+  'Spent':
+      'खर्च भयो',
+  'Purchase':
+      'खरिद',
+  'Type':
+      'प्रकार',
+  'When':
+      'कहिले',
+  'Price each':
+      'प्रति वटा मूल्य',
+  'Price per {unit}':
+      'प्रति {unit} मूल्य',
+  'This came from an invoice or bill. Change it there (cancel or return).':
+      'यो बिजक वा बिलबाट आएको हो। त्यहीँ बदल्नुहोस् (रद्द वा फिर्ता)।',
+  'This is a refund from a return.':
+      'यो फिर्ताको पैसा हो।',
+  'Delete this record':
+      'यो रेकर्ड मेटाउनुहोस्',
+  ' The items go back into stock.':
+      ' सामान स्टकमा फर्कन्छ।',
+  ' The items come back out of stock.':
+      ' सामान स्टकबाट फेरि घट्छ।',
+  'Delete this record?':
+      'यो रेकर्ड मेटाउने?',
+  '{description}, {v2}.{stock}':
+      '{description}, {v2}।{stock}',
+  'Keep it':
+      'राख्नुहोस्',
+  'Delete':
+      'मेटाउनुहोस्',
+  'Go back':
+      'पछाडि जानुहोस्',
+  'Filter':
+      'छान्नुहोस्',
+  'Text size':
+      'अक्षरको आकार',
+  'Decrease text size':
+      'अक्षर सानो गर्नुहोस्',
+  'Increase text size':
+      'अक्षर ठूलो गर्नुहोस्',
+  'High Contrast':
+      'उच्च कन्ट्रास्ट',
+  'Strengthen colors, borders, and focus cues':
+      'रङ, किनारा र फोकस अझ गाढा',
+  'Voice Assisted':
+      'आवाज सहायता',
+  'Add read-aloud guidance':
+      'पढेर सुनाउने निर्देशन',
+  'Simplified':
+      'सरल',
+  'Show fewer choices at once':
+      'एकपटकमा कम विकल्प देखाउने',
+  'Reduced motion':
+      'कम एनिमेसन',
+  'Limit animation and movement':
+      'चालचलन र एनिमेसन घटाउने',
+  'Accessibility presets':
+      'पहुँचका विकल्प',
+  'pcs':
+      'वटा',
+  'dozen':
+      'दर्जन',
+  'packet':
+      'प्याकेट',
+  'kg':
+      'केजी',
+  'g':
+      'ग्राम',
+  'l':
+      'लिटर',
+  'ml':
+      'मिलिलिटर',
+  'm':
+      'मिटर',
+  'hour':
+      'घण्टा',
+  'job':
+      'काम',
+  'session':
+      'सत्र',
+  'Pieces':
+      'वटा',
+  'Dozen':
+      'दर्जन',
+  'Packets':
+      'प्याकेट',
+  'Kilograms (kg)':
+      'किलोग्राम (केजी)',
+  'Grams (g)':
+      'ग्राम',
+  'Litres (l)':
+      'लिटर',
+  'Millilitres (ml)':
+      'मिलिलिटर',
+  'Metres (m)':
+      'मिटर',
+  'A service, per hour':
+      'सेवा, प्रति घण्टा',
+  'A service, per job':
+      'सेवा, प्रति काम',
+  'A service, per session':
+      'सेवा, प्रति सत्र',
+  'Stock purchase':
+      'स्टक खरिद',
+  'Return':
+      'फिर्ता',
+  'Stock return':
+      'स्टक फिर्ता',
+  'Rent':
+      'भाडा',
+  'Transport':
+      'यातायात',
+  'Wages':
+      'तलब',
+  'Supplies':
+      'सामग्री',
+  'Materials':
+      'कच्चा सामग्री',
+  'Home':
+      'गृहपृष्ठ',
+  'Assistant':
+      'सहायक',
+  'Sales and purchases':
+      'बिक्री र खरिद',
+  'All time':
+      'सबै समय',
+  'Last 7 days':
+      'पछिल्ला ७ दिन',
+  'Slow':
+      'ढिलो',
+  'Normal':
+      'सामान्य',
+  'Fast':
+      'छिटो',
+  '{n} products are low.':
+      '{n} वटा सामान कम छन्।',
+  '{n} sales':
+      '{n} बिक्री',
+  '{n} customers':
+      '{n} जना ग्राहक',
+  '{n} rows are ready':
+      '{n} पङ्क्ति तयार छन्',
+  'Import {n} rows':
+      '{n} पङ्क्ति आयात गर्नुहोस्',
+  '{n} items need attention':
+      '{n} वटामा ध्यान चाहिन्छ',
+  '{n} unpaid invoices':
+      '{n} वटा नतिरिएका बिजक',
+  '{n} bills from dealers':
+      'डिलरबाट {n} वटा बिल',
+  '{n} products':
+      '{n} वटा सामान',
+  '{n} products are running low':
+      '{n} वटा सामान सकिन लागेका छन्',
+  '{n} bills':
+      '{n} वटा बिल',
+  '{n} records need your attention':
+      '{n} वटा रेकर्डमा ध्यान चाहिन्छ',
+  '{n} records':
+      '{n} वटा रेकर्ड',
+  'Overdue by {n} days':
+      'म्याद {n} दिन नाघेको',
+  'customers':
+      'ग्राहक',
+  'Dates':
+      'मिति',
+  'Bikram Sambat (BS)':
+      'विक्रम संवत् (वि.सं.)',
+  'Months like Poush and Magh':
+      'पुस, माघ जस्ता महिना',
+  'English calendar (AD)':
+      'अंग्रेजी पात्रो (ई.सं.)',
+  'Months like December and January':
+      'डिसेम्बर, जनवरी जस्ता महिना',
+  'Language and dates':
+      'भाषा र मिति',
+  'BS':
+      'वि.सं.',
+  'AD':
+      'ई.सं.',
+  'Standard':
+      'सामान्य',
+  'Reset presets and text size':
+      'विकल्प र अक्षरको आकार पहिलेकै जस्तो',
+  'Stronger colors, borders, and focus cues':
+      'गाढा रङ, किनारा र फोकस',
+  'Read screen summaries and assistant replies aloud':
+      'स्क्रिनको सारांश र सहायकका जवाफ पढेर सुनाउने',
+  'Focus on essential tasks; expand details as needed':
+      'मुख्य काममा ध्यान; चाहिँदा मात्र विवरण खोल्ने',
+  'Custom text size':
+      'आफ्नै अक्षरको आकार',
+};

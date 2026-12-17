@@ -18,9 +18,10 @@ from ..models import (
 )
 from ..schemas.common import iso, local_phone
 from ..schemas.invoices import DiscountIn, DiscountOut, InvoiceOut, LineIn, LineOut, PartyOut
-from . import money, profit, stock
+from . import credit, money, profit, stock
 from .audit import audit
 from .notifications import notify
+from .texts import Wording
 
 
 def pay_url(invoice: Invoice) -> str | None:
@@ -150,6 +151,7 @@ async def issue(session: AsyncSession, business_id: UUID, invoice: Invoice, *, u
         if note:
             notes.append(note)
     profit.set_invoice_cost(invoice, products)
+    credit.set_due(invoice, business.timezone)
     invoice.status = "unpaid"
     invoice.issued_at = datetime.now(UTC)
     invoice.pay_token = new_pay_token()
@@ -282,37 +284,42 @@ def invoice_out(invoice: Invoice, tz: str, matches: dict | None = None) -> Invoi
         returned_paisa=invoice.returned_paisa, paid_paisa=invoice.paid_paisa,
         amount_due_paisa=invoice.amount_due_paisa,
         returns=[return_out(r, invoice, tz) for r in returns], note=invoice.note,
-        issued_at=iso(invoice.issued_at, tz), paid_at=iso(invoice.paid_at, tz),
+        issued_at=iso(invoice.issued_at, tz),
+        due_on=invoice.due_on.isoformat() if invoice.due_on and is_sale else None,
+        overdue_days=credit.overdue_days(invoice, credit.today(tz)) if is_sale else 0,
+        paid_at=iso(invoice.paid_at, tz),
         cancelled_at=iso(invoice.cancelled_at, tz), decided_at=iso(invoice.decided_at, tz),
         reject_reason=invoice.reject_reason, payment_method=invoice.payment_method,
         pay_url=pay_url(invoice), created_at=iso(invoice.created_at, tz),
     )
 
 
-def share_text(business: Business, invoice: Invoice) -> str:
+def share_text(business: Business, invoice: Invoice, w: Wording | None = None) -> str:
+    """The bill or receipt the owner sends the customer, in the owner's language and calendar."""
+    w = w or Wording()
     cp = invoice.counterparty
     who = cp.name + (f" ({local_phone(cp.phone)})" if cp.phone else "")
     if invoice.status == "paid":
         # A receipt: what was bought and that it is paid. No pay link.
-        lines = [f"{l.description}: {money.qty_str(l.quantity)} {l.unit} × {money.format_rs(l.rate_paisa)}"
-                 f" = {money.format_rs(l.line_total_paisa)}" for l in invoice.lines]
+        lines = [f"{l.description}: {w.digits(money.qty_str(l.quantity))} {w.unit(l.unit)} × {w.rs(l.rate_paisa)}"
+                 f" = {w.rs(l.line_total_paisa)}" for l in invoice.lines]
         if invoice.discount_paisa:
-            lines.append(f"Discount: − {money.format_rs(invoice.discount_paisa)}")
-        method = "cash" if invoice.payment_method in (None, "cash") else "eSewa"
-        paid_on = (invoice.paid_at.astimezone(ZoneInfo(business.timezone)).strftime("%d %b %Y")
-                   if invoice.paid_at else "")
+            lines.append(w("discount", amount=w.rs(invoice.discount_paisa)))
+        paid_on = w("on", day=w.day(invoice.paid_at.astimezone(ZoneInfo(business.timezone)).date())) \
+            if invoice.paid_at else ""
         return "\n".join([
-            f"{business.name} — Receipt {invoice.number}",
-            *([] if cp.name == "Cash customer" else [f"For: {who}"]),
+            w("receipt", shop=business.name, number=invoice.number),
+            *([] if cp.name == "Cash customer" else [w("for", who=who)]),
             *lines,
-            f"Total: {money.format_rs(invoice.total_paisa - invoice.returned_paisa)}",
-            f"Paid in {method}{f' on {paid_on}' if paid_on else ''}. Thank you!",
+            w("total", amount=w.rs(invoice.total_paisa - invoice.returned_paisa)),
+            w("paid_cash" if invoice.payment_method in (None, "cash") else "paid_esewa", on=paid_on),
         ])
-    return (
-        f"{business.name} — Bill {invoice.number}\n"
-        f"For: {who}\n"
-        + (f"Total: {money.format_rs(invoice.total_paisa - invoice.returned_paisa)}, "
-           f"paid so far: {money.format_rs(invoice.paid_paisa)}\n" if invoice.paid_paisa else "")
-        + f"Amount to pay: {money.format_rs(invoice.amount_due_paisa)}\n"
-        f"Pay with eSewa: {pay_url(invoice)}"
-    )
+    return "\n".join([
+        w("bill", shop=business.name, number=invoice.number),
+        w("for", who=who),
+        *([w("total_paid", total=w.rs(invoice.total_paisa - invoice.returned_paisa),
+             paid=w.rs(invoice.paid_paisa))] if invoice.paid_paisa else []),
+        w("to_pay", amount=w.rs(invoice.amount_due_paisa)),
+        *([w("pay_by", day=w.day(invoice.due_on))] if invoice.due_on else []),
+        w("pay_esewa", url=pay_url(invoice)),
+    ])

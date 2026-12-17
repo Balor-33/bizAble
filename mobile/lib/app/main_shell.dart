@@ -9,6 +9,7 @@ import '../ui/biz_icon.dart';
 import 'app_state.dart';
 import 'biz_scaffold.dart';
 import 'floating_nav_bar.dart';
+import '../l10n/l10n.dart';
 
 class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.appState});
@@ -26,15 +27,17 @@ class MainShell extends StatelessWidget {
   String _summary() {
     final low = appState.lowStockProducts;
     return switch (appState.tab) {
-      MainTab.home => 'Dashboard. Review your profit, see stock alerts, or choose a quick action.',
-      MainTab.transactions => 'Sales and purchases. Review your weekly net income and everything you sold, bought and paid for.',
+      MainTab.home => tr('Dashboard. Review your profit, see stock alerts, or choose a quick action.'),
+      MainTab.transactions => tr('Sales and purchases. Review your weekly net income and everything you sold, bought and paid for.'),
       MainTab.inventory =>
         low.isEmpty
-            ? 'Inventory. All products are in stock.'
-            : 'Inventory. ${low.length} products are running low: '
-                  '${low.map((p) => p.name).join(' and ')}.',
-      MainTab.assistant => 'BizAble Assistant. Tell it what you sold or bought, or ask about your stock.',
-      MainTab.profile => 'Profile. Open accessibility settings, business insights, or import and export your data.',
+            ? tr('Inventory. All products are in stock.')
+            : tr('Inventory. {n} products are running low: {names}.', {
+                'n': low.length,
+                'names': low.map((p) => p.name).join(tr(' and ')),
+              }),
+      MainTab.assistant => tr('BizAble Assistant. Tell it what you sold or bought, or ask about your stock.'),
+      MainTab.profile => tr('Profile. Open accessibility settings, business insights, or import and export your data.'),
     };
   }
 

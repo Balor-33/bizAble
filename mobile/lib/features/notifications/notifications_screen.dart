@@ -10,6 +10,7 @@ import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 import '../bills/bills_screen.dart';
 import '../invoices/invoices_screen.dart';
+import '../../l10n/l10n.dart';
 
 Future<void> openNotifications(BuildContext context, AppState appState) {
   appState.speech.stop();
@@ -75,10 +76,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final items = _items;
     return BizScaffold(
       appState: app,
-      summary: 'Notifications. ${items == null ? 'Loading.' : '${items.length} shown.'}',
+      summary: '${tr('Notifications.')} ${items == null ? tr('Loading.') : tr('{n} shown.', {'n': items.length})}',
       body: Column(
         children: [
-          PageHeader(title: 'Notifications', onBack: () => Navigator.of(context).pop()),
+          PageHeader(title: tr('Notifications'), onBack: () => Navigator.of(context).pop()),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _load,
@@ -101,7 +102,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Text(
-                        'No notifications yet.',
+                        tr('No notifications yet.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: p.muted, fontSize: BizType.body),
                       ),
@@ -140,8 +141,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   Text(n.body, style: TextStyle(color: p.text, fontSize: BizType.readable)),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${Fmt.dayLabel(n.createdAt.toLocal(), DateTime.now())} · '
-                                    '${Fmt.time(n.createdAt.toLocal())}',
+                                    tr('{v1} · {v2}', {'v1': Fmt.dayLabel(n.createdAt.toLocal(), DateTime.now()), 'v2': Fmt.time(n.createdAt.toLocal())}),
                                     style: TextStyle(color: p.muted, fontSize: 13),
                                   ),
                                 ],

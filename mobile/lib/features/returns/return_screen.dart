@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../ui/latin_digits.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -10,6 +11,7 @@ import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// What a saved return sends back to the invoice or bill screen.
 typedef ReturnSaved = ({
@@ -105,26 +107,27 @@ class _ReturnScreenState extends State<ReturnScreen> {
 
   String get _explain {
     final amount = Fmt.paisa(_amount);
-    final how = _method == 'eSewa' ? 'by eSewa' : 'in cash';
+    final how = _method == 'eSewa' ? tr('by eSewa') : tr('in cash');
+    final args = {'who': _who, 'amount': amount, 'how': how, 'left': Fmt.paisa(_inv.amountDuePaisa - _amount)};
     if (!widget.bill) {
       return _paid
-          ? 'You give $_who $amount back $how. It comes off your sales, and the items go back into stock. '
-                '$_who gets a message.'
-          : '$amount comes off what $_who owes, so they now owe ${Fmt.paisa(_inv.amountDuePaisa - _amount)}. '
-                'The items go back into stock and $_who gets a message.';
+          ? tr('You give {who} {amount} back {how}. It comes off your sales, and the items go back into stock. '
+                '{who} gets a message.', args)
+          : tr('{amount} comes off what {who} owes, so they now owe {left}. '
+                'The items go back into stock and {who} gets a message.', args);
     }
     return _paid
-        ? '$_who gives you $amount back $how. It comes off your expenses, and the items leave your stock. '
-              '$_who is told.'
-        : '$amount comes off what you owe $_who, so you now owe ${Fmt.paisa(_inv.amountDuePaisa - _amount)}. '
-              'The items leave your stock and $_who is told.';
+        ? tr('{who} gives you {amount} back {how}. It comes off your expenses, and the items leave your stock. '
+              '{who} is told.', args)
+        : tr('{amount} comes off what you owe {who}, so you now owe {left}. '
+              'The items leave your stock and {who} is told.', args);
   }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     if (!_anything) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose how much comes back.')),
+        SnackBar(content: Text(tr('Choose how much comes back.'))),
       );
       return;
     }
@@ -155,13 +158,13 @@ class _ReturnScreenState extends State<ReturnScreen> {
     return BizScaffold(
       appState: widget.appState,
       summary: widget.bill
-          ? 'Return items to $_who on bill ${_inv.title}.'
-          : 'Return items from $_who on invoice ${_inv.title}.',
+          ? tr('Return items to {who} on bill {number}.', {'who': _who, 'number': _inv.title})
+          : tr('Return items from {who} on invoice {number}.', {'who': _who, 'number': _inv.title}),
       body: Column(
         children: [
           PageHeader(
-            title: widget.bill ? 'Return to dealer' : 'Customer return',
-            subtitle: '${_inv.title} · $_who',
+            title: widget.bill ? tr('Return to dealer') : tr('Customer return'),
+            subtitle: tr('{title} · {_who}', {'title': _inv.title, '_who': _who}),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -175,7 +178,7 @@ class _ReturnScreenState extends State<ReturnScreen> {
                   scrollBottomPadding(context),
                 ),
                 children: [
-                  GroupLabel(widget.bill ? 'What goes back' : 'What came back'),
+                  GroupLabel(widget.bill ? tr('What goes back') : tr('What came back')),
                   for (final l in _lines) ...[
                     _LineCard(
                       line: l,
@@ -189,26 +192,26 @@ class _ReturnScreenState extends State<ReturnScreen> {
                   if (_paid) ...[
                     GroupLabel(
                       widget.bill
-                          ? 'How the dealer pays you back'
-                          : 'How you pay them back',
+                          ? tr('How the dealer pays you back')
+                          : tr('How you pay them back'),
                     ),
                     Segmented<String>(
-                      label: 'Refund method',
-                      options: const [('Cash', 'Cash'), ('eSewa', 'eSewa')],
+                      label: tr('Refund method'),
+                      options: [('Cash', tr('Cash')), ('eSewa', 'eSewa')],
                       selected: _method,
                       onChanged: (m) => setState(() => _method = m),
                     ),
                   ],
-                  const GroupLabel('Reason (optional)'),
+                  GroupLabel(tr('Reason (optional)')),
                   TextFormField(
                     controller: _reason,
                     maxLength: 300,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
-                      labelText: widget.bill ? 'Why is it going back?' : 'Why is it coming back?',
+                      labelText: widget.bill ? tr('Why is it going back?') : tr('Why is it coming back?'),
                       hintText: widget.bill
-                          ? 'Damaged in delivery'
-                          : 'Wrong size',
+                          ? tr('Damaged in delivery')
+                          : tr('Wrong size'),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -223,7 +226,7 @@ class _ReturnScreenState extends State<ReturnScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  _paid ? 'Refund' : 'Comes off the bill',
+                                  _paid ? tr('Refund') : tr('Comes off the bill'),
                                   style: TextStyle(
                                     fontWeight: BizType.bold,
                                     fontSize: BizType.body,
@@ -257,7 +260,7 @@ class _ReturnScreenState extends State<ReturnScreen> {
                   ),
                   const SizedBox(height: 14),
                   BizButton(
-                    label: _saving ? 'Saving…' : 'Record return',
+                    label: _saving ? tr('Saving…') : tr('Record return'),
                     icon: BizIcons.check,
                     expand: true,
                     onPressed: _saving || !_anything ? null : _save,
@@ -290,7 +293,7 @@ class _LineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = line.unit == 'pcs' ? '' : ' ${line.unit}';
+    final unit = line.unit == 'pcs' ? '' : ' ${tr(line.unit)}';
     final returned = num.tryParse(line.returnedQuantity) ?? 0;
     final max = line.returnableQty;
     final q = num.tryParse(controller.text.trim()) ?? 0;
@@ -309,7 +312,7 @@ class _LineCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             '${Fmt.qty(line.quantity)}$unit × ${Fmt.paisa(line.ratePaisa)}'
-            '${returned > 0 ? ' · ${qtyText(returned)}$unit already returned' : ''}',
+            '${returned > 0 ? ' · ${tr('{qty} already returned', {'qty': '${L.digits(qtyText(returned))}$unit'})}' : ''}',
             style: TextStyle(color: p.muted, fontSize: BizType.readable),
           ),
           const SizedBox(height: 10),
@@ -320,7 +323,7 @@ class _LineCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: BizIconButton(
                   icon: BizIcons.minus,
-                  label: 'One less of ${line.description}',
+                  label: tr('One less of {description}', {'description': line.description}),
                   onPressed: q > 0 ? () => onStep(-1) : null,
                 ),
               ),
@@ -330,13 +333,13 @@ class _LineCard extends StatelessWidget {
                   controller: controller,
                   decoration: InputDecoration(
                     labelText: line.unit == 'pcs'
-                        ? 'How many'
-                        : 'How many (${line.unit})',
+                        ? tr('How many')
+                        : tr('How many ({unit})', {'unit': tr(line.unit)}),
                   ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  inputFormatters: [
+                  inputFormatters: [const LatinDigits(), 
                     FilteringTextInputFormatter.allow(
                       RegExp(r'^\d*\.?\d{0,3}'),
                     ),
@@ -344,8 +347,8 @@ class _LineCard extends StatelessWidget {
                   onChanged: (_) => onChanged(),
                   validator: (v) {
                     final n = num.tryParse((v ?? '').trim());
-                    if (n == null) return 'Enter a number, such as 1 or 0.5.';
-                    if (n > max) return 'At most ${qtyText(max)}$unit.';
+                    if (n == null) return tr('Enter a number, such as 1 or 0.5.');
+                    if (n > max) return tr('At most {qty}.', {'qty': '${L.digits(qtyText(max))}$unit'});
                     return null;
                   },
                 ),
@@ -355,7 +358,7 @@ class _LineCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: BizIconButton(
                   icon: BizIcons.plus,
-                  label: 'One more of ${line.description}',
+                  label: tr('One more of {description}', {'description': line.description}),
                   onPressed: q < max ? () => onStep(1) : null,
                 ),
               ),
@@ -364,7 +367,7 @@ class _LineCard extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: BizTextButton(
-              label: 'All ${qtyText(max)}$unit',
+              label: tr('All {v1}{unit}', {'v1': L.digits(qtyText(max)), 'unit': unit}),
               onPressed: onAll,
             ),
           ),
@@ -387,7 +390,7 @@ class ReturnHistory extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const GroupLabel('Returns'),
+        GroupLabel(tr('Returns')),
         for (final r in invoice.returns) ...[
           BizCard(
             child: Column(
@@ -401,7 +404,7 @@ class ReturnHistory extends StatelessWidget {
                             .map(
                               (l) => l.unit == 'pcs'
                                   ? '${Fmt.qty(l.quantity)} ${l.description}'
-                                  : '${Fmt.qty(l.quantity)} ${l.unit} ${l.description}',
+                                  : '${Fmt.qty(l.quantity)} ${tr(l.unit)} ${l.description}',
                             )
                             .join(', '),
                         style: TextStyle(
@@ -413,7 +416,7 @@ class ReturnHistory extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '− ${Fmt.paisa(r.amountPaisa)}',
+                      tr('− {v1}', {'v1': Fmt.paisa(r.amountPaisa)}),
                       style: TextStyle(
                         fontWeight: BizType.bold,
                         fontSize: BizType.body,
@@ -425,14 +428,14 @@ class ReturnHistory extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   [
-                    '${Fmt.month(r.createdAt.toLocal())} ${r.createdAt.toLocal().day}',
+                    Fmt.dayMonth(r.createdAt.toLocal()),
                     switch (r.refundMethod) {
                       'none' =>
-                        bill ? 'taken off the bill' : 'taken off what they owe',
+                        bill ? tr('taken off the bill') : tr('taken off what they owe'),
                       'esewa' =>
-                        bill ? 'refunded to you by eSewa' : 'refunded by eSewa',
+                        bill ? tr('refunded to you by eSewa') : tr('refunded by eSewa'),
                       _ =>
-                        bill ? 'refunded to you in cash' : 'refunded in cash',
+                        bill ? tr('refunded to you in cash') : tr('refunded in cash'),
                     },
                     if (r.reason != null) r.reason!,
                   ].join(' · '),

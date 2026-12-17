@@ -18,6 +18,7 @@ import '../invoices/invoices_screen.dart';
 import '../inventory/inventory_screen.dart' show productTint;
 import '../notifications/notifications_screen.dart';
 import '../orders/order_sheet.dart';
+import '../../l10n/l10n.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.appState});
@@ -49,21 +50,21 @@ class HomeScreen extends StatelessWidget {
               children: [
                 SimplifiedDetails(
                   simple: simple,
-                  label: 'Sales, revenue, and expenses',
+                  label: tr('Sales, revenue, and expenses'),
                   child: _MetricGrid(
                     oneColumn: appState.largeText,
                     cards: [
                       _MetricCard(
                         icon: BizIcons.transactions,
                         tint: (p.blue, p.blueText),
-                        label: 'Today’s sales',
+                        label: tr('Today’s sales'),
                         value: Fmt.rs(today.sales),
-                        note: '${today.saleCount} ${today.saleCount == 1 ? 'sale' : 'sales'}',
+                        note: plural(today.saleCount, '{n} sale', '{n} sales'),
                       ),
                       _MetricCard(
                         icon: BizIcons.chart,
                         tint: (p.yellowLight, const Color(0xFF815E08)),
-                        label: 'Monthly revenue',
+                        label: tr('Monthly revenue'),
                         value: Fmt.rs(month.sales),
                         note: Fmt.change(
                           BusinessMetrics.change(lastMonth.sales, month.sales),
@@ -73,9 +74,9 @@ class HomeScreen extends StatelessWidget {
                       _MetricCard(
                         icon: BizIcons.minus,
                         tint: (p.errorLight, p.error),
-                        label: 'Expenses',
+                        label: tr('Expenses'),
                         value: Fmt.rs(month.expenses),
-                        note: 'This month',
+                        note: tr('This month'),
                         wide: true,
                       ),
                     ],
@@ -90,24 +91,24 @@ class HomeScreen extends StatelessWidget {
                   simple: simple,
                   onTap: () => appState.selectTab(MainTab.assistant),
                 ),
-                const SectionHeading(
-                  title: 'Quick actions',
-                  subtitle: 'Common business tasks',
+                SectionHeading(
+                  title: tr('Quick actions'),
+                  subtitle: tr('Common business tasks'),
                 ),
                 _QuickActions(appState: appState),
                 SimplifiedDetails(
                   simple: simple,
-                  label: 'Stock alerts and recent activity',
+                  label: tr('Stock alerts and recent activity'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SectionHeading(
-                        title: 'Inventory alerts',
+                        title: tr('Inventory alerts'),
                         subtitle: low.isEmpty
-                            ? 'All products are in stock'
-                            : '${low.length} ${low.length == 1 ? 'item needs' : 'items need'} attention',
+                            ? tr('All products are in stock')
+                            : plural(low.length, '{n} item needs attention', '{n} items need attention'),
                         trailing: BizTextButton(
-                          label: 'View all',
+                          label: tr('View all'),
                           onPressed: () =>
                               appState.selectTab(MainTab.inventory),
                         ),
@@ -121,10 +122,10 @@ class HomeScreen extends StatelessWidget {
                           ),
                         ),
                       SectionHeading(
-                        title: 'Recent sales and purchases',
-                        subtitle: 'Today',
+                        title: tr('Recent sales and purchases'),
+                        subtitle: tr('Today'),
                         trailing: BizTextButton(
-                          label: 'See all',
+                          label: tr('See all'),
                           onPressed: () =>
                               appState.selectTab(MainTab.transactions),
                         ),
@@ -132,7 +133,7 @@ class HomeScreen extends StatelessWidget {
                       if (recent.isEmpty)
                         BizCard(
                           child: Text(
-                            'Nothing sold or bought yet today.',
+                            tr('Nothing sold or bought yet today.'),
                             style: TextStyle(color: p.muted),
                           ),
                         )
@@ -173,10 +174,10 @@ class _MoneyCards extends StatelessWidget {
     if (!appState.canInvoice) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Invoices and dealer bills need a Google account.'),
+          content: Text(tr('Invoices and dealer bills need a Google account.')),
           persist: false,
           action: SnackBarAction(
-            label: 'Profile',
+            label: tr('Profile'),
             onPressed: () => appState.selectTab(MainTab.profile),
           ),
         ),
@@ -191,11 +192,12 @@ class _MoneyCards extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final o = appState.outstanding;
-    Widget card(String label, int paisa, String note, (Color, Color) tint, BizIcons icon, bool invoices) =>
+    Widget card(String label, int paisa, String note, (Color, Color) tint, BizIcons icon, bool invoices,
+            {String? alert}) =>
         Expanded(
           child: Semantics(
             button: true,
-            label: '$label, ${Fmt.paisa(paisa)}, $note',
+            label: '$label, ${Fmt.paisa(paisa)}, $note${alert == null ? '' : ', $alert'}',
             excludeSemantics: true,
             child: BizCard(
               shadow: true,
@@ -213,23 +215,26 @@ class _MoneyCards extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(note, style: TextStyle(color: p.muted, fontSize: 13)),
+                  if (alert != null)
+                    Text(alert, style: TextStyle(color: p.error, fontWeight: BizType.bold, fontSize: 13)),
                 ],
               ),
             ),
           ),
         );
     final collect = card(
-      'To collect',
+      tr('To collect'),
       o.toCollectPaisa,
-      '${o.invoiceCount} unpaid ${o.invoiceCount == 1 ? 'invoice' : 'invoices'}',
+      plural(o.invoiceCount, '{n} unpaid invoice', '{n} unpaid invoices'),
       (p.successLight, p.success),
       BizIcons.send,
       true,
+      alert: o.overduePaisa > 0 ? tr('{amount} overdue', {'amount': Fmt.paisa(o.overduePaisa)}) : null,
     );
     final pay = card(
-      'To pay',
+      tr('To pay'),
       o.toPayPaisa,
-      '${o.billCount} ${o.billCount == 1 ? 'bill' : 'bills'} from dealers',
+      plural(o.billCount, '{n} bill from dealers', '{n} bills from dealers'),
       (p.yellowLight, p.yellowText),
       BizIcons.box,
       false,
@@ -296,9 +301,9 @@ class _Header extends StatelessWidget {
                       children: [
                         Text(
                           !appState.connected
-                              ? 'Guest mode · Sample business'
+                              ? tr('Guest mode · Sample business')
                               : appState.isGuest
-                              ? 'Guest · ${appState.business.name}'
+                              ? tr('Guest · {name}', {'name': appState.business.name})
                               : appState.business.name,
                           style: TextStyle(
                             color: Colors.white,
@@ -310,8 +315,8 @@ class _Header extends StatelessWidget {
                           header: true,
                           child: Text(
                             appState.simple
-                                ? 'Your dashboard'
-                                : 'Here’s your business today',
+                                ? tr('Your dashboard')
+                                : tr('Here’s your business today'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 17,
@@ -324,7 +329,7 @@ class _Header extends StatelessWidget {
                   ),
                   BizIconButton(
                     icon: BizIcons.bell,
-                    label: 'Notifications',
+                    label: tr('Notifications'),
                     light: true,
                     badge: appState.connected
                         ? appState.unreadNotifications > 0
@@ -335,8 +340,8 @@ class _Header extends StatelessWidget {
                       SnackBar(
                         content: Text(
                           appState.lowStockProducts.isEmpty
-                              ? 'No new notifications.'
-                              : '${appState.lowStockProducts.length} products are running low.',
+                              ? tr('No new notifications.')
+                              : tr('{n} products are running low.', {'n': appState.lowStockProducts.length}),
                         ),
                       ),
                     ),
@@ -351,15 +356,15 @@ class _Header extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       label:
-                          'Estimated profit this month, ${Fmt.spokenRs(current)}. '
-                          '${change == null ? '' : '${change.abs().toStringAsFixed(1)} percent ${change >= 0 ? 'more' : 'less'} than last month.'}'
-                          '${uncosted ? ' Some products have no cost price, so it may be lower.' : ''}',
+                          '${tr('Estimated profit this month, {amount}.', {'amount': Fmt.spokenRs(current)})} '
+                          '${change == null ? '' : change >= 0 ? tr('{pct} percent more than last month.', {'pct': change.abs().toStringAsFixed(1)}) : tr('{pct} percent less than last month.', {'pct': change.abs().toStringAsFixed(1)})}'
+                          '${uncosted ? ' ${tr('Some products have no cost price, so it may be lower.')}' : ''}',
                       excludeSemantics: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Estimated profit',
+                          Text(
+                            tr('Estimated profit'),
                             style: TextStyle(
                               color: white78,
                               fontSize: BizType.readable,
@@ -387,9 +392,10 @@ class _Header extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   change == null
-                                      ? 'First month of records'
-                                      : '${change.abs().toStringAsFixed(1)}% '
-                                            '${change >= 0 ? 'more than' : 'less than'} last month',
+                                      ? tr('First month of records')
+                                      : change >= 0
+                                      ? tr('{pct}% more than last month', {'pct': L.digits(change.abs().toStringAsFixed(1))})
+                                      : tr('{pct}% less than last month', {'pct': L.digits(change.abs().toStringAsFixed(1))}),
                                   style: const TextStyle(
                                     color: Color(0xFFC3EBD0),
                                     fontSize: BizType.readable,
@@ -400,8 +406,8 @@ class _Header extends StatelessWidget {
                           ),
                           if (uncosted) ...[
                             const SizedBox(height: 4),
-                            const Text(
-                              'Add cost prices for a true figure',
+                            Text(
+                              tr('Add cost prices for a true figure'),
                               style: TextStyle(color: white78, fontSize: 13),
                             ),
                           ],
@@ -526,7 +532,7 @@ class _MetricCard extends StatelessWidget {
       shadow: true,
       child: Semantics(
         container: true,
-        label: '$label, $value, $note',
+        label: tr('{label}, {value}, {note}', {'label': label, 'value': value, 'note': note}),
         excludeSemantics: true,
         child: wide
             ? ConstrainedBox(
@@ -578,7 +584,7 @@ class _AssistantBanner extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          'BizAble AI Assistant. ${simple ? 'Get help' : 'What can I help you with?'}',
+          '${tr('BizAble AI Assistant.')} ${simple ? tr('Get help') : tr('What can I help you with?')}',
       excludeSemantics: true,
       child: BizCard(
         onTap: onTap,
@@ -609,8 +615,8 @@ class _AssistantBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'BIZABLE AI ASSISTANT',
+                    Text(
+                      tr('BIZABLE AI ASSISTANT'),
                       style: TextStyle(
                         color: Color(0xFFBFE2E4),
                         fontSize: BizType.readable,
@@ -620,7 +626,7 @@ class _AssistantBanner extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      simple ? 'Get help' : 'What can I help you with?',
+                      simple ? tr('Get help') : tr('What can I help you with?'),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
@@ -629,8 +635,8 @@ class _AssistantBanner extends StatelessWidget {
                     ),
                     if (!simple) ...[
                       const SizedBox(height: 3),
-                      const Text(
-                        'Speak or type in नेपाली or English',
+                      Text(
+                        tr('Speak or type in नेपाली or English'),
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: BizType.readable,
@@ -679,24 +685,24 @@ class _QuickActions extends StatelessWidget {
       if (appState.canInvoice) return go();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Bills for customers need a Google account.'),
+          content: Text(tr('Bills for customers need a Google account.')),
           persist: false,
-          action: SnackBarAction(label: 'Profile', onPressed: () => appState.selectTab(MainTab.profile)),
+          action: SnackBarAction(label: tr('Profile'), onPressed: () => appState.selectTab(MainTab.profile)),
         ),
       );
     }
 
     final actions = [
-      (BizIcons.plus, 'Add sale', () => record(TransactionType.sale)),
-      (BizIcons.minus, 'Add purchase or expense', () => record(TransactionType.expense)),
+      (BizIcons.plus, tr('Add sale'), () => record(TransactionType.sale)),
+      (BizIcons.minus, tr('Add purchase or expense'), () => record(TransactionType.expense)),
       (
         BizIcons.transactions,
-        'Cash sale bill',
+        tr('Cash sale bill'),
         () => needsGoogle(() => openNewSaleBill(context, appState, cashSale: true)),
       ),
       (
         BizIcons.edit,
-        'New invoice',
+        tr('New invoice'),
         () => needsGoogle(() => openNewSaleBill(context, appState, cashSale: false)),
       ),
     ];
@@ -804,7 +810,7 @@ class _AlertCard extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: 'Only ${product.stockLabel} left',
+                        text: tr('Only {stock} left', {'stock': product.stockLabel}),
                         style: TextStyle(
                           color: p.yellowText,
                           fontWeight: BizType.bold,
@@ -812,8 +818,8 @@ class _AlertCard extends StatelessWidget {
                       ),
                       TextSpan(
                         text: product.onOrder != null
-                            ? ' · ${product.amountLabel(product.onOrder!)} ordered'
-                            : ' · Low stock',
+                            ? ' · ${tr('{amount} ordered', {'amount': product.amountLabel(product.onOrder!)})}'
+                            : ' · ${tr('Low stock')}',
                       ),
                     ],
                   ),
@@ -823,9 +829,9 @@ class _AlertCard extends StatelessWidget {
             ),
           ),
           BizButton(
-            label: 'Order',
+            label: tr('Order'),
             style: BizButtonStyle.small,
-            semanticLabel: 'Order more ${product.name} from a dealer',
+            semanticLabel: tr('Order more {name} from a dealer', {'name': product.name}),
             onPressed: onOrder,
           ),
         ],

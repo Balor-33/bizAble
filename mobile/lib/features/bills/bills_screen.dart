@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../ui/latin_digits.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,6 +18,7 @@ import '../../ui/payment_amount.dart';
 import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart';
 import '../returns/return_screen.dart';
+import '../../l10n/l10n.dart';
 
 Future<void> openBills(
   BuildContext context,
@@ -103,12 +105,12 @@ class _BillsScreenState extends State<BillsScreen> {
     return BizScaffold(
       appState: app,
       summary:
-          'Bills from dealers. ${bills == null ? 'Loading.' : '${open.length} need your action.'}',
+          '${tr('Bills from dealers.')} ${bills == null ? tr('Loading.') : tr('{n} need your action.', {'n': open.length})}',
       body: Column(
         children: [
           PageHeader(
-            title: 'Bills',
-            subtitle: 'From your dealers',
+            title: tr('Bills'),
+            subtitle: tr('From your dealers'),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -136,7 +138,7 @@ class _BillsScreenState extends State<BillsScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: Text(
-                        'No bills yet. When a dealer sends you a bill, it appears here.',
+                        tr('No bills yet. When a dealer sends you a bill, it appears here.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: p.muted,
@@ -145,12 +147,12 @@ class _BillsScreenState extends State<BillsScreen> {
                       ),
                     )
                   else ...[
-                    if (open.isNotEmpty) const GroupLabel('Needs your action'),
+                    if (open.isNotEmpty) GroupLabel(tr('Needs your action')),
                     for (final bill in open) ...[
                       InvoiceTile(invoice: bill, onTap: () => _open(bill)),
                       const SizedBox(height: 10),
                     ],
-                    if (closed.isNotEmpty) const GroupLabel('Done'),
+                    if (closed.isNotEmpty) GroupLabel(tr('Done')),
                     for (final bill in closed) ...[
                       InvoiceTile(invoice: bill, onTap: () => _open(bill)),
                       const SizedBox(height: 10),
@@ -251,7 +253,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Say how many ${product.unit} of ${product.name} the bill adds.',
+                tr('Say how many {unit} of {name} the bill adds.', {'unit': tr(product.unit), 'name': product.name}),
               ),
             ),
           );
@@ -286,7 +288,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final result = await attempt(
       context,
       () => app.backend!.invoices.accept(_bill.id, lines, payNow: false),
-      done: payNow ? null : 'Bill accepted. The items are in your stock.',
+      done: payNow ? null : tr('Bill accepted. The items are in your stock.'),
     );
     if (!mounted) return;
     setState(() {
@@ -303,20 +305,20 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Reject this bill?'),
+        title: Text(tr('Reject this bill?')),
         content: TextField(
           controller: reason,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Reason for the dealer'),
+          decoration: InputDecoration(labelText: tr('Reason for the dealer')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Not now'),
+            child: Text(tr('Not now')),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('Reject'),
+            child: Text(tr('Reject')),
           ),
         ],
       ),
@@ -326,13 +328,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (ok != true || !mounted) return;
     if (text.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Please give a reason.')));
+          .showSnackBar(SnackBar(content: Text(tr('Please give a reason.'))));
       return;
     }
     final rejected = await attempt(
       context,
       () => app.backend!.invoices.reject(_bill.id, text),
-      done: 'Bill rejected.',
+      done: tr('Bill rejected.'),
     );
     if (rejected != null && mounted) setState(() => _bill = rejected);
   }
@@ -342,25 +344,35 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (saved == null || !mounted) return;
     setState(() => _bill = saved.invoice);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Return saved. ${_bill.party.name} was told.')),
+      SnackBar(content: Text(tr('Return saved. {name} was told.', {'name': _bill.party.name}))),
     );
   }
 
   Future<void> _paidInCash() async {
     final amount = await askPaymentAmount(
       context,
-      title: 'Cash paid to ${_bill.party.name}',
+      title: tr('Cash paid to {name}', {'name': _bill.party.name}),
       duePaisa: _bill.amountDuePaisa,
     );
     if (amount == null || !mounted) return;
     final all = amount == _bill.amountDuePaisa;
-    final paid = await attempt(
+    final saved = await savePayment(
       context,
-      () => app.backend!.invoices.markBillPaid(_bill.id, amountPaisa: all ? null : amount),
-      done: all ? 'Paid in full.' : '${Fmt.paisa(amount)} paid.',
+      app,
+      path: '/bills/${_bill.id}/mark-paid',
+      body: {'method': 'cash', if (!all) 'amountPaisa': amount},
+      description: tr('Cash {amount} to {name} for {number}', {
+        'amount': Fmt.paisa(amount),
+        'name': _bill.party.name,
+        'number': _bill.title,
+      }),
+      amountPaisa: amount,
+      moneyIn: false,
+      done: all ? tr('Paid in full.') : tr('{amount} paid.', {'amount': Fmt.paisa(amount)}),
     );
-    if (paid == null || !mounted) return;
-    setState(() => _bill = paid);
+    final data = saved?.data;
+    if (data == null || !mounted) return;
+    setState(() => _bill = Invoice.fromJson(data));
     app.refresh();
   }
 
@@ -381,7 +393,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (!mounted) return;
     if (!opened) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Could not open eSewa.')));
+          .showSnackBar(SnackBar(content: Text(tr('Could not open eSewa.'))));
       return;
     }
     final status = await showModalBottomSheet<String>(
@@ -397,11 +409,11 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     app.refreshNotifications();
     if (!mounted) return;
     final message = switch (status) {
-      'complete' => 'Paid with eSewa. ${_bill.party.name} has been told.',
+      'complete' => tr('Paid with eSewa. {name} has been told.', {'name': _bill.party.name}),
       'failed' ||
       'canceled' ||
-      'expired' => 'The eSewa payment did not go through.',
-      _ => 'eSewa has not confirmed the payment yet. It updates here when it does.',
+      'expired' => tr('The eSewa payment did not go through.'),
+      _ => tr('eSewa has not confirmed the payment yet. It updates here when it does.'),
     };
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -416,13 +428,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     return BizScaffold(
       appState: app,
       summary:
-          'Bill ${bill.title} from ${bill.party.name}, '
-          '${Fmt.paisa(bill.totalPaisa - bill.returnedPaisa)}, ${bill.status}.',
+          tr('Bill {title} from {name}, {v3}, {status}.', {'title': bill.title, 'name': bill.party.name, 'v3': Fmt.paisa(bill.totalPaisa - bill.returnedPaisa), 'status': bill.status}),
       body: Column(
         children: [
           PageHeader(
             title: bill.party.name,
-            subtitle: 'Bill ${bill.title}',
+            subtitle: tr('Bill {title}', {'title': bill.title}),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -440,7 +451,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   if (bill.rejectReason != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Rejected: ${bill.rejectReason}',
+                      tr('Rejected: {rejectReason}', {'rejectReason': bill.rejectReason}),
                       style: TextStyle(color: p.muted, fontSize: BizType.body),
                     ),
                   ],
@@ -456,7 +467,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   if (bill.returns.isNotEmpty)
                     ReturnHistory(invoice: bill, bill: true),
                   if (pending) ...[
-                    const GroupLabel('Into your stock'),
+                    GroupLabel(tr('Into your stock')),
                     for (final line in bill.lines) ...[
                       _LineChoiceCard(
                         line: line,
@@ -468,21 +479,21 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ],
                     const SizedBox(height: 8),
                     BizButton(
-                      label: 'Accept and pay with eSewa',
+                      label: tr('Accept and pay with eSewa'),
                       icon: BizIcons.check,
                       expand: true,
                       onPressed: _working ? null : () => _accept(payNow: true),
                     ),
                     const SizedBox(height: 10),
                     BizButton(
-                      label: 'Accept, pay later',
+                      label: tr('Accept, pay later'),
                       style: BizButtonStyle.secondary,
                       expand: true,
                       onPressed: _working ? null : () => _accept(payNow: false),
                     ),
                     const SizedBox(height: 4),
                     BizButton(
-                      label: 'Reject bill',
+                      label: tr('Reject bill'),
                       style: BizButtonStyle.danger,
                       expand: true,
                       onPressed: _working ? null : _reject,
@@ -491,14 +502,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   if (accepted) ...[
                     const SizedBox(height: 16),
                     BizButton(
-                      label: 'Pay ${Fmt.paisa(bill.amountDuePaisa)} with eSewa',
+                      label: tr('Pay {v1} with eSewa', {'v1': Fmt.paisa(bill.amountDuePaisa)}),
                       icon: BizIcons.send,
                       expand: true,
                       onPressed: _working ? null : _pay,
                     ),
                     const SizedBox(height: 10),
                     BizButton(
-                      label: 'I paid in cash',
+                      label: tr('I paid in cash'),
                       style: BizButtonStyle.secondary,
                       expand: true,
                       onPressed: _working ? null : _paidInCash,
@@ -507,7 +518,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   if (bill.canReturn) ...[
                     SizedBox(height: accepted ? 10 : 16),
                     BizButton(
-                      label: 'Return items to ${bill.party.name}',
+                      label: tr('Return items to {name}', {'name': bill.party.name}),
                       icon: BizIcons.arrow,
                       style: BizButtonStyle.secondary,
                       expand: true,
@@ -552,7 +563,7 @@ class _LineChoiceCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${line.description} · ${Fmt.qty(line.quantity)} ${line.unit}',
+            tr('{description} · {v2} {unit}', {'description': line.description, 'v2': Fmt.qty(line.quantity), 'unit': tr(line.unit)}),
             style: TextStyle(
               fontWeight: BizType.bold,
               fontSize: BizType.body,
@@ -562,28 +573,28 @@ class _LineChoiceCard extends StatelessWidget {
           if (line.match != null)
             Text(
               line.match!.reason == 'previous_bill'
-                  ? 'Last time this went into ${line.match!.productName}.'
-                  : 'Looks like your ${line.match!.productName}.',
+                  ? tr('Last time this went into {product}.', {'product': line.match!.productName})
+                  : tr('Looks like your {product}.', {'product': line.match!.productName}),
               style: TextStyle(color: p.muted, fontSize: BizType.readable),
             ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: choice.value,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Put it into'),
+            decoration: InputDecoration(labelText: tr('Put it into')),
             items: [
               for (final x in products)
                 DropdownMenuItem(
                   value: 'p:${x.id}',
-                  child: Text('Add to ${x.name}'),
+                  child: Text(tr('Add to {name}', {'name': x.name})),
                 ),
               DropdownMenuItem(
                 value: 'new',
-                child: Text('New product: ${line.description}'),
+                child: Text(tr('New product: {description}', {'description': line.description})),
               ),
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: 'none',
-                child: Text('Not for stock'),
+                child: Text(tr('Not for stock')),
               ),
             ],
             onChanged: (v) {
@@ -599,10 +610,11 @@ class _LineChoiceCard extends StatelessWidget {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: const [LatinDigits()],
               decoration: InputDecoration(
-                labelText: 'How many ${product.unit} is that?',
+                labelText: tr('How many {unit} is that?', {'unit': tr(product.unit)}),
                 helperText:
-                    'The bill counts in ${line.unit}; ${product.name} is counted in ${product.unit}.',
+                    tr('The bill counts in {unit}; {name} is counted in {v3}.', {'unit': tr(line.unit), 'name': product.name, 'v3': tr(product.unit)}),
               ),
               onChanged: (v) => choice.stockQuantity = v,
             ),
@@ -667,20 +679,20 @@ class _PaymentWaitState extends State<_PaymentWait> {
             CircularProgressIndicator(color: p.teal),
             const SizedBox(height: 16),
             Text(
-              'Finish paying in eSewa, then come back here.',
+              tr('Finish paying in eSewa, then come back here.'),
               textAlign: TextAlign.center,
               style: TextStyle(color: p.text, fontSize: BizType.body),
             ),
             const SizedBox(height: 16),
             BizButton(
-              label: 'Check now',
+              label: tr('Check now'),
               style: BizButtonStyle.secondary,
               expand: true,
               onPressed: _check,
             ),
             const SizedBox(height: 4),
             BizButton(
-              label: 'Close',
+              label: tr('Close'),
               style: BizButtonStyle.ghost,
               expand: true,
               onPressed: () => Navigator.of(context).pop(_status),

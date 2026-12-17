@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..errors import AppError, validation
 from ..models import Business, DemoEvent, Invoice, InvoiceLine, Notification, Product
 from ..schemas.invoices import AcceptIn, MatchOut
-from . import stock
+from . import profit, stock
 from .audit import audit
 
 
@@ -120,7 +120,8 @@ async def accept(session: AsyncSession, business: Business, bill: Invoice, body:
         if quantity > 0:
             # What one unit cost, with the bill's discount shared out.
             share = Decimal(bill.total_paisa) / bill.subtotal_paisa if bill.subtotal_paisa else Decimal(1)
-            product.cost_price_paisa = int((line.line_total_paisa * share / quantity).quantize(Decimal(1)))
+            profit.receive(product, quantity, int((line.line_total_paisa * share / quantity).quantize(Decimal(1))),
+                           product.stock)
         note = await stock.move(session, product, quantity, "bill_accepted", user_id=user_id,
                                 invoice_id=bill.id, note=bill.number)
         if note:

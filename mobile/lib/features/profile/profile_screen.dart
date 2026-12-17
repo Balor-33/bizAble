@@ -10,6 +10,7 @@ import '../customers/credit_screen.dart';
 import '../data/data_screen.dart';
 import '../bills/bills_screen.dart';
 import '../invoices/invoices_screen.dart';
+import '../../l10n/l10n.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, required this.appState});
@@ -17,7 +18,7 @@ class ProfileScreen extends StatelessWidget {
   final AppState appState;
 
   Future<void> _chooseLanguage(BuildContext context) async {
-    final chosen = await showModalBottomSheet<AppLanguage>(
+    await showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
@@ -26,16 +27,19 @@ class ProfileScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Eyebrow('App language'),
+                child: Eyebrow(tr('App language')),
               ),
             ),
             RadioGroup<AppLanguage>(
               groupValue: appState.language,
-              onChanged: (value) => Navigator.of(sheet).pop(value),
+              onChanged: (value) {
+                if (value != null) appState.setLanguage(value);
+                Navigator.of(sheet).pop();
+              },
               child: Column(
                 children: [
                   for (final language in AppLanguage.values)
@@ -47,12 +51,39 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Eyebrow(tr('Dates')),
+              ),
+            ),
+            RadioGroup<bool>(
+              groupValue: appState.bikramSambat,
+              onChanged: (value) {
+                if (value != null) appState.setBikramSambat(value);
+                Navigator.of(sheet).pop();
+              },
+              child: Column(
+                children: [
+                  RadioListTile<bool>(
+                    value: true,
+                    title: Text(tr('Bikram Sambat (BS)')),
+                    subtitle: Text(tr('Months like Poush and Magh')),
+                  ),
+                  RadioListTile<bool>(
+                    value: false,
+                    title: Text(tr('English calendar (AD)')),
+                    subtitle: Text(tr('Months like December and January')),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
           ],
         ),
       ),
     );
-    if (chosen != null) appState.setLanguage(chosen);
   }
 
   Future<void> _editBusiness(BuildContext context) async {
@@ -73,27 +104,27 @@ class ProfileScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Eyebrow('Your business'),
+            Eyebrow(tr('Your business')),
             const SizedBox(height: 12),
             TextField(
               controller: name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Business name'),
+              decoration: InputDecoration(labelText: tr('Business name')),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: owner,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Your name'),
+              decoration: InputDecoration(labelText: tr('Your name')),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: location,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Location'),
+              decoration: InputDecoration(labelText: tr('Location')),
             ),
             const SizedBox(height: 16),
-            BizButton(label: 'Save', expand: true, onPressed: () => Navigator.of(sheet).pop(true)),
+            BizButton(label: tr('Save'), expand: true, onPressed: () => Navigator.of(sheet).pop(true)),
           ],
         ),
       ),
@@ -107,7 +138,7 @@ class ProfileScreen extends StatelessWidget {
     await attempt(
       context,
       () => appState.updateBusiness(name: values.$1, ownerName: values.$2, location: values.$3),
-      done: 'Business details saved.',
+      done: tr('Business details saved.'),
     );
   }
 
@@ -115,15 +146,15 @@ class ProfileScreen extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Sign out?'),
+        title: Text(tr('Sign out?')),
         content: Text(
           appState.isGuest
-              ? 'Your guest business stays on the server. Continue as guest on this phone to get it back.'
-              : 'Your records stay safe. Sign in with Google to see them again.',
+              ? tr('Your guest business stays on the server. Continue as guest on this phone to get it back.')
+              : tr('Your records stay safe. Sign in with Google to see them again.'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Not now')),
-          TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Sign out')),
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(tr('Not now'))),
+          TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Sign out'))),
         ],
       ),
     );
@@ -142,7 +173,7 @@ class ProfileScreen extends StatelessWidget {
       VoidCallback onTap,
     ) => Semantics(
       button: true,
-      label: '$title. $subtitle',
+      label: tr('{title}. {subtitle}', {'title': title, 'subtitle': subtitle}),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -193,9 +224,9 @@ class ProfileScreen extends StatelessWidget {
 
     return Column(
       children: [
-        const PageHeader(
-          title: 'Profile',
-          subtitle: 'Your business and preferences',
+        PageHeader(
+          title: tr('Profile'),
+          subtitle: tr('Your business and preferences'),
         ),
         Expanded(
           child: ListView(
@@ -261,14 +292,14 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     BizIconButton(
                       icon: BizIcons.edit,
-                      label: 'Edit profile',
+                      label: tr('Edit profile'),
                       size: 44,
                       onPressed: () => appState.connected
                           ? _editBusiness(context)
                           : ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text(
-                                'Profile editing arrives with sign-in. You are using a sample business.',
+                                tr('Profile editing arrives with sign-in. You are using a sample business.'),
                               ),
                             ),
                           ),
@@ -277,112 +308,112 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               if (appState.connected) ...[
-                const GroupLabel('Money'),
+                GroupLabel(tr('Money')),
                 GroupedList(
                   children: [
                     if (appState.canInvoice) ...[
                       item(
                         BizIcons.send,
                         (p.successLight, p.success),
-                        'Invoices',
-                        'Bill customers and share an eSewa pay link',
+                        tr('Invoices'),
+                        tr('Bill customers and share an eSewa pay link'),
                         () => openInvoices(context, appState),
                       ),
                       item(
                         BizIcons.profile,
                         (p.tealLight, p.teal),
-                        'Who owes you',
-                        'Customer credit: payments and reminders',
+                        tr('Who owes you'),
+                        tr('Customer credit: payments and reminders'),
                         () => openCredit(context, appState),
                       ),
                       item(
                         BizIcons.box,
                         (p.yellowLight, p.yellowText),
-                        'Bills from dealers',
-                        'Accept, reject and pay with eSewa',
+                        tr('Bills from dealers'),
+                        tr('Accept, reject and pay with eSewa'),
                         () => openBills(context, appState),
                       ),
                     ] else if (appState.backend!.auth.googleAvailable)
                       item(
                         BizIcons.profile,
                         (p.tealLight, p.teal),
-                        'Keep this business with Google',
-                        'Sign in to save it and use invoices and bills',
-                        () => attempt(context, appState.upgradeGuest, done: 'Signed in with Google.'),
+                        tr('Keep this business with Google'),
+                        tr('Sign in to save it and use invoices and bills'),
+                        () => attempt(context, appState.upgradeGuest, done: tr('Signed in with Google.')),
                       )
                     else
                       item(
                         BizIcons.profile,
                         (p.tealLight, p.teal),
-                        'Invoices and bills',
-                        'Sign in with Google on the phone app to use them',
+                        tr('Invoices and bills'),
+                        tr('Sign in with Google on the phone app to use them'),
                         () {},
                       ),
                   ],
                 ),
               ],
-              const GroupLabel('Your experience'),
+              GroupLabel(tr('Your experience')),
               GroupedList(
                 children: [
                   item(
                     BizIcons.accessibility,
                     (p.tealLight, p.teal),
-                    'Accessibility & display',
+                    tr('Accessibility & display'),
                     appState.presetSummary,
                     () => openAccessibility(context, appState),
                   ),
                   item(
                     BizIcons.language,
                     (p.blue, p.blueText),
-                    'Language',
-                    appState.language.label,
+                    tr('Language and dates'),
+                    '${appState.language.label} · ${appState.bikramSambat ? tr('BS') : tr('AD')}',
                     () => _chooseLanguage(context),
                   ),
                   item(
                     BizIcons.volume,
                     (p.yellowLight, const Color(0xFF795700)),
-                    'Voice & speech',
-                    'Read-aloud settings',
+                    tr('Voice & speech'),
+                    tr('Read-aloud settings'),
                     () => openAccessibility(context, appState),
                   ),
                 ],
               ),
-              const GroupLabel('Tools & support'),
+              GroupLabel(tr('Tools & support')),
               GroupedList(
                 children: [
                   item(
                     BizIcons.insights,
                     (p.successLight, p.success),
-                    'Business insights',
-                    'Trends, best sellers and profit',
+                    tr('Business insights'),
+                    tr('Trends, best sellers and profit'),
                     () => openInsights(context, appState),
                   ),
                   if (appState.connected)
                     item(
                       BizIcons.box,
                       (p.purpleLight, p.purple),
-                      'Import and export',
-                      'Inventory and records as CSV files',
+                      tr('Import and export'),
+                      tr('Inventory and records as CSV files'),
                       () => openData(context, appState),
                     ),
                   item(
                     BizIcons.check,
                     (p.blue, p.blueText),
-                    'Accessibility review',
-                    'WCAG checks and annotations',
+                    tr('Accessibility review'),
+                    tr('WCAG checks and annotations'),
                     () => openAccessibility(context, appState),
                   ),
                 ],
               ),
               if (appState.connected) ...[
-                const GroupLabel('Account'),
+                GroupLabel(tr('Account')),
                 GroupedList(
                   children: [
                     item(
                       BizIcons.close,
                       (p.errorLight, p.error),
-                      'Sign out',
-                      appState.user?.email ?? (appState.isGuest ? 'Guest on this phone' : appState.user?.name ?? ''),
+                      tr('Sign out'),
+                      appState.user?.email ?? (appState.isGuest ? tr('Guest on this phone') : appState.user?.name ?? ''),
                       () => _signOut(context),
                     ),
                   ],

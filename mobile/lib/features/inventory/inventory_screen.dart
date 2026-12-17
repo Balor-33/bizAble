@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../ui/latin_digits.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -11,6 +12,7 @@ import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 import '../data/data_screen.dart';
 import '../orders/order_sheet.dart';
+import '../../l10n/l10n.dart';
 
 /// Placeholder image tint per product, from the design.
 Color productTint(ProductVisual visual) => switch (visual) {
@@ -50,7 +52,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     await attempt(
       context,
       () => app.saveProduct(saved),
-      done: '${saved.name} saved.',
+      done: tr('{name} saved.', {'name': saved.name}),
     );
   }
 
@@ -68,22 +70,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return Column(
       children: [
         PageHeader(
-          title: 'Inventory',
-          subtitle: '${app.products.length} ${app.products.length == 1 ? 'product' : 'products'} · ${low.length} low stock',
+          title: tr('Inventory'),
+          subtitle: '${plural(app.products.length, '{n} product', '{n} products')} · ${tr('{n} low stock', {'n': low.length})}',
           actions: [
             if (app.connected) ...[
               BizButton(
                 label: 'CSV',
                 style: BizButtonStyle.small,
-                semanticLabel: 'Import or export products as a CSV file',
+                semanticLabel: tr('Import or export products as a CSV file'),
                 onPressed: () => openData(context, app),
               ),
               const SizedBox(width: 6),
             ],
             BizButton(
-              label: 'Add',
+              label: tr('Add'),
               icon: BizIcons.plus,
-              semanticLabel: 'Add a product',
+              semanticLabel: tr('Add a product'),
               onPressed: () => _edit(null),
             ),
           ],
@@ -98,12 +100,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
             children: [
               SearchRow(
-                hint: 'Search products',
+                hint: tr('Search products'),
                 onChanged: (value) => setState(() => _query = value),
                 onFilter: () => setState(() => _lowOnly = !_lowOnly),
                 filterLabel: _lowOnly
-                    ? 'Show all products'
-                    : 'Show only low stock products',
+                    ? tr('Show all products')
+                    : tr('Show only low stock products'),
                 filterActive: _lowOnly,
               ),
               if (low.isNotEmpty)
@@ -118,7 +120,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     child: Semantics(
                       button: true,
                       label:
-                          '${low.length} products are running low. ${_lowOnly ? 'Showing low stock only. Tap to show all.' : 'Tap to show them.'}',
+                          '${tr('{n} products are running low.', {'n': low.length})} ${_lowOnly ? tr('Showing low stock only. Tap to show all.') : tr('Tap to show them.')}',
                       excludeSemantics: true,
                       child: Row(
                         children: [
@@ -133,7 +135,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${low.length} ${low.length == 1 ? 'product is' : 'products are'} running low',
+                                  plural(low.length, '{n} product is running low', '{n} products are running low'),
                                   style: TextStyle(
                                     fontWeight: BizType.bold,
                                     fontSize: BizType.readable,
@@ -143,8 +145,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 const SizedBox(height: 2),
                                 Text(
                                   _lowOnly
-                                      ? 'Showing low stock only.'
-                                      : 'Order from your dealer to avoid missed sales.',
+                                      ? tr('Showing low stock only.')
+                                      : tr('Order from your dealer to avoid missed sales.'),
                                   style: TextStyle(
                                     color: p.muted,
                                     fontSize: BizType.readable,
@@ -168,8 +170,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 BizCard(
                   child: Text(
                     app.products.isEmpty
-                        ? 'No products yet. Tap Add to put in what you sell, or bring in a list with CSV.'
-                        : 'No matching products.',
+                        ? tr('No products yet. Tap Add to put in what you sell, or bring in a list with CSV.')
+                        : tr('No matching products.'),
                     style: TextStyle(color: p.muted),
                   ),
                 )
@@ -217,8 +219,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
 }
 
 String _stockWords(Product product) => product.tracksStock
-    ? '${product.stockLabel} in stock, ${product.isLowStock ? 'low stock' : 'in stock'}'
-    : 'a service, charged per ${product.unit}';
+    ? '${tr('{stock} in stock', {'stock': product.stockLabel})}, ${product.isLowStock ? tr('low stock') : tr('in stock')}'
+    : tr('a service, charged per {unit}', {'unit': tr(product.unit)});
 
 class _ProductCard extends StatelessWidget {
   const _ProductCard({required this.product, required this.onEdit, required this.onOrder});
@@ -238,9 +240,9 @@ class _ProductCard extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            '${product.name}, sells for ${Fmt.spokenRs(product.price)}'
-            '${product.costPrice == null ? '' : ', costs ${Fmt.spokenRs(product.costPrice!)}'}, ${_stockWords(product)}.'
-            '${product.onOrder == null ? '' : ' ${product.amountLabel(product.onOrder!)} on order.'}',
+            '${tr('{name}, sells for {price}', {'name': product.name, 'price': Fmt.spokenRs(product.price)})}'
+            '${product.costPrice == null ? '' : tr(', costs {cost}', {'cost': Fmt.spokenRs(product.costPrice!)})}, ${_stockWords(product)}.'
+            '${product.onOrder == null ? '' : tr(' {amount} on order.', {'amount': product.amountLabel(product.onOrder!)})}',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -277,7 +279,7 @@ class _ProductCard extends StatelessWidget {
                     right: 4,
                     child: Semantics(
                       button: true,
-                      label: 'Edit ${product.name}',
+                      label: tr('Edit {name}', {'name': product.name}),
                       excludeSemantics: true,
                       child: InkWell(
                         onTap: onEdit,
@@ -325,8 +327,8 @@ class _ProductCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       product.costPrice == null
-                          ? 'Sells ${Fmt.rs(product.price)} ${product.perUnit}'
-                          : 'Sells ${Fmt.rs(product.price)} · costs ${Fmt.rs(product.costPrice!)}',
+                          ? tr('Sells {price} {per}', {'price': Fmt.rs(product.price), 'per': product.perUnit})
+                          : tr('Sells {price} · costs {cost}', {'price': Fmt.rs(product.price), 'cost': Fmt.rs(product.costPrice!)}),
                       style: TextStyle(
                         color: p.muted,
                         fontSize: BizType.readable,
@@ -334,7 +336,7 @@ class _ProductCard extends StatelessWidget {
                     ),
                     if (product.margin != null)
                       Text(
-                        'Profit ${Fmt.rs(product.margin!)} ${product.perUnit}',
+                        tr('Profit {v1} {perUnit}', {'v1': Fmt.rs(product.margin!), 'perUnit': product.perUnit}),
                         style: TextStyle(
                           color: product.margin! >= 0 ? p.success : p.error,
                           fontSize: BizType.readable,
@@ -360,8 +362,8 @@ class _ProductCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             product.tracksStock
-                                ? '${product.stockLabel} in stock · ${low ? 'Low stock' : 'In stock'}'
-                                : 'Service · per ${product.unit}',
+                                ? '${tr('{stock} in stock', {'stock': product.stockLabel})} · ${low ? tr('Low stock') : tr('In stock')}'
+                                : tr('Service · per {unit}', {'unit': tr(product.unit)}),
                             style: TextStyle(
                               color: stockColor,
                               fontSize: BizType.readable,
@@ -374,7 +376,7 @@ class _ProductCard extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          '${product.amountLabel(product.onOrder!)} ordered',
+                          tr('{v1} ordered', {'v1': product.amountLabel(product.onOrder!)}),
                           style: TextStyle(color: p.muted, fontSize: BizType.readable),
                         ),
                       ),
@@ -387,12 +389,12 @@ class _ProductCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 child: BizButton(
                   label: product.suggestedOrder != null
-                      ? 'Order ${product.amountLabel(product.suggestedOrder!)}'
-                      : 'Order more',
+                      ? tr('Order {amount}', {'amount': product.amountLabel(product.suggestedOrder!)})
+                      : tr('Order more'),
                   icon: BizIcons.plus,
                   style: BizButtonStyle.small,
                   expand: true,
-                  semanticLabel: 'Order more ${product.name} from a dealer',
+                  semanticLabel: tr('Order more {name} from a dealer', {'name': product.name}),
                   onPressed: onOrder,
                 ),
               ),
@@ -453,7 +455,7 @@ class _ProductSheetState extends State<_ProductSheet> {
 
   num? get _stockValue => roundQty(num.tryParse(_stock.text.trim()));
 
-  String get _unitWord => _unit == 'pcs' ? 'items' : _unit;
+  String get _unitWord => _unit == 'pcs' ? tr('items') : tr(_unit);
 
   void _step(int by) {
     final next = (_stockValue ?? 0) + by;
@@ -508,15 +510,15 @@ class _ProductSheetState extends State<_ProductSheet> {
                     header: true,
                     child: Text(
                       _isNew
-                          ? 'Add a product'
-                          : 'Update ${widget.product!.name}',
+                          ? tr('Add a product')
+                          : tr('Update {name}', {'name': widget.product!.name}),
                       style: TextStyle(fontSize: 22, color: p.text),
                     ),
                   ),
                 ),
                 BizIconButton(
                   icon: BizIcons.close,
-                  label: 'Close',
+                  label: tr('Close'),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -524,20 +526,20 @@ class _ProductSheetState extends State<_ProductSheet> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _name,
-              decoration: const InputDecoration(labelText: 'Product name'),
+              decoration: InputDecoration(labelText: tr('Product name')),
               textCapitalization: TextCapitalization.sentences,
               validator: (v) =>
-                  (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
+                  (v ?? '').trim().isEmpty ? tr('Enter a name.') : null,
             ),
             const SizedBox(height: 12),
             if (_isNew) ...[
               DropdownButtonFormField<String>(
                 initialValue: _unit,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Counted in'),
+                decoration: InputDecoration(labelText: tr('Counted in')),
                 items: [
                   for (final (value, words) in [...stockUnits, ...serviceUnits])
-                    DropdownMenuItem(value: value, child: Text(words)),
+                    DropdownMenuItem(value: value, child: Text(tr(words))),
                 ],
                 onChanged: (value) => setState(() => _unit = value ?? 'pcs'),
               ),
@@ -550,14 +552,14 @@ class _ProductSheetState extends State<_ProductSheet> {
                   child: TextFormField(
                     controller: _price,
                     decoration: InputDecoration(
-                      labelText: _unit == 'pcs' ? 'Selling price each' : 'Selling price per $_unit',
+                      labelText: _unit == 'pcs' ? tr('Selling price each') : tr('Selling price per {unit}', {'unit': tr(_unit)}),
                       prefixText: 'रु ',
                     ),
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.digitsOnly],
                     onChanged: (_) => setState(() {}),
                     validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) <= 0
-                        ? 'Enter a price above zero.'
+                        ? tr('Enter a price above zero.')
                         : null,
                   ),
                 ),
@@ -565,13 +567,13 @@ class _ProductSheetState extends State<_ProductSheet> {
                 Expanded(
                   child: TextFormField(
                     controller: _cost,
-                    decoration: const InputDecoration(
-                      labelText: 'Cost price',
-                      helperText: 'Optional · what you pay',
+                    decoration: InputDecoration(
+                      labelText: tr('Cost price'),
+                      helperText: tr('Optional · what you pay'),
                       prefixText: 'रु ',
                     ),
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.digitsOnly],
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -589,8 +591,8 @@ class _ProductSheetState extends State<_ProductSheet> {
                     liveRegion: true,
                     child: Text(
                       margin >= 0
-                          ? 'Profit ${Fmt.rs(margin)} ${_unit == 'pcs' ? 'on each' : 'per $_unit'}${price > 0 ? ' (${(margin * 100 / price).round()}%)' : ''}'
-                          : 'You lose ${Fmt.rs(-margin)} ${_unit == 'pcs' ? 'on each' : 'per $_unit'} at this price',
+                          ? '${tr('Profit {amount}', {'amount': Fmt.rs(margin)})} ${_unit == 'pcs' ? tr('on each') : tr('per {unit}', {'unit': tr(_unit)})}${price > 0 ? ' (${L.digits('${(margin * 100 / price).round()}')}%)' : ''}'
+                          : tr('You lose {amount} {per} at this price', {'amount': Fmt.rs(-margin), 'per': _unit == 'pcs' ? tr('on each') : tr('per {unit}', {'unit': tr(_unit)})}),
                       style: TextStyle(
                         color: margin >= 0 ? p.success : p.error,
                         fontWeight: BizType.semibold,
@@ -609,7 +611,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                     padding: const EdgeInsets.only(top: 6),
                     child: BizIconButton(
                       icon: BizIcons.minus,
-                      label: 'One less in stock',
+                      label: tr('One less in stock'),
                       onPressed: (stock ?? 0) > 0 ? () => _step(-1) : null,
                     ),
                   ),
@@ -618,22 +620,22 @@ class _ProductSheetState extends State<_ProductSheet> {
                     child: TextFormField(
                       controller: _stock,
                       decoration: InputDecoration(
-                        labelText: 'In stock ($_unitWord)',
+                        labelText: tr('In stock ({_unitWord})', {'_unitWord': _unitWord}),
                         helperText: _isNew
                             ? null
-                            : 'Was ${widget.product!.stockLabel}. Type the new count.',
+                            : tr('Was {stock}. Type the new count.', {'stock': widget.product!.stockLabel}),
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      inputFormatters: [
+                      inputFormatters: [const LatinDigits(), 
                         FilteringTextInputFormatter.allow(
                           RegExp(r'^\d*\.?\d{0,3}'),
                         ),
                       ],
                       onChanged: (_) => setState(() {}),
                       validator: (v) => num.tryParse((v ?? '').trim()) == null
-                          ? 'Enter a number, such as 12 or 2.5.'
+                          ? tr('Enter a number, such as 12 or 2.5.')
                           : null,
                     ),
                   ),
@@ -642,7 +644,7 @@ class _ProductSheetState extends State<_ProductSheet> {
                     padding: const EdgeInsets.only(top: 6),
                     child: BizIconButton(
                       icon: BizIcons.plus,
-                      label: 'One more in stock',
+                      label: tr('One more in stock'),
                       onPressed: () => _step(1),
                     ),
                   ),
@@ -652,7 +654,7 @@ class _ProductSheetState extends State<_ProductSheet> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  'In stock: ${stock == null ? '–' : qtyText(stock)} $_unitWord',
+                  tr('In stock: {qty} {unit}', {'qty': stock == null ? '–' : L.digits(qtyText(stock)), 'unit': _unitWord}),
                   style: TextStyle(
                     color: p.teal,
                     fontWeight: BizType.bold,
@@ -664,15 +666,15 @@ class _ProductSheetState extends State<_ProductSheet> {
               TextFormField(
                 controller: _low,
                 decoration: InputDecoration(
-                  labelText: 'Warn me when stock is at or below ($_unitWord)',
+                  labelText: tr('Warn me when stock is at or below ({_unitWord})', {'_unitWord': _unitWord}),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
+                inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
               ),
             ],
             const SizedBox(height: 20),
             BizButton(
-              label: 'Save product',
+              label: tr('Save product'),
               icon: BizIcons.check,
               expand: true,
               onPressed: _save,

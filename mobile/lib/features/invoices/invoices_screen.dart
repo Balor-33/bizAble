@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../ui/latin_digits.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,10 +11,12 @@ import '../../data/api/api_client.dart';
 import '../../domain/invoice.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
+import '../../ui/due_date.dart';
 import '../../ui/feedback.dart';
 import '../../ui/payment_amount.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
+import '../../l10n/l10n.dart';
 
 Future<void> openInvoices(BuildContext context, AppState appState) {
   appState.speech.stop();
@@ -38,9 +41,12 @@ Future<void> openNewSaleBill(BuildContext context, AppState appState, {required 
 
 /// "Unpaid", "Paid", … as a coloured chip.
 class StatusChip extends StatelessWidget {
-  const StatusChip(this.status, {super.key, this.partPaid = false});
+  const StatusChip(this.status, {super.key, this.partPaid = false, this.overdue = false});
 
   final String status;
+
+  /// Still owed after its due date: shown as "Overdue".
+  final bool overdue;
 
   /// Some of it is paid: shown as "Part paid".
   final bool partPaid;
@@ -49,16 +55,17 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final (label, bg, fg) = switch (status) {
-      _ when partPaid => ('Part paid', p.blue, p.blueText),
-      'paid' => ('Paid', p.successLight, p.success),
-      'unpaid' => ('Unpaid', p.yellowLight, p.yellowText),
-      'pending' => ('New', p.blue, p.blueText),
-      'accepted' => ('To pay', p.yellowLight, p.yellowText),
-      'draft' => ('Draft', p.track, p.muted),
-      'rejected' => ('Rejected', p.errorLight, p.error),
-      'cancelled' => ('Cancelled', p.track, p.muted),
-      'withdrawn' => ('Withdrawn', p.track, p.muted),
-      'returned' => ('Returned', p.track, p.muted),
+      _ when overdue => (tr('Overdue'), p.errorLight, p.error),
+      _ when partPaid => (tr('Part paid'), p.blue, p.blueText),
+      'paid' => (tr('Paid'), p.successLight, p.success),
+      'unpaid' => (tr('Unpaid'), p.yellowLight, p.yellowText),
+      'pending' => (tr('New'), p.blue, p.blueText),
+      'accepted' => (tr('To pay'), p.yellowLight, p.yellowText),
+      'draft' => (tr('Draft'), p.track, p.muted),
+      'rejected' => (tr('Rejected'), p.errorLight, p.error),
+      'cancelled' => (tr('Cancelled'), p.track, p.muted),
+      'withdrawn' => (tr('Withdrawn'), p.track, p.muted),
+      'returned' => (tr('Returned'), p.track, p.muted),
       _ => (status, p.track, p.muted),
     };
     return Container(
@@ -75,10 +82,7 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-String _date(DateTime d) {
-  final l = d.toLocal();
-  return '${Fmt.month(l)} ${l.day}, ${l.year}';
-}
+String _date(DateTime d) => Fmt.date(d.toLocal());
 
 /// One invoice or bill in a list.
 class InvoiceTile extends StatelessWidget {
@@ -108,7 +112,7 @@ class InvoiceTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${invoice.title} · ${_date(invoice.date)}',
+                  tr('{title} · {v2}', {'title': invoice.title, 'v2': _date(invoice.date)}),
                   style: TextStyle(color: p.muted, fontSize: BizType.readable),
                 ),
               ],
@@ -127,7 +131,7 @@ class InvoiceTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              StatusChip(invoice.status, partPaid: invoice.isPartPaid),
+              StatusChip(invoice.status, partPaid: invoice.isPartPaid, overdue: invoice.isOverdue),
             ],
           ),
         ],
@@ -197,38 +201,38 @@ class InvoiceLines extends StatelessWidget {
               l.description,
               Fmt.paisa(l.lineTotalPaisa),
               detail:
-                  '${Fmt.qty(l.quantity)} ${l.unit} × ${Fmt.paisa(l.ratePaisa)}'
-                  '${l.returnedQuantity == '0' ? '' : ' · ${Fmt.qty(l.returnedQuantity)} ${l.unit} returned'}',
+                  '${Fmt.qty(l.quantity)} ${tr(l.unit)} × ${Fmt.paisa(l.ratePaisa)}'
+                  '${l.returnedQuantity == '0' ? '' : ' · ${tr('{qty} {unit} returned', {'qty': Fmt.qty(l.returnedQuantity), 'unit': tr(l.unit)})}'}',
             ),
           Divider(color: p.border),
           if (invoice.discountPaisa > 0) ...[
-            row('Subtotal', Fmt.paisa(invoice.subtotalPaisa)),
+            row(tr('Subtotal'), Fmt.paisa(invoice.subtotalPaisa)),
             row(
               invoice.discount?.type == 'percent'
-                  ? 'Discount (${Fmt.qty(invoice.discount!.value ?? '0')}%)'
-                  : 'Discount',
+                  ? tr('Discount ({pct}%)', {'pct': Fmt.qty(invoice.discount!.value ?? '0')})
+                  : tr('Discount'),
               '− ${Fmt.paisa(invoice.discountPaisa)}',
             ),
           ],
           row(
-            'Total',
+            tr('Total'),
             Fmt.paisa(invoice.totalPaisa),
             strong: invoice.returnedPaisa == 0,
           ),
           if (invoice.returnedPaisa > 0) ...[
-            row('Returned', '− ${Fmt.paisa(invoice.returnedPaisa)}'),
+            row(tr('Returned'), '− ${Fmt.paisa(invoice.returnedPaisa)}'),
             if (!invoice.isPartPaid)
               row(
                 const {'unpaid', 'accepted'}.contains(invoice.status)
-                    ? 'Still to pay'
-                    : 'After returns',
+                    ? tr('Still to pay')
+                    : tr('After returns'),
                 Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa),
                 strong: true,
               ),
           ],
           if (invoice.isPartPaid) ...[
-            row('Paid so far', '− ${Fmt.paisa(invoice.paidPaisa)}'),
-            row('Still to pay', Fmt.paisa(invoice.amountDuePaisa), strong: true),
+            row(tr('Paid so far'), '− ${Fmt.paisa(invoice.paidPaisa)}'),
+            row(tr('Still to pay'), Fmt.paisa(invoice.amountDuePaisa), strong: true),
           ],
         ],
       ),
@@ -254,7 +258,7 @@ class _Empty extends StatelessWidget {
 
 // ------------------------------------------------------------------ List --
 
-enum _Filter { unpaid, paid, all }
+enum _Filter { unpaid, overdue, paid, all }
 
 class InvoicesScreen extends StatefulWidget {
   const InvoicesScreen({super.key, required this.appState});
@@ -281,8 +285,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   Future<void> _load() async {
     try {
       final list = await app.backend!.invoices.invoices(
+        overdue: _filter == _Filter.overdue,
         status: switch (_filter) {
-          _Filter.unpaid => 'unpaid',
+          _Filter.unpaid || _Filter.overdue => 'unpaid',
           _Filter.paid => 'paid',
           _Filter.all => null,
         },
@@ -321,43 +326,44 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return BizScaffold(
       appState: app,
       summary:
-          'Invoices. ${invoices == null ? 'Loading.' : '${invoices.length} shown.'}',
+          '${tr('Invoices.')} ${invoices == null ? tr('Loading.') : tr('{n} shown.', {'n': invoices.length})}',
       body: Column(
         children: [
           PageHeader(
-            title: 'Invoices',
-            subtitle: 'Bills you send to customers',
+            title: tr('Invoices'),
+            subtitle: tr('Bills you send to customers'),
             onBack: () => Navigator.of(context).pop(),
             actions: [
               BizButton(
-                label: 'Cash sale',
+                label: tr('Cash sale'),
                 style: BizButtonStyle.small,
-                semanticLabel: 'New cash sale, paid now',
+                semanticLabel: tr('New cash sale, paid now'),
                 onPressed: () => _create(cashSale: true),
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: 6),
               BizButton(
-                label: 'New',
+                label: tr('New'),
                 icon: BizIcons.plus,
                 style: BizButtonStyle.small,
-                semanticLabel: 'New invoice',
+                semanticLabel: tr('New invoice'),
                 onPressed: _create,
               ),
             ],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               BizSpacing.page,
               14,
               BizSpacing.page,
               0,
             ),
             child: Segmented<_Filter>(
-              label: 'Show',
-              options: const [
-                (_Filter.unpaid, 'Unpaid'),
-                (_Filter.paid, 'Paid'),
-                (_Filter.all, 'All'),
+              label: tr('Show'),
+              options: [
+                (_Filter.unpaid, tr('Unpaid')),
+                (_Filter.overdue, tr('Overdue')),
+                (_Filter.paid, tr('Paid')),
+                (_Filter.all, tr('All')),
               ],
               selected: _filter,
               onChanged: (f) {
@@ -388,8 +394,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else if (invoices.isEmpty)
-                    const _Empty(
-                      'No invoices here yet. Tap New to bill a customer.',
+                    _Empty(
+                      tr('No invoices here yet. Tap New to bill a customer.'),
                     )
                   else
                     for (final invoice in invoices) ...[
@@ -430,6 +436,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   final _phone = TextEditingController();
   final _discount = TextEditingController();
   final _note = TextEditingController();
+  DateTime _dueOn = DueDateField.defaultDue;
   final List<InvoiceLineDraft> _lines = [];
   bool _saving = false;
 
@@ -475,6 +482,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
             ? null
             : Discount(type: 'percent', value: percent),
         note: _note.text,
+        dueOn: widget.cashSale ? null : _dueOn,
       ),
     );
     if (!mounted) return;
@@ -488,15 +496,15 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     String? required(String? v) =>
-        v == null || v.trim().isEmpty ? 'Please fill this in' : null;
+        v == null || v.trim().isEmpty ? tr('Please fill this in') : null;
     return BizScaffold(
       appState: app,
-      summary: '${widget.cashSale ? 'Cash sale' : 'New invoice'}. Total ${Fmt.paisa(_subtotal - _discountPaisa)}.',
+      summary: '${widget.cashSale ? tr('Cash sale') : tr('New invoice')}. ${tr('Total {amount}.', {'amount': Fmt.paisa(_subtotal - _discountPaisa)})}',
       body: Column(
         children: [
           PageHeader(
-            title: widget.cashSale ? 'Cash sale' : 'New invoice',
-            subtitle: widget.cashSale ? 'Paid now in cash · a bill for the customer' : 'Customer, items and total',
+            title: widget.cashSale ? tr('Cash sale') : tr('New invoice'),
+            subtitle: widget.cashSale ? tr('Paid now in cash · a bill for the customer') : tr('Customer, items and total'),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -513,16 +521,16 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   if (app.products.isEmpty)
                     BizCard(
                       child: Text(
-                        'Add your products in Inventory first. Bills are made from what you have in stock.',
+                        tr('Add your products in Inventory first. Bills are made from what you have in stock.'),
                         style: TextStyle(color: p.muted, fontSize: BizType.readable),
                       ),
                     ),
-                  const GroupLabel('Customer'),
+                  GroupLabel(tr('Customer')),
                   TextFormField(
                     controller: _customer,
                     textCapitalization: TextCapitalization.words,
                     decoration: InputDecoration(
-                      labelText: widget.cashSale ? 'Customer name (optional)' : 'Customer name',
+                      labelText: widget.cashSale ? tr('Customer name (optional)') : tr('Customer name'),
                     ),
                     validator: widget.cashSale ? null : required,
                   ),
@@ -531,13 +539,14 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     TextFormField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Mobile number (optional)',
+                      inputFormatters: const [LatinDigits()],
+                      decoration: InputDecoration(
+                        labelText: tr('Mobile number (optional)'),
                         hintText: '98XXXXXXXX',
                       ),
                     ),
                   ],
-                  const GroupLabel('Items'),
+                  GroupLabel(tr('Items')),
                   for (final (i, line) in _lines.indexed) ...[
                     _LineEditor(
                       key: ObjectKey(line),
@@ -553,36 +562,44 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: BizTextButton(
-                      label: 'Add another item',
+                      label: tr('Add another item'),
                       icon: BizIcons.plus,
                       onPressed: _addLine,
                     ),
                   ),
-                  const GroupLabel('Discount and note'),
+                  GroupLabel(tr('Discount and note')),
                   TextFormField(
                     controller: _discount,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'Discount % (optional)',
+                    inputFormatters: const [LatinDigits()],
+                    decoration: InputDecoration(
+                      labelText: tr('Discount % (optional)'),
                     ),
                     onChanged: (_) => setState(() {}),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) return null;
                       final d = double.tryParse(v.trim());
                       return d == null || d < 0 || d > 100
-                          ? 'Enter 0 to 100'
+                          ? tr('Enter 0 to 100')
                           : null;
                     },
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
                     controller: _note,
-                    decoration: const InputDecoration(
-                      labelText: 'Note (optional)',
+                    decoration: InputDecoration(
+                      labelText: tr('Note (optional)'),
                     ),
                   ),
+                  if (!widget.cashSale) ...[
+                    GroupLabel(tr('When to pay')),
+                    DueDateField(
+                      value: _dueOn,
+                      onChanged: (d) => setState(() => _dueOn = d),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   BizCard(
                     color: p.tealLight,
@@ -590,7 +607,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Total',
+                            tr('Total'),
                             style: TextStyle(
                               fontWeight: BizType.bold,
                               fontSize: BizType.body,
@@ -612,10 +629,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   const SizedBox(height: 14),
                   BizButton(
                     label: _saving
-                        ? 'Saving…'
+                        ? tr('Saving…')
                         : widget.cashSale
-                        ? 'Record cash sale'
-                        : 'Save and send invoice',
+                        ? tr('Record cash sale')
+                        : tr('Save and send invoice'),
                     icon: BizIcons.check,
                     expand: true,
                     onPressed: _saving || app.products.isEmpty ? null : _save,
@@ -653,7 +670,7 @@ class _LineEditorState extends State<_LineEditor> {
   late final _rate = TextEditingController(
     text: widget.line.ratePaisa == null
         ? ''
-        : Fmt.qty((widget.line.ratePaisa! / 100).toStringAsFixed(2)),
+        : Fmt.trimZeros((widget.line.ratePaisa! / 100).toStringAsFixed(2)),
   );
 
   InvoiceLineDraft get line => widget.line;
@@ -681,10 +698,10 @@ class _LineEditorState extends State<_LineEditor> {
 
   String? _quantityError(String? v) {
     final q = double.tryParse(v?.trim() ?? '') ?? 0;
-    if (q <= 0) return 'Above 0';
+    if (q <= 0) return tr('Above 0');
     final product = _product;
     if (product != null && product.tracksStock && q > product.stock) {
-      return product.stock <= 0 ? 'None in stock' : 'Only ${product.stockLabel}';
+      return product.stock <= 0 ? tr('None in stock') : tr('Only {stock}', {'stock': product.stockLabel});
     }
     return null;
   }
@@ -700,28 +717,28 @@ class _LineEditorState extends State<_LineEditor> {
                 child: DropdownButtonFormField<String>(
                   initialValue: line.productId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Item'),
-                  hint: const Text('Choose a product'),
+                  decoration: InputDecoration(labelText: tr('Item')),
+                  hint: Text(tr('Choose a product')),
                   items: [
                     for (final product in widget.products)
                       DropdownMenuItem(
                         value: product.id,
                         child: Text(
                           product.tracksStock
-                              ? '${product.name} · ${Fmt.rs(product.price)} · ${product.stockLabel} left'
+                              ? '${product.name} · ${Fmt.rs(product.price)} · ${tr('{stock} left', {'stock': product.stockLabel})}'
                               : '${product.name} · ${Fmt.rs(product.price)}',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                   ],
-                  validator: (v) => v == null ? 'Choose a product' : null,
+                  validator: (v) => v == null ? tr('Choose a product') : null,
                   onChanged: _pick,
                 ),
               ),
               if (widget.onRemove != null)
                 BizIconButton(
                   icon: BizIcons.close,
-                  label: 'Remove this item',
+                  label: tr('Remove this item'),
                   size: 44,
                   bordered: false,
                   onPressed: widget.onRemove!,
@@ -737,8 +754,9 @@ class _LineEditorState extends State<_LineEditor> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
+                  inputFormatters: const [LatinDigits()],
                   decoration: InputDecoration(
-                    labelText: 'Quantity (${line.unit})',
+                    labelText: tr('Quantity ({unit})', {'unit': tr(line.unit)}),
                   ),
                   onChanged: (v) {
                     line.quantity = v.trim();
@@ -755,8 +773,9 @@ class _LineEditorState extends State<_LineEditor> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Price each (रु)',
+                  inputFormatters: const [LatinDigits()],
+                  decoration: InputDecoration(
+                    labelText: tr('Price each (रु)'),
                   ),
                   onChanged: (v) {
                     final rupees = double.tryParse(v.trim());
@@ -766,7 +785,7 @@ class _LineEditorState extends State<_LineEditor> {
                     widget.onChanged();
                   },
                   validator: (v) => double.tryParse(v?.trim() ?? '') == null
-                      ? 'Enter a price'
+                      ? tr('Enter a price')
                       : null,
                 ),
               ),
@@ -835,7 +854,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     await SharePlus.instance.share(
       ShareParams(
         text: shared.text,
-        subject: '${_invoice.status == 'paid' ? 'Receipt' : 'Invoice'} ${_invoice.title}',
+        subject: '${_invoice.status == 'paid' ? tr('Receipt') : tr('Invoice')} ${_invoice.title}',
       ),
     );
   }
@@ -843,7 +862,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   Future<void> _sendToMessenger() => attempt(
     context,
     () => app.backend!.invoices.share(_invoice.id, demoMessenger: true),
-    done: 'Sent to ${_invoice.party.name} in the demo messenger.',
+    done: tr('Sent to {name} in the demo messenger.', {'name': _invoice.party.name}),
   );
 
   Future<void> _return() async {
@@ -855,8 +874,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       SnackBar(
         content: Text(
           saved.customerMessaged
-              ? 'Return saved. ${_invoice.party.name} was told in the demo messenger.'
-              : 'Return saved.',
+              ? tr('Return saved. {name} was told in the demo messenger.', {'name': _invoice.party.name})
+              : tr('Return saved.'),
         ),
         // With an action a snack bar stays until closed and holds back later ones.
         persist: false,
@@ -864,15 +883,24 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         action: text == null
             ? null
             : SnackBarAction(
-                label: 'Share message',
+                label: tr('Share message'),
                 onPressed: () => SharePlus.instance.share(
                   ShareParams(
                     text: text,
-                    subject: 'Return on ${_invoice.title}',
+                    subject: tr('Return on {title}', {'title': _invoice.title}),
                   ),
                 ),
               ),
       ),
+    );
+  }
+
+  Future<void> _changeDue() async {
+    final picked = await pickDueDate(context, _invoice.dueOn ?? DueDateField.defaultDue);
+    if (picked == null || !mounted) return;
+    await _do(
+      () => app.backend!.invoices.setDueDate(_invoice.id, picked),
+      tr('Pay by {date}.', {'date': Fmt.date(picked)}),
     );
   }
 
@@ -890,7 +918,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('Not now'),
+            child: Text(tr('Not now')),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(true),
@@ -911,8 +939,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     return BizScaffold(
       appState: app,
       summary:
-          'Invoice ${invoice.title} for ${invoice.party.name}, '
-          '${Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa)}, ${invoice.status}.',
+          tr('Invoice {title} for {name}, {v3}, {status}.', {'title': invoice.title, 'name': invoice.party.name, 'v3': Fmt.paisa(invoice.totalPaisa - invoice.returnedPaisa), 'status': invoice.status}),
       body: Column(
         children: [
           PageHeader(
@@ -933,7 +960,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 children: [
                   Row(
                     children: [
-                      StatusChip(invoice.status, partPaid: invoice.isPartPaid),
+                      StatusChip(invoice.status, partPaid: invoice.isPartPaid, overdue: invoice.isOverdue),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -941,8 +968,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                             _date(invoice.date),
                             if (invoice.party.phone != null)
                               invoice.party.phone!,
+                            if (unpaid && invoice.dueOn != null)
+                              dueText(invoice.dueOn, invoice.overdueDays),
                             if (invoice.paidAt != null)
-                              'paid ${_date(invoice.paidAt!)}${invoice.paymentMethod == null ? '' : ' by ${invoice.paymentMethod == 'esewa' ? 'eSewa' : invoice.paymentMethod}'}',
+                              invoice.paymentMethod == null
+                                  ? tr('paid {date}', {'date': _date(invoice.paidAt!)})
+                                  : tr('paid {date} by {method}', {
+                                      'date': _date(invoice.paidAt!),
+                                      'method': invoice.paymentMethod == 'esewa' ? 'eSewa' : tr('Cash'),
+                                    }),
                           ].join(' · '),
                           style: TextStyle(
                             color: p.muted,
@@ -963,13 +997,41 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   ],
                   if (invoice.returns.isNotEmpty)
                     ReturnHistory(invoice: invoice, bill: false),
+                  if (unpaid && invoice.amountDuePaisa > 0) ...[
+                    const SizedBox(height: 12),
+                    BizCard(
+                      color: invoice.isOverdue ? p.errorLight : null,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              invoice.isOverdue
+                                  ? '${dueText(invoice.dueOn, invoice.overdueDays)} (${tr('was due {date}', {'date': _date(invoice.dueOn!)})})'
+                                  : invoice.dueOn == null
+                                  ? tr('No day set to pay by')
+                                  : dueText(invoice.dueOn, 0),
+                              style: TextStyle(
+                                fontWeight: BizType.bold,
+                                fontSize: BizType.readable,
+                                color: invoice.isOverdue ? p.error : p.text,
+                              ),
+                            ),
+                          ),
+                          BizTextButton(
+                            label: tr('Change'),
+                            onPressed: _working ? null : _changeDue,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (unpaid && invoice.payUrl != null) ...[
-                    const GroupLabel('Pay with eSewa'),
+                    GroupLabel(tr('Pay with eSewa')),
                     BizCard(
                       child: Column(
                         children: [
                           Semantics(
-                            label: 'QR code for the pay page',
+                            label: tr('QR code for the pay page'),
                             child: QrImageView(
                               data: invoice.payUrl!,
                               size: 210,
@@ -978,7 +1040,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'The customer scans this, or opens the link you share, to pay with eSewa.',
+                            tr('The customer scans this, or opens the link you share, to pay with eSewa.'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: p.muted,
@@ -992,7 +1054,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   const SizedBox(height: 16),
                   if (invoice.canReturn) ...[
                     BizButton(
-                      label: 'Customer returned items',
+                      label: tr('Customer returned items'),
                       icon: BizIcons.arrow,
                       style: BizButtonStyle.secondary,
                       expand: true,
@@ -1002,29 +1064,29 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   ],
                   if (invoice.status == 'draft')
                     BizButton(
-                      label: 'Send this invoice',
+                      label: tr('Send this invoice'),
                       icon: BizIcons.send,
                       expand: true,
                       onPressed: _working
                           ? null
                           : () => _do(
                               () => api.issue(invoice.id),
-                              'Invoice sent.',
+                              tr('Invoice sent.'),
                             ),
                     ),
                   if (invoice.status == 'paid') ...[
                     BizButton(
-                      label: 'Share receipt',
+                      label: tr('Share receipt'),
                       icon: BizIcons.send,
                       expand: true,
-                      semanticLabel: 'Share the receipt with the customer',
+                      semanticLabel: tr('Share the receipt with the customer'),
                       onPressed: _working ? null : _share,
                     ),
                     const SizedBox(height: 10),
                   ],
                   if (unpaid) ...[
                     BizButton(
-                      label: 'Share pay link',
+                      label: tr('Share pay link'),
                       icon: BizIcons.send,
                       expand: true,
                       onPressed: _working ? null : _share,
@@ -1032,7 +1094,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     if (invoice.party.phone != null) ...[
                       const SizedBox(height: 10),
                       BizButton(
-                        label: 'Send to demo messenger',
+                        label: tr('Send to demo messenger'),
                         style: BizButtonStyle.secondary,
                         expand: true,
                         onPressed: _working ? null : _sendToMessenger,
@@ -1040,7 +1102,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     ],
                     const SizedBox(height: 10),
                     BizButton(
-                      label: 'Record cash payment',
+                      label: tr('Record cash payment'),
                       icon: BizIcons.check,
                       style: BizButtonStyle.secondary,
                       expand: true,
@@ -1049,31 +1111,49 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           : () async {
                               final amount = await askPaymentAmount(
                                 context,
-                                title: 'Cash from ${invoice.party.name}',
+                                title: tr('Cash from {name}', {'name': invoice.party.name}),
                                 duePaisa: invoice.amountDuePaisa,
                               );
-                              if (amount == null) return;
+                              if (amount == null || !context.mounted) return;
                               final all = amount == invoice.amountDuePaisa;
-                              await _do(
-                                () => api.markPaid(invoice.id, amountPaisa: all ? null : amount),
-                                all ? 'Paid in full.' : '${Fmt.paisa(amount)} received.',
+                              setState(() => _working = true);
+                              final saved = await savePayment(
+                                context,
+                                app,
+                                path: '/invoices/${invoice.id}/mark-paid',
+                                body: {'method': 'cash', if (!all) 'amountPaisa': amount},
+                                description: tr('Cash {amount} from {name} for {number}', {
+                                  'amount': Fmt.paisa(amount),
+                                  'name': invoice.party.name,
+                                  'number': invoice.title,
+                                }),
+                                amountPaisa: amount,
+                                moneyIn: true,
+                                done: all ? tr('Paid in full.') : tr('{amount} received.', {'amount': Fmt.paisa(amount)}),
                               );
+                              if (!mounted) return;
+                              setState(() {
+                                _working = false;
+                                final data = saved?.data;
+                                if (data != null) _invoice = Invoice.fromJson(data);
+                              });
+                              if (saved?.data != null) app.refresh();
                             },
                     ),
                     const SizedBox(height: 4),
                     if (!invoice.isPartPaid) BizButton(
-                      label: 'Cancel invoice',
+                      label: tr('Cancel invoice'),
                       style: BizButtonStyle.danger,
                       expand: true,
                       onPressed: _working
                           ? null
                           : () => _confirm(
-                              'Cancel this invoice?',
-                              'Its items go back into stock and the pay link stops working.',
-                              'Cancel invoice',
+                              tr('Cancel this invoice?'),
+                              tr('Its items go back into stock and the pay link stops working.'),
+                              tr('Cancel invoice'),
                               () => _do(
                                 () => api.cancel(invoice.id),
-                                'Invoice cancelled.',
+                                tr('Invoice cancelled.'),
                               ),
                             ),
                     ),

@@ -17,7 +17,7 @@ async def test_cost_price_and_purchases_into_stock(client, owner):
     r = await client.patch(f"/v1/products/{rice['id']}", json={"costPricePaisa": 12500}, headers=owner)
     assert r.json()["costPricePaisa"] == 12500
 
-    # Buying 10 kg at Rs 118 puts stock in and sets the cost price.
+    # Buying 10 kg at Rs 118 puts stock in; the cost becomes the average with the 5 kg at Rs 125.
     r = await client.post("/v1/transactions", headers=owner, json={
         "type": "expense", "category": "Stock purchase", "description": "10 kg Rice", "amountPaisa": 118000,
         "productId": rice["id"], "quantity": "10", "unitPricePaisa": 11800, "paymentMethod": "Cash"})
@@ -25,14 +25,14 @@ async def test_cost_price_and_purchases_into_stock(client, owner):
     purchase = r.json()["transaction"]
     assert purchase["unit"] == "kg" and purchase["productId"] == rice["id"]
     p = await product(client, owner, rice)
-    assert p["stock"] == "15" and p["costPricePaisa"] == 11800
+    assert p["stock"] == "15" and p["costPricePaisa"] == 12033
 
-    # Without a unit price, the cost is the amount over the quantity.
+    # Without a unit price, the unit cost is the amount over the quantity: 4 kg at Rs 125.
     await client.post("/v1/transactions", headers=owner, json={
         "type": "expense", "category": "Stock purchase", "description": "Rice", "amountPaisa": 50000,
         "productId": rice["id"], "quantity": "4"})
     p = await product(client, owner, rice)
-    assert p["stock"] == "19" and p["costPricePaisa"] == 12500
+    assert p["stock"] == "19" and p["costPricePaisa"] == 12131
 
     # Deleting the purchase takes its stock back out.
     assert (await client.delete(f"/v1/transactions/{purchase['id']}", headers=owner)).status_code == 204

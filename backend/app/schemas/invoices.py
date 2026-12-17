@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -63,6 +64,8 @@ class InvoiceIn(CamelModel):
     allow_negative_stock: bool = False
     # Paid on the spot in cash: issued and marked paid at once; the customer is optional.
     cash_sale: bool = False
+    # The day it should be paid by; left out, 30 days after it is issued.
+    due_on: date | None = None
 
     @model_validator(mode="after")
     def _one_customer(self):
@@ -79,6 +82,8 @@ class InvoicePatch(CamelModel):
     lines: list[LineIn] | None = Field(default=None, min_length=1, max_length=100)
     discount: DiscountIn | None = None
     note: str | None = Field(default=None, max_length=500)
+    # The only change an issued, unpaid invoice takes.
+    due_on: date | None = None
 
 
 class IssueIn(CamelModel):
@@ -161,6 +166,8 @@ class InvoiceOut(OutModel):
     returns: list[ReturnOut] = []
     note: str | None
     issued_at: str | None
+    due_on: str | None = None           # YYYY-MM-DD: should be paid by this day
+    overdue_days: int = 0               # days past due_on while still owed
     paid_at: str | None
     cancelled_at: str | None = None
     decided_at: str | None = None

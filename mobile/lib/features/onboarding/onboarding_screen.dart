@@ -9,6 +9,7 @@ import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Three-step welcome: language, accessibility presets, then sign up or
 /// continue as a guest with the sample business.
@@ -46,15 +47,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   String get _stepSpeech => [
-    'Welcome to BizAble. Choose a language and continue.',
-    'Choose your accessibility presets. You can combine High Contrast, Voice Assisted, and Simplified.',
+    tr('Welcome to BizAble. Choose a language and continue.'),
+    tr('Choose your accessibility presets. You can combine High Contrast, Voice Assisted, and Simplified.'),
     app.needsBusiness
-        ? 'Tell us about your business: its name, your name, and where it is.'
+        ? tr('Tell us about your business: its name, your name, and where it is.')
         : app.connected
-        ? 'Your setup uses ${app.presetSummary}. Sign in with Google to keep your records '
-              'and send invoices, or continue as a guest to set up your shop on this phone.'
-        : 'Your setup uses ${app.presetSummary}. Google sign-up is not connected. '
+        ? tr('Your setup uses {presets}. Sign in with Google to keep your records '
+              'and send invoices, or continue as a guest to set up your shop on this phone.',
+              {'presets': app.presetSummary})
+        : tr('Your setup uses {presets}. Google sign-up is not connected. '
               'Choose Continue as guest to explore the sample dashboard without an account.',
+              {'presets': app.presetSummary}),
   ][_step];
 
   @override
@@ -98,7 +101,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           const SizedBox(width: 10),
                           Flexible(
                             child: Text(
-                              'BizAble',
+                              tr('BizAble'),
                               style: TextStyle(
                                 color: p.teal,
                                 fontSize: 21,
@@ -109,7 +112,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              'Step ${_step + 1} of 3',
+                              tr('Step {v1} of 3', {'v1': _step + 1}),
                               textAlign: TextAlign.right,
                               style: TextStyle(
                                 color: p.muted,
@@ -123,8 +126,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 20, bottom: 28),
                         child: Semantics(
-                          label: 'Progress',
-                          value: 'Step ${_step + 1} of 3',
+                          label: tr('Progress'),
+                          value: tr('Step {n} of 3', {'n': _step + 1}),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(3),
                             child: SizedBox(
@@ -149,7 +152,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: BizTextButton(
-                              label: 'Read this step aloud',
+                              label: tr('Read this step aloud'),
                               icon: BizIcons.speaker,
                               onPressed: () => app.speak(_stepSpeech),
                             ),
@@ -172,7 +175,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         children: [
                           if (_step > 0 && !app.busy)
                             BizButton(
-                              label: 'Back',
+                              label: tr('Back'),
                               style: BizButtonStyle.ghost,
                               onPressed: () => _go(_step - 1),
                             ),
@@ -180,7 +183,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           if (_step < 2)
                             Expanded(
                               child: BizButton(
-                                label: 'Continue',
+                                label: tr('Continue'),
                                 trailingIcon: BizIcons.arrow,
                                 expand: true,
                                 onPressed: () => _go(_step + 1),
@@ -231,13 +234,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   List<Widget> _languageStep(BuildContext context) => [
     if (!app.simple) const _WelcomeArt(),
     ..._intro(
-      'Your business, your way',
-      'Built to help you work independently',
-      'Manage sales, inventory, and business decisions with an AI assistant that adapts to you.',
+      tr('Your business, your way'),
+      tr('Built to help you work independently'),
+      tr('Manage sales, inventory, and business decisions with an AI assistant that adapts to you.'),
     ),
     Semantics(
       container: true,
-      label: 'Choose language',
+      label: tr('Choose language'),
       child: Column(
         children: [
           for (final language in AppLanguage.values)
@@ -257,9 +260,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _presetStep(BuildContext context) => [
     ..._intro(
-      'Make BizAble yours',
-      'How would you like to use the app?',
-      'Combine optional presets or keep the Standard experience. Changes apply as you choose.',
+      tr('Make BizAble yours'),
+      tr('How would you like to use the app?'),
+      tr('Combine optional presets or keep the Standard experience. Changes apply as you choose.'),
     ),
     PresetOptions(appState: app),
   ];
@@ -287,11 +290,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Your setup',
+                  tr('Your setup'),
                   style: TextStyle(fontWeight: BizType.bold, color: p.teal, fontSize: BizType.body),
                 ),
                 Text(
-                  '${app.language.label} · ${app.presetSummary}',
+                  tr('{label} · {presetSummary}', {'label': app.language.label, 'presetSummary': app.presetSummary}),
                   style: TextStyle(color: p.muted, fontSize: BizType.body),
                 ),
               ],
@@ -309,14 +312,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final google = app.backend!.auth.googleAvailable;
     return [
       ..._intro(
-        'Ready for you',
-        'Get started with BizAble',
-        'Sign in with Google to keep your records safe and send invoices. '
-            'Or start as a guest on this phone.',
+        tr('Ready for you'),
+        tr('Get started with BizAble'),
+        tr('Sign in with Google to keep your records safe and send invoices. '
+            'Or start as a guest on this phone.'),
       ),
       if (google) ...[
         BizButton(
-          label: 'Sign in with Google',
+          label: tr('Sign in with Google'),
           icon: BizIcons.profile,
           trailingIcon: BizIcons.arrow,
           expand: true,
@@ -325,7 +328,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 12),
       ],
       BizButton(
-        label: 'Continue as guest',
+        label: tr('Continue as guest'),
         style: google ? BizButtonStyle.secondary : BizButtonStyle.primary,
         icon: BizIcons.profile,
         expand: true,
@@ -333,22 +336,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
       const SizedBox(height: 12),
       Text(
-        'As a guest you set up your own shop on this phone. Sign in with Google '
-        'later to keep it, send invoices and receive bills from dealers.',
+        tr('As a guest you set up your own shop on this phone. Sign in with Google later to keep it, send invoices and receive bills from dealers.'),
         style: TextStyle(color: p.muted, fontSize: BizType.body),
       ),
       if (ApiConfig.devLogin) ...[
         const SizedBox(height: 18),
-        GroupLabel('Developer sign-in (local server only)'),
+        GroupLabel(tr('Developer sign-in (local server only)')),
         const SizedBox(height: 8),
         TextField(
           controller: _devEmail,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email'),
+          decoration: InputDecoration(labelText: tr('Email')),
         ),
         const SizedBox(height: 8),
         BizButton(
-          label: 'Sign in with this email',
+          label: tr('Sign in with this email'),
           style: BizButtonStyle.small,
           onPressed: busy
               ? null
@@ -368,12 +370,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   List<Widget> _businessStep(BuildContext context) {
     final p = context.palette;
     String? required(String? v) =>
-        v == null || v.trim().isEmpty ? 'Please fill this in' : null;
+        v == null || v.trim().isEmpty ? tr('Please fill this in') : null;
     return [
       ..._intro(
-        'Almost done',
-        'About your business',
-        'This shows on your invoices and dashboard. You can change it later in Profile.',
+        tr('Almost done'),
+        tr('About your business'),
+        tr('This shows on your invoices and dashboard. You can change it later in Profile.'),
       ),
       Form(
         key: _businessForm,
@@ -382,28 +384,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             TextFormField(
               controller: _businessName,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Business name', hintText: 'Sarita Handicrafts'),
+              decoration: InputDecoration(labelText: tr('Business name'), hintText: tr('Sarita Handicrafts')),
               validator: required,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _ownerName,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Your name'),
+              decoration: InputDecoration(labelText: tr('Your name')),
               validator: required,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _location,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Location', hintText: 'Pokhara, Nepal'),
+              decoration: InputDecoration(labelText: tr('Location'), hintText: tr('Pokhara, Nepal')),
             ),
           ],
         ),
       ),
       const SizedBox(height: 18),
       BizButton(
-        label: 'Open my dashboard',
+        label: tr('Open my dashboard'),
         trailingIcon: BizIcons.arrow,
         expand: true,
         onPressed: app.busy
@@ -430,9 +432,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final p = context.palette;
     return [
       ..._intro(
-        'Ready for you',
-        'Get started with BizAble',
-        'Explore the app now with guest access. Google sign-up isn’t connected in this prototype.',
+        tr('Ready for you'),
+        tr('Get started with BizAble'),
+        tr('Explore the app now with guest access. Google sign-up isn’t connected in this prototype.'),
       ),
       BizCard(
         padding: EdgeInsets.zero,
@@ -458,7 +460,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             title: Text(
-              'Sign up with Google',
+              tr('Sign up with Google'),
               style: TextStyle(
                 fontWeight: BizType.semibold,
                 fontSize: BizType.body,
@@ -470,8 +472,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             children: [
               Text(
-                'Google sign-up isn’t connected in this prototype. No information '
-                'is sent to Google. You can still continue as a guest.',
+                tr('Google sign-up isn’t connected in this prototype. No information is sent to Google. You can still continue as a guest.'),
                 style: TextStyle(color: p.muted, fontSize: BizType.body),
               ),
             ],
@@ -480,7 +481,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
       const SizedBox(height: 12),
       BizButton(
-        label: 'Continue as guest',
+        label: tr('Continue as guest'),
         icon: BizIcons.profile,
         trailingIcon: BizIcons.arrow,
         expand: true,
@@ -491,8 +492,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
       const SizedBox(height: 12),
       Text(
-        'Guest access opens the dashboard with sample data for this session. '
-        'No account is created.',
+        tr('Guest access opens the dashboard with sample data for this session. No account is created.'),
         style: TextStyle(color: p.muted, fontSize: BizType.body),
       ),
       const SizedBox(height: 18),
@@ -512,7 +512,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Your setup',
+                    tr('Your setup'),
                     style: TextStyle(
                       fontWeight: BizType.bold,
                       color: p.teal,
@@ -520,7 +520,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                   Text(
-                    '${app.language.label} · ${app.presetSummary}',
+                    tr('{label} · {presetSummary}', {'label': app.language.label, 'presetSummary': app.presetSummary}),
                     style: TextStyle(color: p.muted, fontSize: BizType.body),
                   ),
                 ],

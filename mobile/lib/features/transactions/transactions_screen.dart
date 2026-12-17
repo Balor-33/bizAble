@@ -11,6 +11,7 @@ import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
+import '../../l10n/l10n.dart';
 
 enum _Kind { all, sales, purchases }
 
@@ -50,7 +51,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       _Period.all => null,
       _Period.today => today,
       _Period.week => today.subtract(const Duration(days: 6)),
-      _Period.month => DateTime(today.year, today.month),
+      _Period.month => BizCalendar.monthStart(today),
     };
     if (since != null && t.occurredAt.isBefore(since)) return false;
     final q = _query.trim().toLowerCase();
@@ -64,7 +65,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     if (delete != true || !mounted) return;
     final sure = await confirmDelete(context, t);
     if (sure != true || !mounted) return;
-    await attempt(context, () => app.deleteTransaction(t), done: '${t.description} deleted.');
+    await attempt(context, () => app.deleteTransaction(t), done: tr('{description} deleted.', {'description': t.description}));
   }
 
   Future<void> _add() async {
@@ -83,11 +84,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Eyebrow('Show records from'),
+                child: Eyebrow(tr('Show records from')),
               ),
             ),
             RadioGroup<_Period>(
@@ -98,7 +99,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   for (final period in _Period.values)
                     RadioListTile<_Period>(
                       value: period,
-                      title: Text(period.label),
+                      title: Text(tr(period.label)),
                     ),
                 ],
               ),
@@ -136,19 +137,19 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
     final header = <Widget>[
       SearchRow(
-        hint: 'Search sales and purchases',
+        hint: tr('Search sales and purchases'),
         onChanged: (value) => setState(() => _query = value),
         onFilter: _chooseFilter,
-        filterLabel: 'Filter records by date. Showing ${_period.label}.',
+        filterLabel: tr('Filter records by date. Showing {period}.', {'period': tr(_period.label)}),
         filterActive: _period != _Period.all,
       ),
-      const SizedBox(height: 14),
+      SizedBox(height: 14),
       Segmented<_Kind>(
-        label: 'Show',
-        options: const [
-          (_Kind.all, 'All'),
-          (_Kind.sales, 'Sales'),
-          (_Kind.purchases, 'Purchases'),
+        label: tr('Show'),
+        options: [
+          (_Kind.all, tr('All')),
+          (_Kind.sales, tr('Sales')),
+          (_Kind.purchases, tr('Purchases')),
         ],
         selected: _kind,
         onChanged: (kind) => setState(() => _kind = kind),
@@ -165,11 +166,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 BizIcon(BizIcons.search, size: 32, color: p.muted),
                 const SizedBox(height: 8),
                 Text(
-                  'No matching records',
+                  tr('No matching records'),
                   style: TextStyle(color: p.text, fontWeight: BizType.bold),
                 ),
                 Text(
-                  'Try a different search or filter.',
+                  tr('Try a different search or filter.'),
                   style: TextStyle(color: p.muted),
                 ),
               ],
@@ -181,13 +182,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Column(
       children: [
         PageHeader(
-          title: 'Sales & Purchases',
-          subtitle: 'What you sold, bought and paid for',
+          title: tr('Sales & Purchases'),
+          subtitle: tr('What you sold, bought and paid for'),
           actions: [
             BizButton(
-              label: 'Add',
+              label: tr('Add'),
               icon: BizIcons.plus,
-              semanticLabel: 'Add a sale, purchase or expense',
+              semanticLabel: tr('Add a sale, purchase or expense'),
               onPressed: _add,
             ),
           ],
@@ -219,7 +220,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 return SectionHeading(
                   title: Fmt.dayLabel(item, today),
                   subtitle:
-                      '$count ${count == 1 ? 'record' : 'records'}',
+                      plural(count, '{n} record', '{n} records'),
                   trailing: Text(
                     Fmt.signedRs(net, positive: net >= 0),
                     style: TextStyle(
@@ -275,8 +276,7 @@ class _WeekSummary extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            'This week, money in less money out: ${Fmt.spokenRs(week.net)}. Sales ${Fmt.spokenRs(week.sales)}, '
-            'spent ${Fmt.spokenRs(week.expenses)}.',
+            tr('This week, money in less money out: {v1}. Sales {v2}, spent {v3}.', {'v1': Fmt.spokenRs(week.net), 'v2': Fmt.spokenRs(week.sales), 'v3': Fmt.spokenRs(week.expenses)}),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,8 +288,8 @@ class _WeekSummary extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'This week',
+                      Text(
+                        tr('This week'),
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: BizType.readable,
@@ -305,8 +305,8 @@ class _WeekSummary extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      const Text(
-                        'Money in less money out',
+                      Text(
+                        tr('Money in less money out'),
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: BizType.readable,
@@ -368,8 +368,8 @@ class _WeekSummary extends StatelessWidget {
               spacing: 16,
               runSpacing: 4,
               children: [
-                _legend(p.yellow, 'Sales ${Fmt.rs(week.sales)}'),
-                _legend(p.blueStrong, 'Spent ${Fmt.rs(week.expenses)}'),
+                _legend(p.yellow, tr('Sales {amount}', {'amount': Fmt.rs(week.sales)})),
+                _legend(p.blueStrong, tr('Spent {amount}', {'amount': Fmt.rs(week.expenses)})),
               ],
             ),
           ],

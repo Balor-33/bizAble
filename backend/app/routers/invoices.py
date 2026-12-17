@@ -10,14 +10,15 @@ from sqlalchemy import and_, or_, select
 
 from ..config import get_settings
 from ..deps import GoogleBiz, Session
-from ..errors import AppError, not_found
+from ..errors import AppError, not_found, validation
 from ..models import Counterparty, DemoMessage, Invoice
 from ..schemas.common import Page
 from ..schemas.invoices import (
     InvoiceIn, InvoiceOut, InvoicePatch, IssueIn, MarkPaidIn, ReturnIn, ReturnResult, ShareIn, ShareOut,
 )
+from ..services.notifications import user_wording
 from ..services import invoices as svc
-from ..services import payments, push, returns
+from ..services import credit, payments, push, returns
 from ..services.audit import audit
 from ..services.counterparties import find_or_create
 from ..services.idempotency import run_once
@@ -57,8 +58,9 @@ CASH_CUSTOMER = "Cash customer"
 async def list_invoices(
     biz: GoogleBiz, session: Session, status: str | None = None, customerId: UUID | None = None,
     q: str | None = None, from_: Annotated[datetime | None, Query(alias="from")] = None,
-    to: datetime | None = None, limit: int = 50, cursor: str | None = None,
+    to: datetime | None = None, limit: int = 50, cursor: str | None = None, overdue: bool = False,
 ) -> Page[InvoiceOut]:
+    """overdue=true: only invoices still owed after their due date."""
     limit = min(max(limit, 1), 200)
     query = (
         select(Invoice).join(Counterparty, Counterparty.id == Invoice.counterparty_id)
@@ -69,6 +71,8 @@ async def list_invoices(
         query = query.where(Invoice.status.in_(status.split(",")))
     if customerId:
         query = query.where(Invoice.counterparty_id == customerId)
+    if overdue:
+        query = query.where(credit.is_overdue(credit.today(biz.tz)))
     if q and q.strip():
         term = f"%{q.strip()}%"
         query = query.where(or_(Invoice.number.ilike(term), Counterparty.name.ilike(term),
@@ -100,7 +104,7 @@ async def create_invoice(body: InvoiceIn, request: Request, biz: GoogleBiz, sess
         customer = await _customer(session, biz, body)
         lines = await svc.build_lines(session, biz.id, body.lines)
         invoice = Invoice(business_id=biz.id, direction="sale", counterparty_id=customer.id, status="draft",
-                          note=body.note, created_by=biz.user.id)
+                          note=body.note, due_on=body.due_on, created_by=biz.user.id)
         svc.apply_sums(invoice, lines, body.discount)
         invoice.lines = lines
         invoice.counterparty = customer
@@ -130,9 +134,19 @@ async def read_invoice(invoice_id: UUID, biz: GoogleBiz, session: Session) -> In
 @router.patch("/invoices/{invoice_id}", response_model=InvoiceOut)
 async def update_invoice(invoice_id: UUID, body: InvoicePatch, biz: GoogleBiz, session: Session) -> InvoiceOut:
     invoice = await svc.load(session, biz.id, invoice_id, "sale", lock=True)
+    changes = body.model_dump(exclude_unset=True)
+    if invoice.status == "unpaid" and changes.keys() == {"due_on"}:
+        # Moving the day it should be paid by is the one change an issued invoice takes.
+        if body.due_on is None:
+            raise validation("Choose the day it should be paid by.", dueOn="Required")
+        audit(session, business_id=biz.id, user_id=biz.user.id, table="invoices", record_id=invoice.id,
+              action="update", before={"dueOn": invoice.due_on.isoformat() if invoice.due_on else None},
+              after={"dueOn": body.due_on.isoformat()})
+        invoice.due_on = body.due_on
+        await session.commit()
+        return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)
     if invoice.status != "draft":
         raise AppError(409, "invalid_status", "An issued invoice cannot be changed. Cancel it and make a new one.")
-    changes = body.model_dump(exclude_unset=True)
     if "customer" in changes or "customer_id" in changes:
         if (body.customer is None) == (body.customer_id is None):
             raise AppError(422, "validation_failed", "Give either customer or customerId.")
@@ -150,6 +164,8 @@ async def update_invoice(invoice_id: UUID, body: InvoicePatch, biz: GoogleBiz, s
         svc.apply_sums(invoice, lines, discount)
     if "note" in changes:
         invoice.note = body.note
+    if "due_on" in changes:
+        invoice.due_on = body.due_on
     await session.flush()
     await session.commit()
     return svc.invoice_out(await svc.reload(session, invoice.id), biz.tz)
@@ -232,7 +248,7 @@ async def share_invoice(invoice_id: UUID, biz: GoogleBiz, session: Session,
     invoice = await svc.load(session, biz.id, invoice_id, "sale")
     if invoice.status == "draft" or not invoice.pay_token:
         raise AppError(409, "invalid_status", "Issue the invoice before sharing it.")
-    text = svc.share_text(biz.business, invoice)
+    text = svc.share_text(biz.business, invoice, await user_wording(session, biz.user.id))
     channel = body.channel if body else "native"
     if channel == "demo_messenger":
         if not get_settings().demo_mode:
