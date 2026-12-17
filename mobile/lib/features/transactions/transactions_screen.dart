@@ -12,7 +12,7 @@ import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
 
-enum _Kind { all, sales, expenses }
+enum _Kind { all, sales, purchases }
 
 enum _Period {
   all('All time'),
@@ -43,7 +43,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   bool _matches(BusinessTransaction t, DateTime today) {
     if (_kind == _Kind.sales && t.type != TransactionType.sale) return false;
-    if (_kind == _Kind.expenses && t.type != TransactionType.expense) {
+    if (_kind == _Kind.purchases && t.type != TransactionType.expense) {
       return false;
     }
     final since = switch (_period) {
@@ -59,10 +59,18 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         t.category.toLowerCase().contains(q);
   }
 
+  Future<void> _open(BusinessTransaction t) async {
+    final delete = await showRecordDetails(context, t);
+    if (delete != true || !mounted) return;
+    final sure = await confirmDelete(context, t);
+    if (sure != true || !mounted) return;
+    await attempt(context, () => app.deleteTransaction(t), done: '${t.description} deleted.');
+  }
+
   Future<void> _add() async {
     final draft = await showTransactionForm(context, appState: app);
     if (draft == null || !mounted) return;
-    await attempt(context, () => app.recordDraft(draft), done: '${draft.description} saved.');
+    await saveRecord(context, app, draft);
   }
 
   Future<void> _chooseFilter() async {
@@ -128,10 +136,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
     final header = <Widget>[
       SearchRow(
-        hint: 'Search transactions',
+        hint: 'Search sales and purchases',
         onChanged: (value) => setState(() => _query = value),
         onFilter: _chooseFilter,
-        filterLabel: 'Filter transactions by date. Showing ${_period.label}.',
+        filterLabel: 'Filter records by date. Showing ${_period.label}.',
         filterActive: _period != _Period.all,
       ),
       const SizedBox(height: 14),
@@ -140,7 +148,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         options: const [
           (_Kind.all, 'All'),
           (_Kind.sales, 'Sales'),
-          (_Kind.expenses, 'Expenses'),
+          (_Kind.purchases, 'Purchases'),
         ],
         selected: _kind,
         onChanged: (kind) => setState(() => _kind = kind),
@@ -173,13 +181,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return Column(
       children: [
         PageHeader(
-          title: 'Transactions',
-          subtitle: 'Track every sale and expense',
+          title: 'Sales & Purchases',
+          subtitle: 'What you sold, bought and paid for',
           actions: [
             BizButton(
               label: 'Add',
               icon: BizIcons.plus,
-              semanticLabel: 'Add a sale or expense',
+              semanticLabel: 'Add a sale, purchase or expense',
               onPressed: _add,
             ),
           ],
@@ -211,7 +219,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 return SectionHeading(
                   title: Fmt.dayLabel(item, today),
                   subtitle:
-                      '$count ${count == 1 ? 'transaction' : 'transactions'}',
+                      '$count ${count == 1 ? 'record' : 'records'}',
                   trailing: Text(
                     Fmt.signedRs(net, positive: net >= 0),
                     style: TextStyle(
@@ -229,6 +237,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   padding: EdgeInsets.zero,
                   child: TransactionRow(
                     transaction: item as BusinessTransaction,
+                    onTap: () => _open(item),
                   ),
                 ),
               );
@@ -250,8 +259,8 @@ class _WeekSummary extends StatelessWidget {
     final p = context.palette;
     final week = metrics.thisWeek;
     final change = BusinessMetrics.change(
-      metrics.previousWeek.profit,
-      week.profit,
+      metrics.previousWeek.net,
+      week.net,
     );
     final days = metrics.lastSevenDays();
     final maxValue = days
@@ -266,8 +275,8 @@ class _WeekSummary extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            'This week net income ${Fmt.spokenRs(week.profit)}. Sales ${Fmt.spokenRs(week.sales)}, '
-            'expenses ${Fmt.spokenRs(week.expenses)}.',
+            'This week, money in less money out: ${Fmt.spokenRs(week.net)}. Sales ${Fmt.spokenRs(week.sales)}, '
+            'spent ${Fmt.spokenRs(week.expenses)}.',
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,7 +297,7 @@ class _WeekSummary extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        Fmt.rs(week.profit),
+                        Fmt.rs(week.net),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 25,
@@ -297,7 +306,7 @@ class _WeekSummary extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       const Text(
-                        'Net income',
+                        'Money in less money out',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: BizType.readable,
@@ -360,7 +369,7 @@ class _WeekSummary extends StatelessWidget {
               runSpacing: 4,
               children: [
                 _legend(p.yellow, 'Sales ${Fmt.rs(week.sales)}'),
-                _legend(p.blueStrong, 'Expenses ${Fmt.rs(week.expenses)}'),
+                _legend(p.blueStrong, 'Spent ${Fmt.rs(week.expenses)}'),
               ],
             ),
           ],

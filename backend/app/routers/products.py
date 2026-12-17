@@ -1,6 +1,7 @@
 """Products and the stock history."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Request
@@ -12,7 +13,7 @@ from ..errors import AppError, not_found
 from ..models import Invoice, Product, StockMovement
 from ..schemas.catalog import ProductIn, ProductOut, ProductPatch, StockAdjustmentIn, StockMovementOut
 from ..schemas.common import iso
-from ..services import push, stock
+from ..services import product_stats, push, stock
 from ..services.audit import audit
 from ..services.idempotency import run_once
 from ..services.money import qty_str
@@ -20,12 +21,17 @@ from ..services.money import qty_str
 router = APIRouter(tags=["products"])
 
 
-def product_out(p: Product) -> ProductOut:
+def product_out(p: Product, extra: dict | None = None) -> ProductOut:
     return ProductOut(
-        id=str(p.id), name=p.name, price_paisa=p.price_paisa, unit=p.unit, tracks_stock=p.tracks_stock,
-        stock=qty_str(p.stock), low_stock_threshold=qty_str(p.low_stock_threshold),
-        is_low_stock=p.is_low_stock, image_url=p.image_url, archived=p.archived_at is not None,
+        id=str(p.id), name=p.name, price_paisa=p.price_paisa, cost_price_paisa=p.cost_price_paisa, unit=p.unit,
+        tracks_stock=p.tracks_stock, stock=qty_str(p.stock), low_stock_threshold=qty_str(p.low_stock_threshold),
+        is_low_stock=p.is_low_stock, image_url=p.image_url, archived=p.archived_at is not None, **(extra or {}),
     )
+
+
+async def with_stats(session, business_id, products: list[Product]) -> list[ProductOut]:
+    extra = await product_stats.stats(session, business_id, products)
+    return [product_out(p, extra.get(p.id)) for p in products]
 
 
 async def get_product(session, biz, product_id: UUID, *, lock: bool = False) -> Product:
@@ -56,15 +62,16 @@ async def list_products(biz: CurrentBiz, session: Session, q: str | None = None,
         query = query.where(Product.tracks_stock, Product.low_stock_threshold.is_not(None),
                             Product.stock <= Product.low_stock_threshold)
     products = (await session.execute(query.order_by(func.lower(Product.name)))).scalars().all()
-    return [product_out(p) for p in products]
+    return await with_stats(session, biz.id, list(products))
 
 
 @router.post("/products", status_code=201)
 async def create_product(body: ProductIn, request: Request, biz: CurrentBiz, session: Session):
     async def handler() -> ProductOut:
         product = Product(
-            business_id=biz.id, name=body.name.strip(), price_paisa=body.price_paisa, unit=body.unit,
-            tracks_stock=body.tracks_stock, stock=0 if body.tracks_stock else None,
+            business_id=biz.id, name=body.name.strip(), price_paisa=body.price_paisa,
+            cost_price_paisa=body.cost_price_paisa, unit=body.unit,
+            tracks_stock=body.tracks_stock, stock=Decimal(0) if body.tracks_stock else None,
             low_stock_threshold=body.low_stock_threshold, image_url=body.image_url,
         )
         session.add(product)
@@ -83,7 +90,7 @@ async def create_product(body: ProductIn, request: Request, biz: CurrentBiz, ses
 
 @router.get("/products/{product_id}", response_model=ProductOut)
 async def read_product(product_id: UUID, biz: CurrentBiz, session: Session) -> ProductOut:
-    return product_out(await get_product(session, biz, product_id))
+    return (await with_stats(session, biz.id, [await get_product(session, biz, product_id)]))[0]
 
 
 @router.patch("/products/{product_id}", response_model=ProductOut)
@@ -108,7 +115,7 @@ async def update_product(product_id: UUID, body: ProductPatch, biz: CurrentBiz, 
     audit(session, business_id=biz.id, user_id=biz.user.id, table="products", record_id=product.id,
           action="update", before=before, after={k: getattr(product, k) for k in changes})
     await session.commit()
-    return product_out(product)
+    return (await with_stats(session, biz.id, [product]))[0]
 
 
 @router.delete("/products/{product_id}", status_code=204)
@@ -135,7 +142,8 @@ async def adjust_stock(product_id: UUID, body: StockAdjustmentIn, request: Reque
         note = await stock.move(session, product, body.delta, body.reason, user_id=biz.user.id, note=body.note)
         if note:
             notes.append(note.id)
-        return product_out(product)
+        await session.flush()
+        return (await with_stats(session, biz.id, [product]))[0]
 
     response = await run_once(request, session, biz.user.id, body, handler)
     background.add_task(push.dispatch, notes)

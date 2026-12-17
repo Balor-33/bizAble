@@ -13,3 +13,4 @@ segno>=1.6
 jinja2>=3.1
 python-multipart>=0.0.18
 tzdata>=2024.2
+sentry-sdk>=2.19,<3

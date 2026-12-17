@@ -87,16 +87,28 @@ class DemoBusinessRepository implements BusinessRepository {
       unitPrice: draft.unitPrice,
       paymentMethod: draft.paymentMethod,
       productId: draft.productId,
+      cost: draft.type == TransactionType.sale ? _demoCost(draft.productId, draft.quantity, draft.amount) : null,
+      stockPart: draft.type == TransactionType.expense && draft.productId != null ? draft.amount : 0,
     );
     _transactions.insert(0, transaction);
     _transactions.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
-    final index = _products.indexWhere((p) => p.id == draft.productId);
-    if (index != -1 && draft.type == TransactionType.sale) {
-      final product = _products[index];
-      final left = product.stock - (draft.quantity ?? 0);
-      _products[index] = product.copyWith(stock: left < 0 ? 0 : left);
-    }
+    _moveStock(draft.productId, draft.type, draft.quantity ?? 0, undo: false);
     return transaction;
+  }
+
+  void _moveStock(String? productId, TransactionType type, num quantity, {required bool undo}) {
+    final index = _products.indexWhere((p) => p.id == productId);
+    if (index == -1) return;
+    final product = _products[index];
+    final sign = (type == TransactionType.sale) != undo ? -1 : 1;
+    final after = product.stock + sign * quantity;
+    _products[index] = product.copyWith(stock: after < 0 ? 0 : roundQty(after));
+  }
+
+  @override
+  Future<void> deleteTransaction(BusinessTransaction transaction) async {
+    _transactions.removeWhere((t) => t.id == transaction.id);
+    _moveStock(transaction.productId, transaction.type, transaction.quantity ?? 0, undo: true);
   }
 
   @override
@@ -132,6 +144,7 @@ class DemoBusinessRepository implements BusinessRepository {
       unitPrice: p.price,
       paymentMethod: 'Cash',
       productId: p.id,
+      cost: (quantity * (p.costPrice ?? p.price * _demoCostShare)).round(),
     );
 
     final tote = _seedProducts[0];
@@ -206,5 +219,15 @@ class DemoBusinessRepository implements BusinessRepository {
 
     list.sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
     return list;
+  }
+
+  /// The sample shop's goods cost it about 60% of what they sell for.
+  static const _demoCostShare = 0.6;
+
+  int? _demoCost(String? productId, num? quantity, int amount) {
+    final product = _products.where((p) => p.id == productId).firstOrNull;
+    if (product == null) return productId == null ? null : (amount * _demoCostShare).round();
+    if (!product.tracksStock) return 0;
+    return ((quantity ?? 0) * (product.costPrice ?? product.price * _demoCostShare)).round();
   }
 }

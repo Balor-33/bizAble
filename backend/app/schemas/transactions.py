@@ -23,16 +23,15 @@ class TransactionIn(CamelModel):
     payment_method: PaymentMethodApi | None = None
     product_id: str | None = None
     source: Literal["manual", "assistant_text", "assistant_voice"] = "manual"
+    # A purchase naming a product puts stock in and sets its cost price.
     allow_negative_stock: bool = False
 
     @model_validator(mode="after")
     def _product_sale(self):
         if self.occurred_at is not None and self.occurred_at.tzinfo is None:
             raise ValueError("occurredAt needs a time zone offset, such as +05:45")
-        if self.product_id and self.type != "sale":
-            raise ValueError("Only a sale can name a product")
         if self.product_id and self.quantity is None:
-            raise ValueError("A product sale needs a quantity")
+            raise ValueError("A record naming a product needs a quantity")
         return self
 
 
@@ -59,6 +58,10 @@ class TransactionOut(OutModel):
     product_id: str | None
     invoice_id: str | None
     source: str
+    # Sales: what the goods sold cost the shop (null when a product had no cost price).
+    cost_paisa: int | None = None
+    # Expenses: the part that bought stock (it counts as cost when the goods sell).
+    stock_paisa: int = 0
     created_at: str
 
 

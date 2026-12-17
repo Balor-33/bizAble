@@ -117,6 +117,10 @@ async def accept(session: AsyncSession, business: Business, bill: Invoice, body:
             quantity = item.stock_quantity or line.quantity
         line.product_id = product.id
         line.stock_quantity = quantity
+        if quantity > 0:
+            # What one unit cost, with the bill's discount shared out.
+            share = Decimal(bill.total_paisa) / bill.subtotal_paisa if bill.subtotal_paisa else Decimal(1)
+            product.cost_price_paisa = int((line.line_total_paisa * share / quantity).quantize(Decimal(1)))
         note = await stock.move(session, product, quantity, "bill_accepted", user_id=user_id,
                                 invoice_id=bill.id, note=bill.number)
         if note:

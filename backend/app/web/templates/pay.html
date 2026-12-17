@@ -32,6 +32,10 @@
         <tr><td colspan="3">Total</td><td class="num">{{ rs(inv.total_paisa) }}</td></tr>
         <tr><td colspan="3">Returned</td><td class="num">− {{ rs(inv.returned_paisa) }}</td></tr>
       {% endif %}
+      {% if inv.can_pay and inv.paid_paisa %}
+        {% if not inv.returned_paisa %}<tr><td colspan="3">Total</td><td class="num">{{ rs(inv.total_paisa) }}</td></tr>{% endif %}
+        <tr><td colspan="3">Paid so far</td><td class="num">− {{ rs(inv.paid_paisa) }}</td></tr>
+      {% endif %}
       <tr class="total-row"><td colspan="3">{{ "Amount to pay" if inv.can_pay else ("Net amount" if inv.returned_paisa else "Amount") }}</td><td class="num">{{ inv.total_text }}</td></tr>
       </tbody>
     </table>

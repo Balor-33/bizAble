@@ -32,16 +32,15 @@ class _DraftTurn extends _Turn {
   _DraftTurn(this.draft);
   TransactionDraft draft;
   _DraftStatus status = _DraftStatus.pending;
+
+  /// Confirmed without a connection: kept on the phone, sent later.
+  bool waiting = false;
 }
 
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key, required this.appState});
 
   final AppState appState;
-
-  /// The design's voice demo transcript (no microphone is used).
-  static const sampleTranscript =
-      'Aaja 5 ota jhola 800 rupaiya ko dar le beche.';
 
   @override
   State<AssistantScreen> createState() => _AssistantScreenState();
@@ -120,29 +119,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   _Turn _respond(String message) {
-    final draft = ProductAwareInterpreter.interpret(message, app.products);
-    if (draft != null) return _DraftTurn(draft);
-    final lower = message.toLowerCase();
-    final m = app.metrics;
-    if (lower.contains('summary') || lower.contains('today')) {
-      final t = m.todayTotals;
-      return _ReplyTurn(
-        'Today you made ${Fmt.rs(t.sales)} from ${t.saleCount} sales and spent '
-        '${Fmt.rs(t.expenses)}, so you are ${Fmt.rs(t.profit)} up.',
-      );
-    }
-    if (lower.contains('stock') || lower.contains('inventory')) {
-      final low = app.lowStockProducts;
-      return _ReplyTurn(
-        low.isEmpty
-            ? 'All your products are in stock.'
-            : 'Running low: ${low.map((p) => '${p.name} (${p.stockLabel} left)').join(', ')}.',
-      );
-    }
-    return _ReplyTurn(
-      'I can record sales and expenses for you. Try “Sold 5 Dhaka tote bags '
-      'for 800 each” or “Spent 1200 on packaging”.',
-    );
+    final reply = AssistantBrain(products: app.products, metrics: app.metrics).respond(message);
+    return switch (reply) {
+      DraftReply(:final draft) => _DraftTurn(draft),
+      TextReply(:final text) => _ReplyTurn(text),
+    };
   }
 
   String _draftSpeech(_DraftTurn turn) {
@@ -150,18 +131,21 @@ class _AssistantScreenState extends State<AssistantScreen> {
     if (turn.status == _DraftStatus.confirmed) {
       return '${d.description} was recorded.';
     }
-    if (d.type == TransactionType.sale && d.quantity != null) {
-      return 'Please check this sale: ${d.description} at ${d.unitPrice} rupees each, '
+    final kind = _kindOf(d);
+    if (d.quantity != null) {
+      return 'Please check this $kind: ${d.description} at ${d.unitPrice} rupees each, '
           'for a total of ${Fmt.grouped(d.amount)} rupees.';
     }
-    return 'Please check this ${d.type == TransactionType.sale ? 'sale' : 'expense'}: '
-        '${d.description}, ${Fmt.grouped(d.amount)} rupees.';
+    return 'Please check this $kind: ${d.description}, ${Fmt.grouped(d.amount)} rupees.';
   }
 
   Future<void> _confirm(_DraftTurn turn) async {
-    final saved = await attempt(context, () => app.recordDraft(turn.draft));
+    final saved = await saveRecord(context, app, turn.draft);
     if (saved == null || !mounted) return;
-    setState(() => turn.status = _DraftStatus.confirmed);
+    setState(() {
+      turn.status = _DraftStatus.confirmed;
+      turn.waiting = saved.isPending;
+    });
     _scrollToEnd();
   }
 
@@ -180,21 +164,18 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final chips = [
-      (
-        BizIcons.mic,
-        'Try a sample sale',
-        () => setState(() => _listening = true),
-      ),
+      (BizIcons.box, 'Check stock', () => _send('Check stock')),
+      (BizIcons.plus, 'What should I order?', () => _send('What should I order?')),
       if (!app.simple) ...[
         (BizIcons.chart, 'Today’s summary', () => _send('Today’s summary')),
-        (BizIcons.box, 'Check stock', () => _send('Check stock')),
+        (BizIcons.insights, 'Best seller', () => _send('Best seller this month')),
       ],
     ];
     return Column(
       children: [
         PageHeader(
           title: 'BizAble Assistant',
-          subtitle: 'Prototype · Sample data',
+          subtitle: 'Record sales and purchases, ask about stock',
           actions: [
             BizIconButton(
               icon: BizIcons.speaker,
@@ -264,13 +245,17 @@ class _AssistantScreenState extends State<AssistantScreen> {
           controller: _input,
           onMic: () => setState(() => _listening = true),
           onCancelVoice: () => setState(() => _listening = false),
-          onUseSample: () => _send(AssistantScreen.sampleTranscript),
+          sample: AssistantBrain.sampleFor(app.products),
+          onUseSample: () => _send(AssistantBrain.sampleFor(app.products)),
           onSend: () => _send(_input.text),
         ),
       ],
     );
   }
 }
+
+String _kindOf(TransactionDraft d) =>
+    d.type == TransactionType.sale ? 'sale' : (d.productId != null ? 'purchase' : 'expense');
 
 class _AssistantAvatar extends StatelessWidget {
   const _AssistantAvatar();
@@ -480,8 +465,7 @@ class _DraftCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final d = turn.draft;
-    final isSale = d.type == TransactionType.sale;
-    final kind = isSale ? 'sale' : 'expense';
+    final kind = _kindOf(d);
     final done = turn.status == _DraftStatus.confirmed;
     if (turn.status == _DraftStatus.cancelled) {
       return const _AssistantBubble(
@@ -489,10 +473,14 @@ class _DraftCard extends StatelessWidget {
       );
     }
     final rows = <(String, String)>[
-      if (isSale && d.quantity != null) ...[
-        ('Product', d.description.replaceFirst(RegExp(r'^\d+ × '), '')),
-        ('Quantity', '${d.quantity} items'),
-        ('Price each', Fmt.rs(d.unitPrice ?? 0)),
+      if (d.quantity != null) ...[
+        ('Product', d.description.replaceFirst(RegExp(r'^.* × '), '')),
+        ('Quantity', d.description.replaceFirst(RegExp(r' × .*$'), '')),
+        (
+          '${d.type == TransactionType.sale ? 'Price' : 'Cost'} ${d.unit == null || d.unit == 'pcs' ? 'each' : 'per ${d.unit}'}',
+          Fmt.rs(d.unitPrice ?? 0),
+        ),
+        ('Paid by', d.paymentMethod ?? 'Cash'),
       ] else ...[
         ('Description', d.description),
         ('Category', d.category),
@@ -557,7 +545,7 @@ class _DraftCard extends StatelessWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     done
-                                        ? 'Added successfully'
+                                        ? (turn.waiting ? 'Saved on this phone · sent when online' : 'Added successfully')
                                         : 'Confirm this $kind',
                                     style: TextStyle(
                                       fontWeight: BizType.bold,
@@ -719,6 +707,7 @@ class _Composer extends StatelessWidget {
     required this.onMic,
     required this.onCancelVoice,
     required this.onUseSample,
+    required this.sample,
     required this.onSend,
   });
 
@@ -727,6 +716,7 @@ class _Composer extends StatelessWidget {
   final VoidCallback onMic;
   final VoidCallback onCancelVoice;
   final VoidCallback onUseSample;
+  final String sample;
   final VoidCallback onSend;
 
   @override
@@ -747,7 +737,7 @@ class _Composer extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (listening)
-              _VoicePanel(onCancel: onCancelVoice, onUseSample: onUseSample)
+              _VoicePanel(onCancel: onCancelVoice, onUseSample: onUseSample, sample: sample)
             else
               Padding(
                 padding: const EdgeInsets.only(right: 62),
@@ -829,7 +819,9 @@ class _Composer extends StatelessWidget {
 }
 
 class _VoicePanel extends StatelessWidget {
-  const _VoicePanel({required this.onCancel, required this.onUseSample});
+  const _VoicePanel({required this.onCancel, required this.onUseSample, required this.sample});
+
+  final String sample;
 
   final VoidCallback onCancel;
   final VoidCallback onUseSample;
@@ -880,11 +872,11 @@ class _VoicePanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Voice input demo',
+                      'Voice input is coming',
                       style: TextStyle(fontWeight: BizType.bold, color: p.text),
                     ),
                     Text(
-                      'Uses a sample transcript. No microphone is active.',
+                      'No microphone yet. Try saying: “$sample”',
                       style: TextStyle(
                         color: p.muted,
                         fontSize: BizType.readable,
@@ -933,7 +925,7 @@ class _VoicePanel extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: BizButton(
-                    label: 'Use sample',
+                    label: 'Try it',
                     icon: BizIcons.check,
                     expand: true,
                     onPressed: onUseSample,

@@ -25,20 +25,24 @@ class InvoiceApi {
       _invoice(await api.get('/invoices/$id'));
 
   /// Saves a new invoice; [issue] numbers it and takes products out of stock.
+  /// A [cashSale] is issued and marked paid in cash at once, and needs no
+  /// customer (it is then billed to "Cash customer").
   Future<Invoice> createInvoice({
-    required String customerName,
+    String? customerName,
     String? customerPhone,
+    bool cashSale = false,
     required List<InvoiceLineDraft> lines,
     Discount? discount,
     String? note,
     bool issue = true,
   }) async {
     final data = await api.post('/invoices', {
-      'customer': {
-        'name': customerName,
-        if (customerPhone != null && customerPhone.trim().isNotEmpty)
-          'phone': customerPhone.trim(),
-      },
+      if (customerName != null && customerName.trim().isNotEmpty)
+        'customer': {
+          'name': customerName.trim(),
+          if (customerPhone != null && customerPhone.trim().isNotEmpty) 'phone': customerPhone.trim(),
+        },
+      'cashSale': cashSale,
       'lines': [for (final l in lines) l.toJson()],
       if (discount != null)
         'discount': {
@@ -58,8 +62,10 @@ class InvoiceApi {
   Future<Invoice> cancel(String id) async =>
       _invoice(await api.post('/invoices/$id/cancel'));
 
-  Future<Invoice> markPaid(String id) async =>
-      _invoice(await api.post('/invoices/$id/mark-paid', {'method': 'cash'}));
+  /// Paid in cash: everything owed, or [amountPaisa] of it.
+  Future<Invoice> markPaid(String id, {int? amountPaisa}) async => _invoice(
+    await api.post('/invoices/$id/mark-paid', {'method': 'cash', 'amountPaisa': ?amountPaisa}),
+  );
 
   /// The message to share and the pay link inside it.
   Future<({String text, String payUrl})> share(
@@ -140,8 +146,9 @@ class InvoiceApi {
   Future<Invoice> reject(String id, String reason) async =>
       _invoice(await api.post('/bills/$id/reject', {'reason': reason}));
 
-  Future<Invoice> markBillPaid(String id) async =>
-      _invoice(await api.post('/bills/$id/mark-paid', {'method': 'cash'}));
+  Future<Invoice> markBillPaid(String id, {int? amountPaisa}) async => _invoice(
+    await api.post('/bills/$id/mark-paid', {'method': 'cash', 'amountPaisa': ?amountPaisa}),
+  );
 
   /// Starts an eSewa payment for a bill. [intent] opens the eSewa app on a phone.
   Future<Checkout> payBill(String id, {bool intent = false}) async {

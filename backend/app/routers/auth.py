@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,7 @@ from ..errors import AppError
 from ..models import Business, Membership, Preferences, User
 from ..schemas.accounts import AuthOut, DevLoginIn, GoogleIn, GuestIn, RefreshIn, UserOut
 from ..services import auth
-from ..services.sample import create_sample_business
+from ..services.ratelimit import limit
 
 router = APIRouter(tags=["auth"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -46,15 +46,17 @@ async def _find_or_create_google_user(session: AsyncSession, claims: dict) -> tu
 
 
 @router.post("/auth/google", response_model=AuthOut)
-async def sign_in_google(body: GoogleIn, session: Session) -> AuthOut:
+async def sign_in_google(request: Request, body: GoogleIn, session: Session) -> AuthOut:
+    limit(request, "auth", 20)
     claims = await auth.verify_google(body.id_token)
     user, is_new = await _find_or_create_google_user(session, claims)
     return await _respond(session, user, is_new)
 
 
 @router.post("/auth/dev", response_model=AuthOut, include_in_schema=False)
-async def sign_in_dev(body: DevLoginIn, session: Session) -> AuthOut:
+async def sign_in_dev(request: Request, body: DevLoginIn, session: Session) -> AuthOut:
     """Local development only (ALLOW_DEV_LOGIN=true): sign in by email, no Google."""
+    limit(request, "auth", 20)
     if not get_settings().allow_dev_login:
         raise AppError(404, "not_found", "That address does not exist.")
     claims = {"sub": f"dev:{body.email.lower()}", "email": body.email, "name": body.name}
@@ -63,7 +65,8 @@ async def sign_in_dev(body: DevLoginIn, session: Session) -> AuthOut:
 
 
 @router.post("/auth/guest", response_model=AuthOut)
-async def sign_in_guest(body: GuestIn, session: Session) -> AuthOut:
+async def sign_in_guest(request: Request, body: GuestIn, session: Session) -> AuthOut:
+    limit(request, "auth", 20)
     user = (await session.execute(select(User).where(User.guest_device_id == body.device_id))).scalar_one_or_none()
     if user is not None and user.is_guest:
         return await _respond(session, user, False)
@@ -73,13 +76,13 @@ async def sign_in_guest(body: GuestIn, session: Session) -> AuthOut:
     session.add(user)
     await session.flush()
     session.add(Preferences(user_id=user.id))
-    business = await create_sample_business(session)
-    session.add(Membership(user_id=user.id, business_id=business.id, role="owner"))
+    # Like a Google user, a guest sets up their own shop next (POST /business).
     return await _respond(session, user, True)
 
 
 @router.post("/auth/guest/upgrade", response_model=AuthOut)
-async def upgrade_guest(body: GoogleIn, user: CurrentUser, session: Session) -> AuthOut:
+async def upgrade_guest(request: Request, body: GoogleIn, user: CurrentUser, session: Session) -> AuthOut:
+    limit(request, "auth", 20)
     if not user.is_guest:
         raise AppError(409, "not_guest", "This account already signs in with Google.")
     claims = await auth.verify_google(body.id_token)
@@ -95,7 +98,8 @@ async def upgrade_guest(body: GoogleIn, user: CurrentUser, session: Session) -> 
 
 
 @router.post("/auth/refresh", response_model=AuthOut)
-async def refresh(body: RefreshIn, session: Session) -> AuthOut:
+async def refresh(request: Request, body: RefreshIn, session: Session) -> AuthOut:
+    limit(request, "auth-refresh", 60)
     user = await auth.rotate_refresh(session, body.refresh_token)
     return await _respond(session, user, False)
 

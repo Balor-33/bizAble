@@ -36,6 +36,8 @@ class Invoice(Base):
     discount_paisa: Mapped[int] = mapped_column(default=0)
     total_paisa: Mapped[int] = mapped_column(default=0)
     returned_paisa: Mapped[int] = mapped_column(default=0)
+    paid_paisa: Mapped[int] = mapped_column(default=0)
+    cost_paisa: Mapped[int | None]
     note: Mapped[str | None]
     pay_token: Mapped[str | None]
     payment_method: Mapped[str | None]
@@ -58,8 +60,8 @@ class Invoice(Base):
 
     @property
     def amount_due_paisa(self) -> int:
-        """What is still to be paid: the total less what was returned before paying."""
-        return self.total_paisa - self.returned_paisa
+        """What is still to be paid: the total less what was returned and what was paid."""
+        return self.total_paisa - self.returned_paisa - self.paid_paisa
 
 
 class InvoiceLine(Base):
@@ -73,6 +75,7 @@ class InvoiceLine(Base):
     quantity: Mapped[Decimal]
     rate_paisa: Mapped[int]
     line_total_paisa: Mapped[int]
+    cost_paisa: Mapped[int | None]
     accept_action: Mapped[str | None]
     stock_quantity: Mapped[Decimal | None]
     returned_quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), default=Decimal(0))
@@ -135,6 +138,9 @@ class Transaction(Base):
     payment_method: Mapped[str | None]
     product_id: Mapped[UUID | None] = mapped_column(ForeignKey("products.id"))
     invoice_id: Mapped[UUID | None] = mapped_column(ForeignKey("invoices.id"))
+    # Sales: what the goods sold cost the shop (null if unknown). Expenses: the part that bought stock.
+    cost_paisa: Mapped[int | None]
+    stock_paisa: Mapped[int] = mapped_column(default=0)
     source: Mapped[str]
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created()

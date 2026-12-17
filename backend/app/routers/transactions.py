@@ -16,11 +16,11 @@ from ..schemas.common import Page, iso
 from ..schemas.transactions import (
     METHOD_TO_API, METHOD_TO_DB, TransactionIn, TransactionOut, TransactionPatch, TransactionWithProduct,
 )
-from ..services import push, stock
+from ..services import profit, push, stock
 from ..services.audit import audit
 from ..services.idempotency import run_once
 from ..services.money import qty_str
-from .products import get_product, product_out
+from .products import get_product, with_stats
 
 router = APIRouter(tags=["transactions"])
 
@@ -33,6 +33,7 @@ def transaction_out(t: Transaction, tz: str) -> TransactionOut:
         payment_method=METHOD_TO_API.get(t.payment_method) if t.payment_method else None,
         product_id=str(t.product_id) if t.product_id else None,
         invoice_id=str(t.invoice_id) if t.invoice_id else None, source=t.source,
+        cost_paisa=t.cost_paisa, stock_paisa=t.stock_paisa,
         created_at=iso(t.created_at, tz),
     )
 
@@ -121,17 +122,29 @@ async def create_transaction(body: TransactionIn, request: Request, biz: Current
             payment_method=METHOD_TO_DB[body.payment_method] if body.payment_method else None,
             product_id=product.id if product else None, source=body.source, created_by=biz.user.id,
         )
+        if body.type == "sale":
+            txn.cost_paisa = profit.goods_cost(product, body.quantity)
+        elif product is not None:
+            txn.stock_paisa = body.amount_paisa
         session.add(txn)
         await session.flush()
-        if product is not None and body.quantity is not None:
-            note = await stock.move(session, product, -body.quantity, "sale", user_id=biz.user.id,
-                                    transaction_id=txn.id, allow_negative=body.allow_negative_stock)
-            if note:
-                notes.append(note.id)
+        if product is not None and body.quantity is not None and product.tracks_stock:
+            if body.type == "sale":
+                note = await stock.move(session, product, -body.quantity, "sale", user_id=biz.user.id,
+                                        transaction_id=txn.id, allow_negative=body.allow_negative_stock)
+                if note:
+                    notes.append(note.id)
+            else:
+                await stock.move(session, product, body.quantity, "purchase", user_id=biz.user.id,
+                                 transaction_id=txn.id)
+        if product is not None and body.type == "expense" and body.quantity:
+            product.cost_price_paisa = (body.unit_price_paisa if body.unit_price_paisa is not None
+                                        else int((body.amount_paisa / body.quantity).quantize(Decimal(1))))
         audit(session, business_id=biz.id, user_id=biz.user.id, table="transactions", record_id=txn.id,
               action="create", after={"type": txn.type, "amountPaisa": txn.amount_paisa})
+        await session.flush()
         return TransactionWithProduct(transaction=transaction_out(txn, biz.tz),
-                                      product=product_out(product) if product else None)
+                                      product=(await with_stats(session, biz.id, [product]))[0] if product else None)
 
     response = await run_once(request, session, biz.user.id, body, handler)
     background.add_task(push.dispatch, notes)
@@ -164,6 +177,8 @@ async def update_transaction(txn_id: UUID, body: TransactionPatch, biz: CurrentB
         if field == "occurred_at" and value.tzinfo is None:
             raise AppError(422, "validation_failed", "occurredAt needs a time zone offset, such as +05:45.")
         setattr(txn, field, value)
+    if txn.type == "expense" and txn.product_id is not None:
+        txn.stock_paisa = txn.amount_paisa   # a purchase stays all stock
     audit(session, business_id=biz.id, user_id=biz.user.id, table="transactions", record_id=txn.id,
           action="update", before=before, after={k: getattr(txn, k) for k in changes})
     await session.commit()
@@ -175,15 +190,17 @@ async def delete_transaction(txn_id: UUID, biz: CurrentBiz, session: Session) ->
     txn = await get_transaction(session, biz, txn_id, lock=True)
     _locked_by_invoice(txn)
     if txn.product_id:
-        # Put back only what this record actually took out of stock.
-        taken = (await session.execute(
+        # Undo only what this record actually moved in stock.
+        reasons = ("sale", "sale_deleted") if txn.type == "sale" else ("purchase", "purchase_deleted")
+        moved = (await session.execute(
             select(func.coalesce(func.sum(StockMovement.delta), 0))
-            .where(StockMovement.transaction_id == txn.id, StockMovement.reason.in_(("sale", "sale_deleted")))
+            .where(StockMovement.transaction_id == txn.id, StockMovement.reason.in_(reasons))
         )).scalar_one()
-        if Decimal(taken) != 0:
+        if Decimal(moved) != 0:
             product = await get_product(session, biz, txn.product_id, lock=True)
-            await stock.move(session, product, -Decimal(taken), "sale_deleted", user_id=biz.user.id,
-                             transaction_id=txn.id)
+            # A purchase can't be taken back if the goods are already sold.
+            await stock.move(session, product, -Decimal(moved), reasons[1], user_id=biz.user.id,
+                             transaction_id=txn.id, allow_negative=txn.type == "sale")
     txn.deleted_at = datetime.now(UTC)
     audit(session, business_id=biz.id, user_id=biz.user.id, table="transactions", record_id=txn.id,
           action="delete")

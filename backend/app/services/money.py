@@ -66,6 +66,6 @@ def qty_str(value: Decimal | None) -> str | None:
     """Decimal → the API's string form, without trailing zeros: 2.500 → "2.5"."""
     if value is None:
         return None
-    value = value.quantize(QTY_PLACES)
+    value = Decimal(value).quantize(QTY_PLACES)
     text = format(value.normalize(), "f")
     return text if text != "-0" else "0"

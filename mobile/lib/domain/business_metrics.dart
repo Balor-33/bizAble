@@ -2,13 +2,33 @@ import 'business_transaction.dart';
 import 'product.dart';
 
 class Totals {
-  const Totals({this.sales = 0, this.expenses = 0, this.saleCount = 0});
+  const Totals({
+    this.sales = 0,
+    this.expenses = 0,
+    this.saleCount = 0,
+    this.costOfSales = 0,
+    this.stockBought = 0,
+    this.uncostedSales = 0,
+  });
 
   final int sales;
   final int expenses;
   final int saleCount;
 
-  int get profit => sales - expenses;
+  /// What the goods sold cost the shop, where known.
+  final int costOfSales;
+
+  /// The part of [expenses] that bought stock.
+  final int stockBought;
+
+  /// Sales of products with no cost price: [profit] is too high by their cost.
+  final int uncostedSales;
+
+  /// Money in less money out.
+  int get net => sales - expenses;
+
+  /// Sales less what the goods cost less the expenses that did not buy stock.
+  int get profit => sales - costOfSales - (expenses - stockBought);
 
   Totals add(BusinessTransaction t) => t.type == TransactionType.sale
       ? Totals(
@@ -16,12 +36,27 @@ class Totals {
           expenses: expenses,
           // A refund (a minus sale) lowers the money but is not a sale.
           saleCount: t.amount > 0 ? saleCount + 1 : saleCount,
+          costOfSales: costOfSales + (t.cost ?? 0),
+          stockBought: stockBought,
+          uncostedSales: uncostedSales + (t.cost == null ? t.amount : 0),
         )
       : Totals(
           sales: sales,
           expenses: expenses + t.amount,
           saleCount: saleCount,
+          costOfSales: costOfSales,
+          stockBought: stockBought + t.stockPart,
+          uncostedSales: uncostedSales,
         );
+
+  Totals scaled(double factor) => Totals(
+    sales: (sales * factor).round(),
+    expenses: (expenses * factor).round(),
+    saleCount: saleCount,
+    costOfSales: (costOfSales * factor).round(),
+    stockBought: (stockBought * factor).round(),
+    uncostedSales: (uncostedSales * factor).round(),
+  );
 }
 
 class MonthPoint {
@@ -118,17 +153,7 @@ class BusinessMetrics {
       if (back == 0) {
         final soFar = monthToDate;
         final factor = daysInMonth / now.day;
-        points.add(
-          MonthPoint(
-            start,
-            Totals(
-              sales: (soFar.sales * factor).round(),
-              expenses: (soFar.expenses * factor).round(),
-              saleCount: soFar.saleCount,
-            ),
-            estimated: true,
-          ),
-        );
+        points.add(MonthPoint(start, soFar.scaled(factor), estimated: true));
       } else {
         points.add(
           MonthPoint(

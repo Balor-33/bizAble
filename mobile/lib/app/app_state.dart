@@ -59,6 +59,7 @@ class AppState extends ChangeNotifier {
        _clock = clock ?? DateTime.now,
        _status = backend == null ? AppStatus.ready : AppStatus.starting {
     backend?.api.onSignedOut = _signedOutByServer;
+    backend?.api.slow.addListener(notifyListeners);
   }
 
   final BusinessRepository repository;
@@ -74,6 +75,9 @@ class AppState extends ChangeNotifier {
   bool _busy = false;
   int _unread = 0;
   Timer? _prefsTimer;
+  Timer? _syncTimer;
+  bool _offline = false;
+  DateTime? _offlineCopyTime;
   AppLanguage _language = AppLanguage.english;
   MainTab _tab = MainTab.home;
 
@@ -243,7 +247,23 @@ class AppState extends ChangeNotifier {
 
   int get unreadNotifications => _unread;
 
-  /// At launch: picks up the saved sign-in, if there is one.
+  /// A request is taking long: the server may be waking up.
+  bool get serverWaking => backend?.api.slow.value ?? false;
+
+  /// The server could not be reached: the app shows what it had and keeps
+  /// new sales on the phone.
+  bool get offline => _offline;
+
+  /// When the data shown offline was loaded, if the app started without signal.
+  DateTime? get offlineCopyTime => _offlineCopyTime;
+
+  /// Sales and purchases waiting on the phone, newest first.
+  List<BusinessTransaction> get pendingRecords => backend?.repository.pending ?? const [];
+
+  int get needsAttentionCount => backend?.repository.needsAttentionCount ?? 0;
+
+  /// At launch: picks up the saved sign-in, if there is one. Without signal,
+  /// opens on the copy saved last time.
   Future<void> start() async {
     final b = backend;
     if (b == null) return;
@@ -254,21 +274,70 @@ class AppState extends ChangeNotifier {
       final user = await b.auth.restore();
       if (user != null) {
         _user = user;
+        b.repository.user = user;
         _applyPreferences(await b.preferences());
         await _afterSignIn(fromOnboarding: false);
       }
       _status = AppStatus.ready;
     } on ApiException catch (e) {
-      _status = AppStatus.failed;
-      _startError = e.message;
+      final saved = e.isNetwork && b.api.tokens.refreshToken != null ? await b.repository.loadSnapshot() : null;
+      if (saved != null) {
+        _user = saved;
+        _onboarded = true;
+        _needsBusiness = false;
+        _tab = MainTab.home;
+        _offlineCopyTime = await b.repository.snapshotTime();
+        _goOffline();
+        _status = AppStatus.ready;
+      } else {
+        _status = AppStatus.failed;
+        _startError = e.message;
+      }
     }
+    notifyListeners();
+  }
+
+  void _goOffline() {
+    _offline = true;
+    _syncTimer ??= Timer.periodic(const Duration(seconds: 30), (_) => trySync());
+  }
+
+  /// Send what waits on the phone and reload. Quietly stays offline when the
+  /// server still cannot be reached.
+  Future<void> trySync() async {
+    final b = backend;
+    if (b == null || _user == null) return;
+    try {
+      await b.repository.refresh();
+      _offline = false;
+      _offlineCopyTime = null;
+      if (b.repository.pendingCount == b.repository.needsAttentionCount) {
+        _syncTimer?.cancel();
+        _syncTimer = null;
+      }
+      unawaited(refreshNotifications());
+    } on ApiException catch (e) {
+      if (e.isNetwork) _goOffline();
+    }
+    notifyListeners();
+  }
+
+  /// Send a record the server refused again, once the owner has fixed the
+  /// cause; [anyway] records a sale even if stock says it is not there.
+  Future<void> retryPending(BusinessTransaction t, {bool anyway = false}) async {
+    await backend!.repository.retryPending(t.pending!.key, allowNegativeStock: anyway);
+    await refreshProducts();
+  }
+
+  Future<void> discardPending(BusinessTransaction t) async {
+    await backend!.repository.discardPending(t.pending!.key);
     notifyListeners();
   }
 
   Future<void> signInWithGoogle() => _signIn(() => backend!.auth.signInWithGoogle());
 
-  /// With a backend, a guest account with the sample business; without, the
-  /// in-memory demo.
+  /// With a backend, a guest account that sets up its own shop next; without,
+  /// the in-memory demo.
   Future<void> continueAsGuest() async {
     if (backend == null) return completeOnboarding();
     await _signIn(() => backend!.auth.continueAsGuest(), guest: true);
@@ -280,30 +349,25 @@ class AppState extends ChangeNotifier {
   /// A guest keeps their data and signs in with Google from now on.
   Future<void> upgradeGuest() => _run(() async {
     _user = await backend!.auth.upgradeGuest();
+    backend!.repository.user = _user;
     unawaited(_startPush());
   });
 
   Future<void> _signIn(Future<SignedInUser> Function() signIn, {bool guest = false}) => _run(() async {
     _user = await signIn();
-    final b = backend!;
-    if (guest && await b.repository.loadBusiness() == null) {
-      await b.repository.createBusiness(
-        name: 'Sarita Handicrafts',
-        ownerName: 'Sarita Adhikari',
-        location: 'Pokhara, Nepal',
-        withSampleData: true,
-      );
-    }
     await _afterSignIn(fromOnboarding: true);
   });
 
   Future<void> _afterSignIn({required bool fromOnboarding}) async {
     final b = backend!;
+    b.repository.user = _user;
     if (await b.repository.loadBusiness() == null) {
       _needsBusiness = true;
       return;
     }
     await b.repository.refresh();
+    _offline = false;
+    if (b.repository.pendingCount > b.repository.needsAttentionCount) _goOffline();
     // Both at once, so onboarding never shows the sign-in step again.
     _needsBusiness = false;
     _onboarded = true;
@@ -337,7 +401,11 @@ class AppState extends ChangeNotifier {
   void _signedOutByServer() => _clearSession();
 
   void _clearSession() {
-    backend?.repository.clear();
+    unawaited(backend?.repository.clear());
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _offline = false;
+    _offlineCopyTime = null;
     _user = null;
     _needsBusiness = false;
     _onboarded = false;
@@ -367,9 +435,20 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  /// Reload the business data (pull to refresh, after a payment).
+  /// Reload the business data (pull to refresh, after a payment). Sends
+  /// what is waiting on the phone first.
   Future<void> refresh() async {
-    await repository.refresh();
+    try {
+      await repository.refresh();
+      if (_offline) {
+        _offline = false;
+        _offlineCopyTime = null;
+      }
+    } on ApiException catch (e) {
+      if (e.isNetwork && connected) _goOffline();
+      notifyListeners();
+      rethrow;
+    }
     notifyListeners();
   }
 
@@ -408,8 +487,21 @@ class AppState extends ChangeNotifier {
   /// of stock. Throws [ApiException] when the server refuses it.
   Future<BusinessTransaction> recordDraft(TransactionDraft draft) async {
     final transaction = await repository.recordDraft(draft, now);
+    if (transaction.isPending) _goOffline();
     notifyListeners();
     return transaction;
+  }
+
+  /// Deletes a typed-in record and moves its stock back.
+  Future<void> deleteTransaction(BusinessTransaction transaction) async {
+    await repository.deleteTransaction(transaction);
+    notifyListeners();
+  }
+
+  /// Reload the products after something changed them elsewhere.
+  Future<void> refreshProducts() async {
+    await backend?.repository.refreshProducts();
+    notifyListeners();
   }
 
   /// Adds a product, or saves changes to one already in the list.
@@ -419,9 +511,20 @@ class AppState extends ChangeNotifier {
     return saved;
   }
 
+  bool _disposed = false;
+
+  /// Requests still running when the state goes away finish quietly.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    backend?.api.slow.removeListener(notifyListeners);
     _prefsTimer?.cancel();
+    _syncTimer?.cancel();
     speech.dispose();
     super.dispose();
   }

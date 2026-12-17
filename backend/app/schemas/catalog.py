@@ -7,7 +7,8 @@ from .common import CamelModel, NonNegativeQty, OutModel, Qty, Unit
 
 class ProductIn(CamelModel):
     name: str = Field(min_length=1, max_length=120)
-    price_paisa: int = Field(ge=0)
+    price_paisa: int = Field(ge=0)               # selling price per unit
+    cost_price_paisa: int | None = Field(default=None, ge=0)   # what the shop pays per unit
     unit: Unit = "pcs"
     tracks_stock: bool = True
     stock: NonNegativeQty | None = None          # opening stock, written as a restock
@@ -24,6 +25,7 @@ class ProductIn(CamelModel):
 class ProductPatch(CamelModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     price_paisa: int | None = Field(default=None, ge=0)
+    cost_price_paisa: int | None = Field(default=None, ge=0)
     low_stock_threshold: NonNegativeQty | None = None
     image_url: str | None = None
 
@@ -32,6 +34,7 @@ class ProductOut(OutModel):
     id: str
     name: str
     price_paisa: int
+    cost_price_paisa: int | None = None
     unit: str
     tracks_stock: bool
     stock: str | None
@@ -39,6 +42,11 @@ class ProductOut(OutModel):
     is_low_stock: bool
     image_url: str | None
     archived: bool
+    # From the last 30 days of sales, for suggestions in the app.
+    sold_last_30_days: str = "0"
+    usual_quantities: list[str] = []       # most common amounts sold at once, most common first
+    suggested_order: str | None = None     # how much to order when stock is low
+    on_order: str | None = None            # asked of a dealer and not billed yet
 
 
 class StockAdjustmentIn(CamelModel):

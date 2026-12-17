@@ -4,6 +4,7 @@ import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +18,7 @@ from ..models import (
 )
 from ..schemas.common import iso, local_phone
 from ..schemas.invoices import DiscountIn, DiscountOut, InvoiceOut, LineIn, LineOut, PartyOut
-from . import money, stock
+from . import money, profit, stock
 from .audit import audit
 from .notifications import notify
 
@@ -148,6 +149,7 @@ async def issue(session: AsyncSession, business_id: UUID, invoice: Invoice, *, u
                                 invoice_id=invoice.id, note=invoice.number)
         if note:
             notes.append(note)
+    profit.set_invoice_cost(invoice, products)
     invoice.status = "unpaid"
     invoice.issued_at = datetime.now(UTC)
     invoice.pay_token = new_pay_token()
@@ -162,6 +164,9 @@ async def cancel(session: AsyncSession, business_id: UUID, invoice: Invoice, *, 
         message = ("A paid invoice cannot be cancelled." if invoice.status == "paid"
                    else "Only an unpaid invoice can be cancelled.")
         raise AppError(409, "invalid_status", message)
+    if invoice.paid_paisa > 0:
+        raise AppError(409, "partly_paid", "Part of this invoice is paid, so it cannot be cancelled. "
+                       "If the goods came back, record a return instead.")
     taken = (await session.execute(
         select(StockMovement.product_id, func.sum(StockMovement.delta))
         .where(StockMovement.invoice_id == invoice.id)
@@ -194,25 +199,35 @@ def not_payable(invoice: Invoice) -> AppError:
 
 async def settle(session: AsyncSession, invoice: Invoice, payment: Payment, *, actor: str,
                  user_id: UUID | None) -> list[Notification]:
-    """Mark a locked, payable invoice or bill paid by `payment` (already complete)."""
+    """Apply `payment` (already complete) to a locked, payable invoice or bill. It may pay all
+    that is owed or a part; the invoice is paid once nothing is owed."""
     now = payment.completed_at or datetime.now(UTC)
     counterparty = invoice.counterparty
-    invoice.status = "paid"
-    invoice.paid_at = now
     method = "esewa" if payment.provider in ("esewa", "esewa_intent") else payment.provider
     invoice.payment_method = method
+    amount = payment.amount_paisa
+    earlier = invoice.paid_paisa
+    invoice.paid_paisa += amount
+    full = invoice.amount_due_paisa <= 0
+    if full:
+        invoice.status = "paid"
+        invoice.paid_at = now
     is_sale = invoice.direction == "sale"
+    which = "" if full and not earlier else (" · final payment" if full else " · part payment")
     txn = Transaction(
         business_id=invoice.business_id,
         type="sale" if is_sale else "expense",
-        description=f"{'Invoice' if is_sale else 'Bill'} {invoice.number} · {counterparty.name}",
+        description=f"{'Invoice' if is_sale else 'Bill'} {invoice.number} · {counterparty.name}{which}",
         category="Sale" if is_sale else "Stock purchase",
-        amount_paisa=payment.amount_paisa, occurred_at=now, payment_method=method,
+        amount_paisa=amount, occurred_at=now, payment_method=method,
         invoice_id=invoice.id, source="invoice" if is_sale else "bill", created_by=user_id,
+        cost_paisa=profit.payment_cost(invoice, amount) if is_sale else None,
+        stock_paisa=0 if is_sale else await profit.bill_stock_part(session, invoice, amount),
     )
     session.add(txn)
     audit(session, business_id=invoice.business_id, user_id=user_id, actor=actor, table="invoices",
-          record_id=invoice.id, action="update", after={"status": "paid", "paymentMethod": method})
+          record_id=invoice.id, action="update",
+          after={"status": invoice.status, "paymentMethod": method, "paidPaisa": invoice.paid_paisa})
     notes: list[Notification] = []
     amount = money.format_rs(payment.amount_paisa)
     if method == "esewa":
@@ -264,7 +279,8 @@ def invoice_out(invoice: Invoice, tz: str, matches: dict | None = None) -> Invoi
         ],
         subtotal_paisa=invoice.subtotal_paisa, discount=discount_out(invoice),
         discount_paisa=invoice.discount_paisa, total_paisa=invoice.total_paisa,
-        returned_paisa=invoice.returned_paisa, amount_due_paisa=invoice.amount_due_paisa,
+        returned_paisa=invoice.returned_paisa, paid_paisa=invoice.paid_paisa,
+        amount_due_paisa=invoice.amount_due_paisa,
         returns=[return_out(r, invoice, tz) for r in returns], note=invoice.note,
         issued_at=iso(invoice.issued_at, tz), paid_at=iso(invoice.paid_at, tz),
         cancelled_at=iso(invoice.cancelled_at, tz), decided_at=iso(invoice.decided_at, tz),
@@ -276,9 +292,27 @@ def invoice_out(invoice: Invoice, tz: str, matches: dict | None = None) -> Invoi
 def share_text(business: Business, invoice: Invoice) -> str:
     cp = invoice.counterparty
     who = cp.name + (f" ({local_phone(cp.phone)})" if cp.phone else "")
+    if invoice.status == "paid":
+        # A receipt: what was bought and that it is paid. No pay link.
+        lines = [f"{l.description}: {money.qty_str(l.quantity)} {l.unit} × {money.format_rs(l.rate_paisa)}"
+                 f" = {money.format_rs(l.line_total_paisa)}" for l in invoice.lines]
+        if invoice.discount_paisa:
+            lines.append(f"Discount: − {money.format_rs(invoice.discount_paisa)}")
+        method = "cash" if invoice.payment_method in (None, "cash") else "eSewa"
+        paid_on = (invoice.paid_at.astimezone(ZoneInfo(business.timezone)).strftime("%d %b %Y")
+                   if invoice.paid_at else "")
+        return "\n".join([
+            f"{business.name} — Receipt {invoice.number}",
+            *([] if cp.name == "Cash customer" else [f"For: {who}"]),
+            *lines,
+            f"Total: {money.format_rs(invoice.total_paisa - invoice.returned_paisa)}",
+            f"Paid in {method}{f' on {paid_on}' if paid_on else ''}. Thank you!",
+        ])
     return (
         f"{business.name} — Bill {invoice.number}\n"
         f"For: {who}\n"
-        f"Amount to pay: {money.format_rs(invoice.amount_due_paisa)}\n"
+        + (f"Total: {money.format_rs(invoice.total_paisa - invoice.returned_paisa)}, "
+           f"paid so far: {money.format_rs(invoice.paid_paisa)}\n" if invoice.paid_paisa else "")
+        + f"Amount to pay: {money.format_rs(invoice.amount_due_paisa)}\n"
         f"Pay with eSewa: {pay_url(invoice)}"
     )

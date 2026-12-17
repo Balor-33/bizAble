@@ -9,6 +9,8 @@ import '../../domain/product.dart';
 import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
+import '../data/data_screen.dart';
+import '../orders/order_sheet.dart';
 
 /// Placeholder image tint per product, from the design.
 Color productTint(ProductVisual visual) => switch (visual) {
@@ -67,8 +69,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
       children: [
         PageHeader(
           title: 'Inventory',
-          subtitle: '${app.products.length} products · ${low.length} low stock',
+          subtitle: '${app.products.length} ${app.products.length == 1 ? 'product' : 'products'} · ${low.length} low stock',
           actions: [
+            if (app.connected) ...[
+              BizButton(
+                label: 'CSV',
+                style: BizButtonStyle.small,
+                semanticLabel: 'Import or export products as a CSV file',
+                onPressed: () => openData(context, app),
+              ),
+              const SizedBox(width: 6),
+            ],
             BizButton(
               label: 'Add',
               icon: BizIcons.plus,
@@ -133,7 +144,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 Text(
                                   _lowOnly
                                       ? 'Showing low stock only.'
-                                      : 'Restock soon to avoid missed sales.',
+                                      : 'Order from your dealer to avoid missed sales.',
                                   style: TextStyle(
                                     color: p.muted,
                                     fontSize: BizType.readable,
@@ -156,7 +167,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
               if (products.isEmpty)
                 BizCard(
                   child: Text(
-                    'No matching products.',
+                    app.products.isEmpty
+                        ? 'No products yet. Tap Add to put in what you sell, or bring in a list with CSV.'
+                        : 'No matching products.',
                     style: TextStyle(color: p.muted),
                   ),
                 )
@@ -168,6 +181,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         ? _ProductCard(
                             product: products[i],
                             onEdit: () => _edit(products[i]),
+                            onOrder: () => openOrder(context, app, products[i]),
                           )
                         : IntrinsicHeight(
                             child: Row(
@@ -177,6 +191,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   child: _ProductCard(
                                     product: products[i],
                                     onEdit: () => _edit(products[i]),
+                                    onOrder: () => openOrder(context, app, products[i]),
                                   ),
                                 ),
                                 const SizedBox(width: 11),
@@ -185,6 +200,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       ? _ProductCard(
                                           product: products[i + 1],
                                           onEdit: () => _edit(products[i + 1]),
+                                          onOrder: () => openOrder(context, app, products[i + 1]),
                                         )
                                       : const SizedBox.shrink(),
                                 ),
@@ -205,10 +221,11 @@ String _stockWords(Product product) => product.tracksStock
     : 'a service, charged per ${product.unit}';
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.onEdit});
+  const _ProductCard({required this.product, required this.onEdit, required this.onOrder});
 
   final Product product;
   final VoidCallback onEdit;
+  final VoidCallback onOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -221,7 +238,9 @@ class _ProductCard extends StatelessWidget {
       child: Semantics(
         container: true,
         label:
-            '${product.name}, ${Fmt.spokenRs(product.price)}, ${_stockWords(product)}.',
+            '${product.name}, sells for ${Fmt.spokenRs(product.price)}'
+            '${product.costPrice == null ? '' : ', costs ${Fmt.spokenRs(product.costPrice!)}'}, ${_stockWords(product)}.'
+            '${product.onOrder == null ? '' : ' ${product.amountLabel(product.onOrder!)} on order.'}',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -305,12 +324,23 @@ class _ProductCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      Fmt.rs(product.price),
+                      product.costPrice == null
+                          ? 'Sells ${Fmt.rs(product.price)} ${product.perUnit}'
+                          : 'Sells ${Fmt.rs(product.price)} · costs ${Fmt.rs(product.costPrice!)}',
                       style: TextStyle(
                         color: p.muted,
                         fontSize: BizType.readable,
                       ),
                     ),
+                    if (product.margin != null)
+                      Text(
+                        'Profit ${Fmt.rs(product.margin!)} ${product.perUnit}',
+                        style: TextStyle(
+                          color: product.margin! >= 0 ? p.success : p.error,
+                          fontSize: BizType.readable,
+                          fontWeight: BizType.semibold,
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -340,10 +370,32 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (product.onOrder != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '${product.amountLabel(product.onOrder!)} ordered',
+                          style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
+            if (product.tracksStock && (low || product.suggestedOrder != null))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: BizButton(
+                  label: product.suggestedOrder != null
+                      ? 'Order ${product.amountLabel(product.suggestedOrder!)}'
+                      : 'Order more',
+                  icon: BizIcons.plus,
+                  style: BizButtonStyle.small,
+                  expand: true,
+                  semanticLabel: 'Order more ${product.name} from a dealer',
+                  onPressed: onOrder,
+                ),
+              ),
           ],
         ),
       ),
@@ -365,12 +417,14 @@ class _ProductSheetState extends State<_ProductSheet> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _price;
+  late final TextEditingController _cost;
   late final TextEditingController _stock;
+  late final TextEditingController _low;
   late String _unit;
 
   bool get _isNew => widget.product == null;
 
-  bool get _tracksStock => widget.product?.tracksStock ?? true;
+  bool get _tracksStock => widget.product?.tracksStock ?? !isServiceUnit(_unit);
 
   @override
   void initState() {
@@ -379,7 +433,11 @@ class _ProductSheetState extends State<_ProductSheet> {
     _price = TextEditingController(
       text: widget.product == null ? '' : '${widget.product!.price}',
     );
+    _cost = TextEditingController(
+      text: widget.product?.costPrice == null ? '' : '${widget.product!.costPrice}',
+    );
     _stock = TextEditingController(text: qtyText(widget.product?.stock ?? 0));
+    _low = TextEditingController(text: qtyText(widget.product?.lowStockThreshold ?? 5));
     _unit = widget.product?.unit ?? 'pcs';
   }
 
@@ -387,7 +445,9 @@ class _ProductSheetState extends State<_ProductSheet> {
   void dispose() {
     _name.dispose();
     _price.dispose();
+    _cost.dispose();
     _stock.dispose();
+    _low.dispose();
     super.dispose();
   }
 
@@ -404,15 +464,26 @@ class _ProductSheetState extends State<_ProductSheet> {
     if (!_form.currentState!.validate()) return;
     final existing = widget.product;
     final price = int.parse(_price.text.trim());
-    final stock = _stockValue!;
+    final cost = int.tryParse(_cost.text.trim());
+    final stock = _tracksStock ? _stockValue! : 0;
+    final low = _tracksStock ? roundQty(num.tryParse(_low.text.trim())) ?? 0 : 0;
     Navigator.of(context).pop(
-      existing?.copyWith(name: _name.text.trim(), price: price, stock: stock) ??
+      existing?.copyWith(
+            name: _name.text.trim(),
+            price: price,
+            stock: stock,
+            lowStockThreshold: low,
+            costPrice: () => cost,
+          ) ??
           Product(
             id: 'product-${DateTime.now().microsecondsSinceEpoch}',
             name: _name.text.trim(),
             price: price,
+            costPrice: cost,
             stock: stock,
+            lowStockThreshold: low,
             unit: _unit,
+            tracksStock: _tracksStock,
             visual: ProductVisual.values[DateTime.now().second % 4],
           ),
     );
@@ -465,24 +536,69 @@ class _ProductSheetState extends State<_ProductSheet> {
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Counted in'),
                 items: [
-                  for (final (value, words) in stockUnits)
+                  for (final (value, words) in [...stockUnits, ...serviceUnits])
                     DropdownMenuItem(value: value, child: Text(words)),
                 ],
                 onChanged: (value) => setState(() => _unit = value ?? 'pcs'),
               ),
               const SizedBox(height: 12),
             ],
-            TextFormField(
-              controller: _price,
-              decoration: InputDecoration(
-                labelText: _unit == 'pcs' ? 'Price each' : 'Price per $_unit',
-                prefixText: 'रु ',
-              ),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) <= 0
-                  ? 'Enter a price above zero.'
-                  : null,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _price,
+                    decoration: InputDecoration(
+                      labelText: _unit == 'pcs' ? 'Selling price each' : 'Selling price per $_unit',
+                      prefixText: 'रु ',
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) <= 0
+                        ? 'Enter a price above zero.'
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextFormField(
+                    controller: _cost,
+                    decoration: const InputDecoration(
+                      labelText: 'Cost price',
+                      helperText: 'Optional · what you pay',
+                      prefixText: 'रु ',
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ],
+            ),
+            Builder(
+              builder: (context) {
+                final price = int.tryParse(_price.text.trim());
+                final cost = int.tryParse(_cost.text.trim());
+                if (price == null || cost == null) return const SizedBox.shrink();
+                final margin = price - cost;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      margin >= 0
+                          ? 'Profit ${Fmt.rs(margin)} ${_unit == 'pcs' ? 'on each' : 'per $_unit'}${price > 0 ? ' (${(margin * 100 / price).round()}%)' : ''}'
+                          : 'You lose ${Fmt.rs(-margin)} ${_unit == 'pcs' ? 'on each' : 'per $_unit'} at this price',
+                      style: TextStyle(
+                        color: margin >= 0 ? p.success : p.error,
+                        fontWeight: BizType.semibold,
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
             if (_tracksStock) ...[
               const SizedBox(height: 12),
@@ -543,6 +659,15 @@ class _ProductSheetState extends State<_ProductSheet> {
                     fontSize: 16,
                   ),
                 ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _low,
+                decoration: InputDecoration(
+                  labelText: 'Warn me when stock is at or below ($_unitWord)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
               ),
             ],
             const SizedBox(height: 20),

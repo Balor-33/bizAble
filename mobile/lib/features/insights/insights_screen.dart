@@ -9,6 +9,7 @@ import '../../app/format.dart';
 import '../../domain/business_metrics.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
+import '../../data/api/shop_api.dart';
 
 enum _Focus { overview, revenue, expenses }
 
@@ -24,7 +25,21 @@ class InsightsScreen extends StatefulWidget {
 class _InsightsScreenState extends State<InsightsScreen> {
   _Focus _focus = _Focus.overview;
 
+  /// Profit per product this month, from the server (signed-in shops only).
+  List<ProductProfit>? _byProduct;
+
   AppState get app => widget.appState;
+
+  @override
+  void initState() {
+    super.initState();
+    final b = app.backend;
+    if (b != null) {
+      b.shop.productProfit().then((list) {
+        if (mounted) setState(() => _byProduct = list);
+      }).catchError((Object e) => debugPrint('Profit by product not loaded: $e'));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +115,22 @@ class _InsightsScreenState extends State<InsightsScreen> {
                           body: tip.$2,
                         ),
                       ),
+                    if (_byProduct != null && _byProduct!.isNotEmpty) ...[
+                      SectionHeading(
+                        title: 'Profit by product',
+                        subtitle: 'This month: what each sold and earned after its cost',
+                      ),
+                      BizCard(
+                        child: Column(
+                          children: [
+                            for (final (i, row) in _byProduct!.take(8).indexed) ...[
+                              if (i > 0) Divider(height: 18, color: context.palette.border),
+                              _ProductProfitRow(row: row),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -138,7 +169,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ? ' Only ${top.product.stockLabel} left, so consider restocking soon.'
           : '';
       tips.add((
-        '${top.product.name}s lead sales',
+        '${top.product.name} leads sales',
         'They generated ${Fmt.percent(top.share)} of this month’s revenue.$restock',
       ));
     }
@@ -146,7 +177,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
       final margin = month.profit / month.sales;
       tips.add((
         'You keep ${Fmt.percent(margin)} of every sale',
-        'After expenses, that is ${Fmt.rs(month.profit)} profit so far this month.',
+        'After what the goods cost you and your other expenses, that is ${Fmt.rs(month.profit)} '
+            'profit so far this month. Stock you bought and have not sold yet is not counted against it.',
+      ));
+    }
+    if (month.uncostedSales > 0) {
+      tips.add((
+        'Add cost prices for a true profit',
+        '${Fmt.rs(month.uncostedSales)} of this month’s sales were of products with no cost price, so the '
+            'profit here is higher than it really is. Add what you pay for them in Inventory.',
       ));
     }
     return tips;
@@ -727,6 +766,53 @@ class _WorkingCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductProfitRow extends StatelessWidget {
+  const _ProductProfitRow({required this.row});
+
+  final ProductProfit row;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final profit = row.profitPaisa;
+    final sold = '${Fmt.qty(row.quantitySold)} ${row.unit == 'pcs' ? 'sold' : '${row.unit} sold'}';
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '${row.name}: $sold for ${Fmt.paisa(row.revenuePaisa)}. '
+          '${profit == null ? 'Profit unknown: no cost price.' : 'Profit ${Fmt.paisa(profit)}.'}',
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.name, style: TextStyle(color: p.text, fontWeight: BizType.bold, fontSize: BizType.readable)),
+                Text('$sold · ${Fmt.paisa(row.revenuePaisa)}', style: TextStyle(color: p.muted, fontSize: 13)),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                profit == null ? 'No cost price' : Fmt.paisa(profit),
+                style: TextStyle(
+                  color: profit == null ? p.muted : (profit >= 0 ? p.success : p.error),
+                  fontWeight: BizType.bold,
+                  fontSize: BizType.readable,
+                ),
+              ),
+              if (row.marginPct != null)
+                Text('${row.marginPct!.round()}% margin', style: TextStyle(color: p.muted, fontSize: 13)),
+            ],
           ),
         ],
       ),

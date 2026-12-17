@@ -61,10 +61,14 @@ class InvoiceIn(CamelModel):
     note: str | None = Field(default=None, max_length=500)
     issue: bool = False
     allow_negative_stock: bool = False
+    # Paid on the spot in cash: issued and marked paid at once; the customer is optional.
+    cash_sale: bool = False
 
     @model_validator(mode="after")
     def _one_customer(self):
-        if (self.customer is None) == (self.customer_id is None):
+        if self.customer is not None and self.customer_id is not None:
+            raise ValueError("Give either customer or customerId")
+        if self.customer is None and self.customer_id is None and not self.cash_sale:
             raise ValueError("Give either customer or customerId")
         return self
 
@@ -83,6 +87,8 @@ class IssueIn(CamelModel):
 
 class MarkPaidIn(CamelModel):
     method: Literal["cash"] = "cash"
+    # A part payment; leave it out to pay all that is still owed.
+    amount_paisa: int | None = Field(default=None, gt=0)
 
 
 class ShareIn(CamelModel):
@@ -150,7 +156,8 @@ class InvoiceOut(OutModel):
     discount_paisa: int
     total_paisa: int
     returned_paisa: int = 0
-    amount_due_paisa: int = 0           # total less returns made before paying
+    paid_paisa: int = 0                 # paid so far, in one payment or several
+    amount_due_paisa: int = 0           # total less returns less what was paid
     returns: list[ReturnOut] = []
     note: str | None
     issued_at: str | None

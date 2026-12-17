@@ -88,6 +88,13 @@ abstract final class Fmt {
     return '${_months[d.month - 1]} ${d.day}';
   }
 
+  /// "today at 3:15 PM", "yesterday at 9:02 AM", "Dec 12 at 4:40 PM".
+  static String when(DateTime t, [DateTime? now]) {
+    final n = now ?? DateTime.now();
+    final day = dayLabel(t, DateTime(n.year, n.month, n.day));
+    return '${day == 'Today' || day == 'Yesterday' ? day.toLowerCase() : day} at ${time(t)}';
+  }
+
   /// "↑ 12.4%" / "↓ 2.1%"; "—" when there is nothing to compare with.
   static String change(double? percent) {
     if (percent == null) return '—';

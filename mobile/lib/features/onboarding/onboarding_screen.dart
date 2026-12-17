@@ -52,7 +52,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ? 'Tell us about your business: its name, your name, and where it is.'
         : app.connected
         ? 'Your setup uses ${app.presetSummary}. Sign in with Google to keep your records '
-              'and send invoices, or continue as a guest to try a sample business.'
+              'and send invoices, or continue as a guest to set up your shop on this phone.'
         : 'Your setup uses ${app.presetSummary}. Google sign-up is not connected. '
               'Choose Continue as guest to explore the sample dashboard without an account.',
   ][_step];
@@ -312,7 +312,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         'Ready for you',
         'Get started with BizAble',
         'Sign in with Google to keep your records safe and send invoices. '
-            'Or try BizAble as a guest with a sample business.',
+            'Or start as a guest on this phone.',
       ),
       if (google) ...[
         BizButton(
@@ -333,7 +333,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
       const SizedBox(height: 12),
       Text(
-        'A guest gets a sample business on this phone. Sign in with Google '
+        'As a guest you set up your own shop on this phone. Sign in with Google '
         'later to keep it, send invoices and receive bills from dealers.',
         style: TextStyle(color: p.muted, fontSize: BizType.body),
       ),

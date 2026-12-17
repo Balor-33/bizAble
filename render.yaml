@@ -30,3 +30,6 @@ services:
         value: /etc/secrets/firebase.json
       - key: DEMO_MODE
         value: "true"
+      # Optional: a Sentry DSN, to be told about errors.
+      - key: SENTRY_DSN
+        sync: false

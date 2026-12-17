@@ -14,6 +14,7 @@ class Product(Base):
     business_id: Mapped[UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
     name: Mapped[str]
     price_paisa: Mapped[int]
+    cost_price_paisa: Mapped[int | None]
     unit: Mapped[str] = mapped_column(default="pcs")
     tracks_stock: Mapped[bool] = mapped_column(default=True)
     stock: Mapped[Decimal | None]
@@ -47,3 +48,21 @@ class StockMovement(Base):
     note: Mapped[str | None]
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created()
+
+
+class Order(Base):
+    """A shop asks a dealer for more of something (usually from a low-stock alert)."""
+    __tablename__ = "orders"
+    id: Mapped[UUID] = pk()
+    business_id: Mapped[UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
+    counterparty_id: Mapped[UUID] = mapped_column(ForeignKey("counterparties.id", ondelete="CASCADE"))
+    product_id: Mapped[UUID | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"))
+    description: Mapped[str]
+    quantity: Mapped[Decimal]
+    unit: Mapped[str]
+    note: Mapped[str | None]
+    status: Mapped[str] = mapped_column(default="sent")
+    bill_id: Mapped[UUID | None] = mapped_column(ForeignKey("invoices.id", ondelete="SET NULL"))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)

@@ -24,9 +24,14 @@ abstract interface class BusinessRepository {
   /// Reload everything.
   Future<void> refresh();
 
-  /// Saves a sale or expense. A product sale takes the items out of stock.
+  /// Saves a sale, purchase or expense. A product sale takes the items out
+  /// of stock; a product purchase puts them in.
   Future<BusinessTransaction> recordDraft(TransactionDraft draft, DateTime now);
 
   /// Adds [product] when [isNew], otherwise saves changes to it.
   Future<Product> saveProduct(Product product, {required bool isNew});
+
+  /// Deletes a typed-in record; a sale's items go back into stock and a
+  /// purchase's come out.
+  Future<void> deleteTransaction(BusinessTransaction transaction);
 }

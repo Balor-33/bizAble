@@ -22,7 +22,8 @@ class DemoEvent(Base):
     __tablename__ = "demo_events"
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     demo_dealer_id: Mapped[UUID] = mapped_column(ForeignKey("demo_dealers.id", ondelete="CASCADE"))
-    invoice_id: Mapped[UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"))
+    invoice_id: Mapped[UUID | None] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"))
+    order_id: Mapped[UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
     type: Mapped[str]
     message: Mapped[str]
     created_at: Mapped[datetime] = created()

@@ -6,6 +6,8 @@ import '../../app/biz_scaffold.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../customers/credit_screen.dart';
+import '../data/data_screen.dart';
 import '../bills/bills_screen.dart';
 import '../invoices/invoices_screen.dart';
 
@@ -287,6 +289,13 @@ class ProfileScreen extends StatelessWidget {
                         () => openInvoices(context, appState),
                       ),
                       item(
+                        BizIcons.profile,
+                        (p.tealLight, p.teal),
+                        'Who owes you',
+                        'Customer credit: payments and reminders',
+                        () => openCredit(context, appState),
+                      ),
+                      item(
                         BizIcons.box,
                         (p.yellowLight, p.yellowText),
                         'Bills from dealers',
@@ -342,19 +351,20 @@ class ProfileScreen extends StatelessWidget {
               GroupedList(
                 children: [
                   item(
-                    BizIcons.marketing,
-                    (p.purpleLight, p.purple),
-                    'AI Marketing',
-                    'Create posts and descriptions',
-                    () => openMarketing(context, appState),
-                  ),
-                  item(
                     BizIcons.insights,
                     (p.successLight, p.success),
                     'Business insights',
-                    'Trends and AI explanations',
+                    'Trends, best sellers and profit',
                     () => openInsights(context, appState),
                   ),
+                  if (appState.connected)
+                    item(
+                      BizIcons.box,
+                      (p.purpleLight, p.purple),
+                      'Import and export',
+                      'Inventory and records as CSV files',
+                      () => openData(context, appState),
+                    ),
                   item(
                     BizIcons.check,
                     (p.blue, p.blueText),

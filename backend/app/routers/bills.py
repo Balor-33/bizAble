@@ -65,12 +65,18 @@ async def reject_bill(bill_id: UUID, body: RejectIn, biz: GoogleBiz, session: Se
 
 
 @router.post("/bills/{bill_id}/mark-paid", response_model=InvoiceOut)
-async def mark_bill_paid(bill_id: UUID, biz: GoogleBiz, session: Session,
-                         body: MarkPaidIn | None = None) -> InvoiceOut:
-    bill = await invoices.load(session, biz.id, bill_id, "purchase", lock=True)
-    await payments.pay_cash(session, bill, user_id=biz.user.id)
-    await session.commit()
-    return invoices.invoice_out(await invoices.reload(session, bill.id), biz.tz)
+async def mark_bill_paid(bill_id: UUID, request: Request, biz: GoogleBiz, session: Session,
+                         body: MarkPaidIn | None = None):
+    """The shop paid the dealer in cash: all that is owed, or a part (amountPaisa)."""
+    body = body or MarkPaidIn()
+
+    async def handler() -> InvoiceOut:
+        bill = await invoices.load(session, biz.id, bill_id, "purchase", lock=True)
+        await payments.pay_cash(session, bill, user_id=biz.user.id, amount_paisa=body.amount_paisa)
+        await session.flush()
+        return invoices.invoice_out(await invoices.reload(session, bill.id), biz.tz)
+
+    return await run_once(request, session, biz.user.id, body, handler, status_code=200)
 
 
 @router.post("/bills/{bill_id}/payments/esewa", response_model=CheckoutOut, status_code=201)

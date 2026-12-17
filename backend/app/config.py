@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     jobs_enabled: bool = True
     log_level: str = "info"
+    # Error reporting: errors go to Sentry when this is set (free plan is enough). No names,
+    # phones or amounts are sent: only the stack trace, the route and the request id.
+    sentry_dsn: str = ""
+    sentry_environment: str = "production"
 
     @field_validator("database_url", "database_url_direct")
     @classmethod
