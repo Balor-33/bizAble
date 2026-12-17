@@ -453,6 +453,7 @@ class ApiBusinessRepository implements BusinessRepository {
       if (draft.unitPrice != null) 'unitPricePaisa': draft.unitPrice! * 100,
       'paymentMethod': ?draft.paymentMethod,
       'productId': ?draft.productId,
+      if (draft.allowNegativeStock) 'allowNegativeStock': true,
     };
     final key = ApiClient.newKey();
     try {

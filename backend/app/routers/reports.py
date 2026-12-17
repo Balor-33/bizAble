@@ -54,13 +54,13 @@ class ToPay(OutModel):
 class MonthProfit(OutModel):
     month: str
     profit_paisa: int
-    estimated: bool
+    estimated: bool    # always false now: kept so older apps still read the response
 
 
 class Dashboard(OutModel):
     today: Totals
     month_to_date: MonthToDate
-    estimated_month_profit_paisa: int
+    estimated_month_profit_paisa: int    # profit so far this month (the name stays for older apps)
     profit_change_pct: float | None
     to_collect: ToCollect
     to_pay: ToPay
@@ -84,7 +84,7 @@ class Month(OutModel):
     month: str
     revenue_paisa: int
     expenses_paisa: int
-    estimated: bool
+    estimated: bool    # always false now: kept so older apps still read the response
     profit_paisa: int = 0
 
 
@@ -171,9 +171,8 @@ async def dashboard(biz: CurrentBiz, session: Session, calendar: Calendar = "ad"
     mtd = await _totals(session, biz.id, *_bounds(tz, month_start, tomorrow))
     last_mtd = await _totals(session, biz.id, *_bounds(tz, *cal.same_days_last_month(today, calendar)))
 
-    factor = cal.days_in(month_start, calendar) / cal.day_of_month(today, calendar)
+    # What was actually made so far: no guess at the whole month from its first days.
     mtd_profit = mtd.profit_paisa
-    estimated_profit = round(mtd_profit * factor)
 
     first = cal.add_months(month_start, -5, calendar)
     months = await _by_month(session, biz.id, biz.tz, first, _bounds(tz, today, tomorrow)[1], calendar)
@@ -182,8 +181,8 @@ async def dashboard(biz: CurrentBiz, session: Session, calendar: Calendar = "ad"
         key = cal.key(cal.add_months(first, i, calendar), calendar)
         current = i == 5
         profit_by_month.append(MonthProfit(
-            month=key, profit_paisa=estimated_profit if current else months.get(key, EMPTY).profit_paisa,
-            estimated=current))
+            month=key, profit_paisa=mtd_profit if current else months.get(key, EMPTY).profit_paisa,
+            estimated=False))
 
     owed = Invoice.total_paisa - Invoice.returned_paisa - Invoice.paid_paisa
     collect = (await session.execute(
@@ -201,7 +200,7 @@ async def dashboard(biz: CurrentBiz, session: Session, calendar: Calendar = "ad"
         month_to_date=MonthToDate(sales_paisa=mtd.sales_paisa, expenses_paisa=mtd.expenses_paisa,
                                   change_vs_last_month_pct=_change(last_mtd.sales_paisa, mtd.sales_paisa),
                                   profit_paisa=mtd.profit_paisa, uncosted_sales_paisa=mtd.uncosted_sales_paisa),
-        estimated_month_profit_paisa=estimated_profit,
+        estimated_month_profit_paisa=mtd_profit,
         profit_change_pct=_change(last_mtd.profit_paisa, mtd_profit),
         to_collect=ToCollect(amount_paisa=int(collect[0]), invoice_count=int(collect[1]),
                              overdue_paisa=overdue_paisa, overdue_customers=overdue_customers),
@@ -245,16 +244,12 @@ async def monthly(biz: CurrentBiz, session: Session, months: int = 6, calendar: 
     first = cal.add_months(month_start, -(months - 1), calendar)
     data = await _by_month(session, biz.id, biz.tz, first, _bounds(tz, today, today + timedelta(days=1))[1],
                            calendar)
-    factor = cal.days_in(month_start, calendar) / cal.day_of_month(today, calendar)
     out = []
     for i in range(months):
         key = cal.key(cal.add_months(first, i, calendar), calendar)
         t = data.get(key, EMPTY)
         sales, expenses, profit = t.sales_paisa, t.expenses_paisa, t.profit_paisa
-        current = i == months - 1
-        if current:
-            sales, expenses, profit = round(sales * factor), round(expenses * factor), round(profit * factor)
-        out.append(Month(month=key, revenue_paisa=sales, expenses_paisa=expenses, estimated=current,
+        out.append(Month(month=key, revenue_paisa=sales, expenses_paisa=expenses, estimated=False,
                          profit_paisa=profit))
     return Monthly(months=out)
 

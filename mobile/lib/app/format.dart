@@ -40,6 +40,14 @@ abstract final class Fmt {
   /// 124600 → "1,24,600" ("१,२४,६००" in Nepali).
   static String grouped(int value) => L.digits(groupedLatin(value));
 
+  /// A Nepali number as people write it: "+9779841234567" → "9841234567",
+  /// "+97714412345" → "014412345". Numbers from abroad stay as they are.
+  static String phone(String e164) {
+    if (!e164.startsWith('+977')) return L.digits(e164);
+    final local = e164.substring(4);
+    return L.digits(local.startsWith('9') ? local : '0$local');
+  }
+
   /// 4000 → "रु 4,000".
   static String rs(int value) => 'रु ${grouped(value)}';
 

@@ -55,6 +55,9 @@ class Product {
 
   bool get isLowStock => tracksStock && stock <= lowStockThreshold;
 
+  /// More was sold than the stock count showed ("Record anyway"): the shelf needs counting.
+  bool get belowZero => tracksStock && stock < 0;
+
   /// Profit on one unit, when the cost is known.
   int? get margin => costPrice == null ? null : price - costPrice!;
 

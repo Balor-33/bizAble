@@ -119,7 +119,7 @@ async def test_months_in_bikram_sambat(client, owner):
     await client.post("/v1/transactions", headers=owner, json={
         "type": "sale", "category": "Sale", "description": "Tea", "amountPaisa": 5000})
     months = (await client.get("/v1/reports/monthly?calendar=bs", headers=owner)).json()["months"]
-    assert len(months) == 6 and months[-1]["month"] == key and months[-1]["estimated"]
+    assert len(months) == 6 and months[-1]["month"] == key and not months[-1]["estimated"]
     assert months[-1]["revenuePaisa"] >= 5000
     dash = (await client.get("/v1/reports/dashboard?calendar=bs", headers=owner)).json()
     assert dash["profitByMonth"][-1]["month"] == key and dash["monthToDate"]["salesPaisa"] == 5000

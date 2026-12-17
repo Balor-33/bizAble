@@ -41,10 +41,11 @@ def receive(product: Product, quantity: Decimal, unit_cost: int, stock_before: D
 
 
 def set_invoice_cost(invoice: Invoice, products: dict[UUID, Product]) -> None:
-    """At issue: each line's cost and the invoice's (null if any line's is unknown)."""
+    """At issue: each line's cost and the invoice's (null if a product line's is unknown). A line
+    with no product, such as a delivery charge, takes nothing off the shelf and costs nothing."""
     total: int | None = 0
     for line in invoice.lines:
-        line.cost_paisa = goods_cost(products.get(line.product_id) if line.product_id else None, line.quantity)
+        line.cost_paisa = goods_cost(products.get(line.product_id), line.quantity) if line.product_id else 0
         total = None if total is None or line.cost_paisa is None else total + line.cost_paisa
     invoice.cost_paisa = total
 

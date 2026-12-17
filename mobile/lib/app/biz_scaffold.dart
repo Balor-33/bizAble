@@ -9,7 +9,7 @@ import 'app_state.dart';
 import 'biz_able_theme.dart';
 import '../l10n/l10n.dart';
 
-/// Page frame shared by every screen: the floating accessibility button,
+/// Page frame shared by every screen: the floating accessibility button (Home only),
 /// the Voice Assisted "Read screen summary" bar and the speech status bar.
 class BizScaffold extends StatelessWidget {
   const BizScaffold({
@@ -19,6 +19,7 @@ class BizScaffold extends StatelessWidget {
     this.summary,
     this.bottomNavigationBar,
     this.background,
+    this.accessibilityButton = false,
   });
 
   final AppState appState;
@@ -29,6 +30,10 @@ class BizScaffold extends StatelessWidget {
   final Widget? bottomNavigationBar;
   final Color? background;
 
+  /// The floating accessibility button. Only Home shows it: elsewhere it covers buttons, and
+  /// Profile › Accessibility & display has the same settings.
+  final bool accessibilityButton;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -36,7 +41,7 @@ class BizScaffold extends StatelessWidget {
       backgroundColor: background ?? p.background,
       extendBody: bottomNavigationBar != null,
       bottomNavigationBar: bottomNavigationBar,
-      floatingActionButton: AccessibilityShortcut(appState: appState),
+      floatingActionButton: accessibilityButton ? AccessibilityShortcut(appState: appState) : null,
       body: Column(
         children: [
           if (appState.voice && summary != null)

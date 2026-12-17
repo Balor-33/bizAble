@@ -135,12 +135,38 @@ class _TransactionFormState extends State<_TransactionForm> {
   String? _quantityError(String? value) {
     final n = num.tryParse((value ?? '').trim());
     if (n == null || n <= 0) return tr('Enter an amount above zero.');
-    final p = _product;
-    // Selling more than is in stock is not allowed.
-    if (_isSale && p != null && p.tracksStock && n > p.stock) {
-      return p.stock <= 0 ? tr('None left in stock.') : tr('Only {stock} in stock.', {'stock': p.stockLabel});
-    }
+    // More than the stock count is allowed after a question on Save: the count may be wrong,
+    // and a sale that happened must not be lost.
     return null;
+  }
+
+  /// True when this sale is of more than the product's stock count.
+  bool get _beyondStock {
+    final p = _product;
+    final n = num.tryParse(_quantity.text.trim());
+    return _isSale && p != null && p.tracksStock && n != null && n > p.stock;
+  }
+
+  /// "Only 25 kg of Rice in stock. Record 30 kg anyway?" True to record it.
+  Future<bool> _confirmBeyondStock(Product p, num quantity) async {
+    final left = roundQty(p.stock - quantity)!;
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(p.stock <= 0
+            ? tr('No {name} left in stock', {'name': p.name})
+            : tr('Only {stock} of {name} in stock', {'stock': p.stockLabel, 'name': p.name})),
+        content: Text(tr(
+          'Record {amount} anyway? Stock will show {left} until you count it and correct it in Inventory.',
+          {'amount': p.amountLabel(quantity), 'left': p.amountLabel(left)},
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(tr('Go back'))),
+          FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Record anyway'))),
+        ],
+      ),
+    );
+    return answer ?? false;
   }
 
   String? _positive(String? value) {
@@ -148,12 +174,15 @@ class _TransactionFormState extends State<_TransactionForm> {
     return n == null || n <= 0 ? tr('Enter a whole number above zero.') : null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     final TransactionDraft draft;
     final p = _product;
     if (p != null) {
       final quantity = roundQty(_qty)!;
+      final anyway = _beyondStock;
+      if (anyway && !await _confirmBeyondStock(p, quantity)) return;
+      if (!mounted) return;
       final price = int.parse(_price.text.trim());
       draft = TransactionDraft(
         type: _type,
@@ -165,6 +194,7 @@ class _TransactionFormState extends State<_TransactionForm> {
         unitPrice: price,
         paymentMethod: _method,
         productId: p.id,
+        allowNegativeStock: anyway,
       );
     } else {
       final initial = widget.initial;
@@ -225,9 +255,24 @@ class _TransactionFormState extends State<_TransactionForm> {
             const SizedBox(height: 16),
             if (noProducts)
               BizCard(
-                child: Text(
-                  tr('Add your products in Inventory first. A sale is always of something in your stock.'),
-                  style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      tr('Add your products in Inventory first. A sale is always of something in your stock.'),
+                      style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                    ),
+                    const SizedBox(height: 12),
+                    // A new shop's first stop: without this the sheet is a dead end.
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.appState.selectTab(MainTab.inventory);
+                      },
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: Text(tr('Open Inventory')),
+                    ),
+                  ],
                 ),
               )
             else ...[
@@ -257,6 +302,8 @@ class _TransactionFormState extends State<_TransactionForm> {
                 ],
                 validator: (value) =>
                     value == null ? (_isSale ? tr('Choose a product.') : tr('Choose what it was for.')) : null,
+                // Checked again on each choice, so "Choose a product." goes once one is chosen.
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 onChanged: _choose,
               ),
               const SizedBox(height: 12),
@@ -270,7 +317,9 @@ class _TransactionFormState extends State<_TransactionForm> {
                         decoration: _decoration(
                           product.unit == 'pcs' ? tr('How many?') : tr('How many {unit}?', {'unit': tr(product.unit)}),
                           helper: _isSale && product.tracksStock
-                              ? tr('{stock} in stock', {'stock': product.stockLabel})
+                              ? _beyondStock
+                                  ? tr('More than the {stock} in stock', {'stock': product.stockLabel})
+                                  : tr('{stock} in stock', {'stock': product.stockLabel})
                               : null,
                         ),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -316,7 +365,7 @@ class _TransactionFormState extends State<_TransactionForm> {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       product.tracksStock
-                          ? tr('Adds to your stock and sets the cost price.')
+                          ? tr('Adds to your stock. The cost price becomes the average of old and new stock.')
                           : tr('Sets the cost price.'),
                       style: TextStyle(color: p.muted, fontSize: BizType.readable),
                     ),

@@ -1,7 +1,7 @@
 """Shared pieces of request and response models."""
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Generic, Literal, TypeVar
 from zoneinfo import ZoneInfo
@@ -14,7 +14,9 @@ Unit = Literal["pcs", "dozen", "packet", "kg", "g", "l", "ml", "m", "hour", "ses
 
 
 class CamelModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    # Text is trimmed first, so a name of only spaces counts as empty and is refused.
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid",
+                              str_strip_whitespace=True)
 
 
 class OutModel(BaseModel):
@@ -66,9 +68,18 @@ PositiveQty = Annotated[Decimal, BeforeValidator(_decimal), AfterValidator(_posi
 NonNegativeQty = Annotated[Decimal, BeforeValidator(_decimal), AfterValidator(_non_negative)]
 
 
+_NEPALI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def not_ahead(at: datetime | None) -> None:
+    """A record's time can be a little ahead (a phone's clock runs fast), never days ahead."""
+    if at is not None and at.tzinfo is not None and at > datetime.now(UTC) + timedelta(hours=12):
+        raise ValueError("That date has not come yet. Pick today or an earlier day.")
+
+
 def normalize_phone(value: str) -> str:
     """Accept 98…, 0977…, +977…; return E.164. Nepali mobiles get +977."""
-    raw = re.sub(r"[\s\-()]", "", value or "")
+    raw = re.sub(r"[\s\-()]", "", (value or "").translate(_NEPALI_DIGITS))
     if raw.startswith("00"):
         raw = "+" + raw[2:]
     if not raw.startswith("+"):

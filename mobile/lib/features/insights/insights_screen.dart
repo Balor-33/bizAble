@@ -460,7 +460,6 @@ class _ChartCard extends StatelessWidget {
     final expenses = months.map((m) => m.totals.expenses);
     final lo = expenses.reduce(math.min);
     final hi = expenses.reduce(math.max);
-    final rose = lastPoint.totals.sales >= first.totals.sales;
     final trend = {
       'from': _thousands(first.totals.sales),
       'first': Fmt.monthLong(first.month),
@@ -468,10 +467,7 @@ class _ChartCard extends StatelessWidget {
       'last': Fmt.monthLong(lastPoint.month),
     };
     final description = [
-      if (showRevenue)
-        rose
-            ? tr('Revenue rose from {from} in {first} to an estimated {to} in {last}.', trend)
-            : tr('Revenue fell from {from} in {first} to an estimated {to} in {last}.', trend),
+      if (showRevenue) tr('Revenue went from {from} in {first} to {to} so far in {last}.', trend),
       if (showExpenses)
         tr('Expenses stayed between {lo} and {hi}.', {'lo': _thousands(lo), 'hi': _thousands(hi)}),
     ].join(' ');
@@ -565,7 +561,7 @@ class _ChartCard extends StatelessWidget {
                   children: [
                     for (final m in months)
                       Text(
-                        m.estimated
+                        m.soFar
                             ? '${Fmt.month(m.month)}*'
                             : Fmt.month(m.month),
                         style: TextStyle(color: p.muted, fontSize: 12),
@@ -600,7 +596,7 @@ class _ChartCard extends StatelessWidget {
                         ),
                         TextSpan(
                           text:
-                              '$description ${tr('* This month is estimated from the days so far.')}',
+                              '$description ${tr('* This month so far.')}',
                         ),
                       ],
                     ),

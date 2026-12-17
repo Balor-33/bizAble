@@ -50,24 +50,16 @@ class Totals {
           uncostedSales: uncostedSales,
         );
 
-  Totals scaled(double factor) => Totals(
-    sales: (sales * factor).round(),
-    expenses: (expenses * factor).round(),
-    saleCount: saleCount,
-    costOfSales: (costOfSales * factor).round(),
-    stockBought: (stockBought * factor).round(),
-    uncostedSales: (uncostedSales * factor).round(),
-  );
 }
 
 class MonthPoint {
-  const MonthPoint(this.month, this.totals, {this.estimated = false});
+  const MonthPoint(this.month, this.totals, {this.soFar = false});
 
   final DateTime month;
   final Totals totals;
 
-  /// True for the current month, scaled up from the days so far.
-  final bool estimated;
+  /// True for the current month: what was actually made up to today, not a guess at the whole month.
+  final bool soFar;
 }
 
 class DayPoint {
@@ -143,16 +135,14 @@ class BusinessMetrics {
 
   int get daysInMonth => BizCalendar.daysInMonth(monthStart);
 
-  /// The last [count] months, oldest first. The current month is projected
-  /// from the days so far and marked [MonthPoint.estimated].
+  /// The last [count] months, oldest first. The current month holds what was made so far
+  /// and is marked [MonthPoint.soFar].
   List<MonthPoint> months({int count = 6}) {
     final points = <MonthPoint>[];
     for (var back = count - 1; back >= 0; back--) {
       final start = BizCalendar.addMonths(monthStart, -back);
       if (back == 0) {
-        final soFar = monthToDate;
-        final factor = daysInMonth / dayOfMonth;
-        points.add(MonthPoint(start, soFar.scaled(factor), estimated: true));
+        points.add(MonthPoint(start, monthToDate, soFar: true));
       } else {
         points.add(
           MonthPoint(

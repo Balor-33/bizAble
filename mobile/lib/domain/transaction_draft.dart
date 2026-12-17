@@ -11,6 +11,7 @@ class TransactionDraft {
     this.unitPrice,
     this.paymentMethod,
     this.productId,
+    this.allowNegativeStock = false,
   });
 
   final TransactionType type;
@@ -24,4 +25,8 @@ class TransactionDraft {
 
   /// Inventory product this line refers to, when it is a product sale.
   final String? productId;
+
+  /// The owner chose "Record anyway" for a sale of more than the stock count:
+  /// the sale really happened, so stock goes below zero until it is counted again.
+  final bool allowNegativeStock;
 }

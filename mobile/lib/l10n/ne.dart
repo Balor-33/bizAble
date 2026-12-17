@@ -1243,7 +1243,7 @@ const ne = <String, String>{
   'If the goods really went, record it anyway: the stock count goes below zero, and you can correct it in Inventory.':
       'सामान साँच्चै गएको हो भने पनि दर्ता गर्नुहोस्: स्टक शून्यभन्दा तल जान्छ, र सामानमा सच्याउन सकिन्छ।',
   'Record anyway':
-      'जे भए पनि दर्ता गर्नुहोस्',
+      'तैपनि लेख्नुहोस्',
   '{description} saved.':
       '{description} सेभ भयो।',
   'Remove':
@@ -1411,7 +1411,7 @@ const ne = <String, String>{
   'Delete':
       'मेटाउनुहोस्',
   'Go back':
-      'पछाडि जानुहोस्',
+      'फर्कनुहोस्',
   'Filter':
       'छान्नुहोस्',
   'Text size':
@@ -1572,4 +1572,54 @@ const ne = <String, String>{
       'मुख्य काममा ध्यान; चाहिँदा मात्र विवरण खोल्ने',
   'Custom text size':
       'आफ्नै अक्षरको आकार',
+  'Open Inventory':
+      'सामान खोल्नुहोस्',
+  '{n} product is running low.':
+      '{n} वटा सामान सकिन लागेको छ।',
+  'Inventory. {n} product is running low: {names}.':
+      'सामान। {n} वटा सामान सकिन लागेको छ: {names}।',
+  '{n} customer owes you {amount} in all.':
+      '{n} जना ग्राहकले जम्मा {amount} तिर्न बाँकी।',
+  'Imported {n} row.':
+      '{n} पङ्क्ति आयात भयो।',
+  'Adds to your stock. The cost price becomes the average of old and new stock.':
+      'स्टकमा थपिन्छ। लागत मूल्य पुरानो र नयाँ स्टकको औसत हुन्छ।',
+  'Profit this month so far, {amount}.':
+      'यो महिना अहिलेसम्मको नाफा, {amount}।',
+  '{pct} percent more than this time last month.':
+      'गत महिनाको यही समयभन्दा {pct} प्रतिशत बढी।',
+  '{pct} percent less than this time last month.':
+      'गत महिनाको यही समयभन्दा {pct} प्रतिशत कम।',
+  'Profit this month':
+      'यो महिनाको नाफा',
+  '{pct}% more than this time last month':
+      'गत महिनाको यही समयभन्दा {pct}% बढी',
+  '{pct}% less than this time last month':
+      'गत महिनाको यही समयभन्दा {pct}% कम',
+  'Revenue went from {from} in {first} to {to} so far in {last}.':
+      'आम्दानी {first} मा {from} थियो, {last} मा अहिलेसम्म {to} पुग्यो।',
+  '* This month so far.':
+      '* यो महिना अहिलेसम्मको।',
+  'Discount as':
+      'छुट कसरी',
+  'Percent (%)':
+      'प्रतिशत (%)',
+  'Rupees (रु)':
+      'रुपैयाँ (रु)',
+  'Discount in रु (optional)':
+      'छुट रुपैयाँमा (ऐच्छिक)',
+  'Up to the total, {amount}':
+      'जम्मा रकमसम्म मात्र, {amount}',
+  'No {name} left in stock':
+      '{name} स्टकमा छैन',
+  'Only {stock} of {name} in stock':
+      '{name} स्टकमा {stock} मात्र छ',
+  'Record {amount} anyway? Stock will show {left} until you count it and correct it in Inventory.':
+      'तैपनि {amount} लेख्ने? सामानमा गनेर नमिलाउँदासम्म स्टक {left} देखिन्छ।',
+  'More than the {stock} in stock':
+      'स्टकमा भएको {stock} भन्दा बढी',
+  'Stock shows {stock}: more was sold than counted. Count it and correct it.':
+      'स्टक {stock} देखिन्छ: गनेभन्दा बढी बिक्यो। गनेर मिलाउनुहोस्।',
+  'Shows {stock} · Count again':
+      '{stock} देखिन्छ · फेरि गन्नुहोस्',
 };

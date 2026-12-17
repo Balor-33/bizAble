@@ -40,7 +40,7 @@ class HomeScreen extends StatelessWidget {
     final list = ListView(
       padding: EdgeInsets.only(bottom: scrollBottomPadding(context)),
       children: [
-        _Header(appState: appState, months: months),
+        _Header(appState: appState, months: months, lastMonthSoFar: lastMonth.profit),
         Transform.translate(
           offset: const Offset(0, -17),
           child: Padding(
@@ -247,17 +247,19 @@ class _MoneyCards extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.appState, required this.months});
+  const _Header({required this.appState, required this.months, required this.lastMonthSoFar});
 
   final AppState appState;
   final List<MonthPoint> months;
+
+  /// Profit over the same days of last month: a fair comparison while this month is under way.
+  final int lastMonthSoFar;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final current = months.last.totals.profit;
-    final previous = months[months.length - 2].totals.profit;
-    final change = BusinessMetrics.change(previous, current);
+    final change = BusinessMetrics.change(lastMonthSoFar, current);
     // Sales of products with no cost price make the profit look higher.
     final uncosted = months.last.totals.uncostedSales > 0;
     final maxProfit = months
@@ -341,7 +343,7 @@ class _Header extends StatelessWidget {
                         content: Text(
                           appState.lowStockProducts.isEmpty
                               ? tr('No new notifications.')
-                              : tr('{n} products are running low.', {'n': appState.lowStockProducts.length}),
+                              : plural(appState.lowStockProducts.length, '{n} product is running low.', '{n} products are running low.'),
                         ),
                       ),
                     ),
@@ -356,15 +358,15 @@ class _Header extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       label:
-                          '${tr('Estimated profit this month, {amount}.', {'amount': Fmt.spokenRs(current)})} '
-                          '${change == null ? '' : change >= 0 ? tr('{pct} percent more than last month.', {'pct': change.abs().toStringAsFixed(1)}) : tr('{pct} percent less than last month.', {'pct': change.abs().toStringAsFixed(1)})}'
+                          '${tr('Profit this month so far, {amount}.', {'amount': Fmt.spokenRs(current)})} '
+                          '${change == null ? '' : change >= 0 ? tr('{pct} percent more than this time last month.', {'pct': change.abs().toStringAsFixed(1)}) : tr('{pct} percent less than this time last month.', {'pct': change.abs().toStringAsFixed(1)})}'
                           '${uncosted ? ' ${tr('Some products have no cost price, so it may be lower.')}' : ''}',
                       excludeSemantics: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            tr('Estimated profit'),
+                            tr('Profit this month'),
                             style: TextStyle(
                               color: white78,
                               fontSize: BizType.readable,
@@ -394,8 +396,8 @@ class _Header extends StatelessWidget {
                                   change == null
                                       ? tr('First month of records')
                                       : change >= 0
-                                      ? tr('{pct}% more than last month', {'pct': L.digits(change.abs().toStringAsFixed(1))})
-                                      : tr('{pct}% less than last month', {'pct': L.digits(change.abs().toStringAsFixed(1))}),
+                                      ? tr('{pct}% more than this time last month', {'pct': L.digits(change.abs().toStringAsFixed(1))})
+                                      : tr('{pct}% less than this time last month', {'pct': L.digits(change.abs().toStringAsFixed(1))}),
                                   style: const TextStyle(
                                     color: Color(0xFFC3EBD0),
                                     fontSize: BizType.readable,

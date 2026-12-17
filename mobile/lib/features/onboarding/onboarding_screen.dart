@@ -27,7 +27,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _devEmail = TextEditingController(text: 'owner@example.com');
   final _businessForm = GlobalKey<FormState>();
   final _businessName = TextEditingController();
-  late final _ownerName = TextEditingController(text: widget.appState.user?.name ?? '');
+  // A guest's account is named "Guest": leave the box empty so that word never reaches a bill.
+  late final _ownerName = TextEditingController(
+      text: widget.appState.user?.isGuest ?? true ? '' : widget.appState.user!.name);
   final _location = TextEditingController();
 
   @override

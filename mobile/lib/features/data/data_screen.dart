@@ -90,7 +90,7 @@ class _DataScreenState extends State<DataScreen> {
       await app.refresh();
       _say(saved.skipped > 0
           ? tr('Imported {n} rows, skipped {skipped}.', {'n': saved.ready, 'skipped': saved.skipped})
-          : tr('Imported {n} rows.', {'n': saved.ready}));
+          : plural(saved.ready, 'Imported {n} row.', 'Imported {n} rows.'));
     } on ApiException catch (e) {
       _say(e.message);
     } finally {

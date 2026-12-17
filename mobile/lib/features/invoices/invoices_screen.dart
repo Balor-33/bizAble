@@ -435,6 +435,8 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   final _customer = TextEditingController();
   final _phone = TextEditingController();
   final _discount = TextEditingController();
+  // A discount is a percent ("10% off") or a sum of rupees ("रु 50 off", often to round the total).
+  bool _discountInRupees = false;
   final _note = TextEditingController();
   DateTime _dueOn = DueDateField.defaultDue;
   final List<InvoiceLineDraft> _lines = [];
@@ -463,14 +465,22 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   int get _subtotal => _lines.fold(0, (sum, l) => sum + l.totalPaisa);
 
   int get _discountPaisa {
-    final percent = double.tryParse(_discount.text.trim()) ?? 0;
-    return (_subtotal * percent.clamp(0, 100) / 100).round();
+    final value = double.tryParse(_discount.text.trim()) ?? 0;
+    if (_discountInRupees) return (value * 100).round().clamp(0, _subtotal);
+    return (_subtotal * value.clamp(0, 100) / 100).round();
+  }
+
+  Discount? get _discountToSend {
+    final text = _discount.text.trim();
+    if (text.isEmpty || (double.tryParse(text) ?? 0) == 0) return null;
+    return _discountInRupees
+        ? Discount(type: 'amount', valuePaisa: _discountPaisa)
+        : Discount(type: 'percent', value: text);
   }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
-    final percent = _discount.text.trim();
     final invoice = await attempt(
       context,
       () => app.backend!.invoices.createInvoice(
@@ -478,9 +488,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         customerPhone: widget.cashSale ? null : _phone.text,
         cashSale: widget.cashSale,
         lines: _lines,
-        discount: percent.isEmpty || percent == '0'
-            ? null
-            : Discount(type: 'percent', value: percent),
+        discount: _discountToSend,
         note: _note.text,
         dueOn: widget.cashSale ? null : _dueOn,
       ),
@@ -568,19 +576,39 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     ),
                   ),
                   GroupLabel(tr('Discount and note')),
+                  Segmented<bool>(
+                    label: tr('Discount as'),
+                    options: [(false, tr('Percent (%)')), (true, tr('Rupees (रु)'))],
+                    selected: _discountInRupees,
+                    onChanged: (v) => setState(() {
+                      _discountInRupees = v;
+                      _discount.clear();
+                    }),
+                  ),
+                  const SizedBox(height: 10),
                   TextFormField(
+                    // A new field for each kind, so a percent error does not stay on a rupee amount.
+                    key: ValueKey(_discountInRupees),
                     controller: _discount,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     inputFormatters: const [LatinDigits()],
                     decoration: InputDecoration(
-                      labelText: tr('Discount % (optional)'),
+                      labelText: _discountInRupees
+                          ? tr('Discount in रु (optional)')
+                          : tr('Discount % (optional)'),
                     ),
                     onChanged: (_) => setState(() {}),
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) return null;
                       final d = double.tryParse(v.trim());
+                      if (_discountInRupees) {
+                        return d == null || d < 0 || (d * 100).round() > _subtotal
+                            ? tr('Up to the total, {amount}', {'amount': Fmt.paisa(_subtotal)})
+                            : null;
+                      }
                       return d == null || d < 0 || d > 100
                           ? tr('Enter 0 to 100')
                           : null;
@@ -732,6 +760,7 @@ class _LineEditorState extends State<_LineEditor> {
                       ),
                   ],
                   validator: (v) => v == null ? tr('Choose a product') : null,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   onChanged: _pick,
                 ),
               ),
@@ -967,7 +996,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           [
                             _date(invoice.date),
                             if (invoice.party.phone != null)
-                              invoice.party.phone!,
+                              Fmt.phone(invoice.party.phone!),
                             if (unpaid && invoice.dueOn != null)
                               dueText(invoice.dueOn, invoice.overdueDays),
                             if (invoice.paidAt != null)

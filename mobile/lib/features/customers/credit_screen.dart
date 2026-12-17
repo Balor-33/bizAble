@@ -73,7 +73,8 @@ class _CreditScreenState extends State<CreditScreen> {
       appState: app,
       summary: customers == null
           ? tr('Who owes you. Loading.')
-          : tr('{n} customers owe you {amount} in all.', {'n': customers.length, 'amount': Fmt.paisa(total)}),
+          : tr(customers.length == 1 ? '{n} customer owes you {amount} in all.' : '{n} customers owe you {amount} in all.',
+              {'n': customers.length, 'amount': Fmt.paisa(total)}),
       body: Column(
         children: [
           PageHeader(
@@ -150,7 +151,7 @@ class _CreditScreenState extends State<CreditScreen> {
                                       style: TextStyle(color: p.error, fontWeight: BizType.bold, fontSize: BizType.readable),
                                     )
                                   else if (c.phone != null)
-                                    Text(c.phone!, style: TextStyle(color: p.muted, fontSize: BizType.readable)),
+                                    Text(Fmt.phone(c.phone!), style: TextStyle(color: p.muted, fontSize: BizType.readable)),
                                 ],
                               ),
                             ),

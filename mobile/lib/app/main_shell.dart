@@ -32,7 +32,7 @@ class MainShell extends StatelessWidget {
       MainTab.inventory =>
         low.isEmpty
             ? tr('Inventory. All products are in stock.')
-            : tr('Inventory. {n} products are running low: {names}.', {
+            : tr(low.length == 1 ? 'Inventory. {n} product is running low: {names}.' : 'Inventory. {n} products are running low: {names}.', {
                 'n': low.length,
                 'names': low.map((p) => p.name).join(tr(' and ')),
               }),
@@ -47,6 +47,7 @@ class MainShell extends StatelessWidget {
     return BizScaffold(
       appState: appState,
       summary: _summary(),
+      accessibilityButton: appState.tab == MainTab.home,
       background: appState.tab == MainTab.assistant
           ? const Color(0xFFF5F8F9)
           : null,

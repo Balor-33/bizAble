@@ -120,7 +120,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     child: Semantics(
                       button: true,
                       label:
-                          '${tr('{n} products are running low.', {'n': low.length})} ${_lowOnly ? tr('Showing low stock only. Tap to show all.') : tr('Tap to show them.')}',
+                          '${plural(low.length, '{n} product is running low.', '{n} products are running low.')} ${_lowOnly ? tr('Showing low stock only. Tap to show all.') : tr('Tap to show them.')}',
                       excludeSemantics: true,
                       child: Row(
                         children: [
@@ -218,7 +218,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 }
 
-String _stockWords(Product product) => product.tracksStock
+String _stockWords(Product product) => product.belowZero
+    ? tr('Stock shows {stock}: more was sold than counted. Count it and correct it.', {'stock': product.stockLabel})
+    : product.tracksStock
     ? '${tr('{stock} in stock', {'stock': product.stockLabel})}, ${product.isLowStock ? tr('low stock') : tr('in stock')}'
     : tr('a service, charged per {unit}', {'unit': tr(product.unit)});
 
@@ -361,7 +363,9 @@ class _ProductCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            product.tracksStock
+                            product.belowZero
+                                ? tr('Shows {stock} · Count again', {'stock': product.stockLabel})
+                                : product.tracksStock
                                 ? '${tr('{stock} in stock', {'stock': product.stockLabel})} · ${low ? tr('Low stock') : tr('In stock')}'
                                 : tr('Service · per {unit}', {'unit': tr(product.unit)}),
                             style: TextStyle(
