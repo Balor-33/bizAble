@@ -12,6 +12,7 @@ import '../../data/api/api_client.dart';
 import '../../data/api/shop_api.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Import and export the inventory and the sales and purchases as CSV files
 /// (opened by Excel, Google Sheets and most accounting tools).
@@ -20,14 +21,14 @@ Future<void> openData(BuildContext context, AppState appState) {
   return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DataScreen(appState: appState)));
 }
 
-const _guides = {
+final _guides = {
   DataKind.products:
-      'Columns: name, unit (pcs, kg, l…), selling_price, cost_price, stock, low_stock_at. '
-      'A product with the same name is updated; its stock is set to the file’s count.',
+      tr('Columns: name, unit (pcs, kg, l…), selling_price, cost_price, stock, low_stock_at. '
+      'A product with the same name is updated; its stock is set to the file’s count.'),
   DataKind.records:
-      'Columns: date (2026-12-17 or 17/12/2026), type (sale, purchase or expense), description, '
+      tr('Columns: date (2026-12-17 or 17/12/2026), type (sale, purchase or expense), description, '
       'amount, and optionally product, quantity, unit_price, payment_method. '
-      'Imported history does not change your stock.',
+      'Imported history does not change your stock.'),
 };
 
 class DataScreen extends StatefulWidget {
@@ -53,7 +54,7 @@ class _DataScreenState extends State<DataScreen> {
     try {
       final file = await shop.export(kind);
       if (file.rows == 0) {
-        _say('Nothing to export yet.');
+        _say(tr('Nothing to export yet.'));
         return;
       }
       final bytes = Uint8List.fromList(utf8.encode(file.csv));
@@ -66,7 +67,7 @@ class _DataScreenState extends State<DataScreen> {
       } catch (_) {
         // Some browsers cannot share files: copy the text instead.
         await Clipboard.setData(ClipboardData(text: file.csv));
-        _say('Copied ${file.rows} rows. Paste them into a spreadsheet.');
+        _say(tr('Copied {n} rows. Paste them into a spreadsheet.', {'n': file.rows}));
       }
     } on ApiException catch (e) {
       _say(e.message);
@@ -87,8 +88,9 @@ class _DataScreenState extends State<DataScreen> {
       if (go != true || !mounted) return;
       final saved = await shop.import(kind, text, commit: true);
       await app.refresh();
-      _say('Imported ${saved.ready} ${saved.ready == 1 ? 'row' : 'rows'}'
-          '${saved.skipped > 0 ? ', skipped ${saved.skipped}' : ''}.');
+      _say(saved.skipped > 0
+          ? tr('Imported {n} rows, skipped {skipped}.', {'n': saved.ready, 'skipped': saved.skipped})
+          : plural(saved.ready, 'Imported {n} row.', 'Imported {n} rows.'));
     } on ApiException catch (e) {
       _say(e.message);
     } finally {
@@ -114,12 +116,12 @@ class _DataScreenState extends State<DataScreen> {
             children: [
               Semantics(
                 header: true,
-                child: Text('Check before importing', style: TextStyle(fontSize: 22, color: p.text)),
+                child: Text(tr('Check before importing'), style: TextStyle(fontSize: 22, color: p.text)),
               ),
               const SizedBox(height: 6),
               Text(
-                '${preview.ready} ${preview.ready == 1 ? 'row is' : 'rows are'} ready'
-                '${preview.skipped > 0 ? ', ${preview.skipped} will be skipped' : ''}. Nothing is saved yet.',
+                '${plural(preview.ready, '{n} row is ready', '{n} rows are ready')}'
+                '${preview.skipped > 0 ? tr(', {n} will be skipped', {'n': preview.skipped}) : ''}. ${tr('Nothing is saved yet.')}',
                 style: TextStyle(color: p.muted, fontSize: BizType.readable),
               ),
               const SizedBox(height: 12),
@@ -134,7 +136,7 @@ class _DataScreenState extends State<DataScreen> {
                       children: [
                         Text(
                           'Row ${row.line} · ${switch (row.action) {
-                            'create' => kind == DataKind.products ? 'new product' : 'new record',
+                            'create' => kind == DataKind.products ? tr('new product') : tr('new record'),
                             'update' => 'update',
                             _ => 'skipped',
                           }}',
@@ -148,14 +150,14 @@ class _DataScreenState extends State<DataScreen> {
                 ),
               const SizedBox(height: 12),
               BizButton(
-                label: preview.ready == 0 ? 'Nothing to import' : 'Import ${preview.ready} ${preview.ready == 1 ? 'row' : 'rows'}',
+                label: preview.ready == 0 ? tr('Nothing to import') : plural(preview.ready, 'Import {n} row', 'Import {n} rows'),
                 icon: BizIcons.check,
                 expand: true,
                 onPressed: preview.ready == 0 ? null : () => Navigator.of(sheet).pop(true),
               ),
               const SizedBox(height: 8),
               BizButton(
-                label: 'Cancel',
+                label: tr('Cancel'),
                 style: BizButtonStyle.secondary,
                 expand: true,
                 onPressed: () => Navigator.of(sheet).pop(false),
@@ -172,12 +174,12 @@ class _DataScreenState extends State<DataScreen> {
     final p = context.palette;
     return BizScaffold(
       appState: app,
-      summary: 'Import and export. Move your inventory and records in or out as CSV files.',
+      summary: tr('Import and export. Move your inventory and records in or out as CSV files.'),
       body: Column(
         children: [
           PageHeader(
-            title: 'Import and export',
-            subtitle: 'CSV files for Excel or Google Sheets',
+            title: tr('Import and export'),
+            subtitle: tr('CSV files for Excel or Google Sheets'),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -196,17 +198,17 @@ class _DataScreenState extends State<DataScreen> {
                           children: [
                             Expanded(
                               child: BizButton(
-                                label: 'Export',
+                                label: tr('Export'),
                                 style: BizButtonStyle.secondary,
-                                semanticLabel: 'Export ${kind.label.toLowerCase()} as a CSV file',
+                                semanticLabel: tr('Export {v1} as a CSV file', {'v1': tr(kind.label).toLowerCase()}),
                                 onPressed: _busy == null ? () => _export(kind) : null,
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: BizButton(
-                                label: _busy == kind ? 'Working…' : 'Import',
-                                semanticLabel: 'Import ${kind.label.toLowerCase()} from a CSV file',
+                                label: _busy == kind ? tr('Working…') : tr('Import'),
+                                semanticLabel: tr('Import {v1} from a CSV file', {'v1': tr(kind.label).toLowerCase()}),
                                 onPressed: _busy == null ? () => _import(kind) : null,
                               ),
                             ),

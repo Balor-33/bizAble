@@ -13,10 +13,10 @@ class InvoiceApi {
 
   // ---- Invoices ----
 
-  Future<List<Invoice>> invoices({String? status}) async {
+  Future<List<Invoice>> invoices({String? status, bool overdue = false}) async {
     final data = await api.get(
       '/invoices',
-      query: {'limit': '200', 'status': ?status},
+      query: {'limit': '200', 'status': ?status, if (overdue) 'overdue': 'true'},
     ) as Map;
     return [for (final j in data['items'] as List) _invoice(j)];
   }
@@ -35,6 +35,7 @@ class InvoiceApi {
     Discount? discount,
     String? note,
     bool issue = true,
+    DateTime? dueOn,
   }) async {
     final data = await api.post('/invoices', {
       if (customerName != null && customerName.trim().isNotEmpty)
@@ -52,9 +53,14 @@ class InvoiceApi {
         },
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       'issue': issue,
+      if (dueOn != null && !cashSale) 'dueOn': dayString(dueOn),
     }) as Map;
     return _invoice(data['invoice'] ?? data);
   }
+
+  /// Moves the day an unpaid invoice should be paid by.
+  Future<Invoice> setDueDate(String id, DateTime dueOn) async =>
+      _invoice(await api.patch('/invoices/$id', {'dueOn': dayString(dueOn)}));
 
   Future<Invoice> issue(String id) async =>
       _invoice(await api.post('/invoices/$id/issue', {}));
@@ -187,3 +193,7 @@ class InvoiceApi {
   Future<void> unregisterDevice(String token) =>
       api.delete('/devices/${Uri.encodeComponent(token)}');
 }
+
+/// 2026-12-17: a calendar day as the backend takes it.
+String dayString(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

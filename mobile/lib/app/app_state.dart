@@ -13,6 +13,7 @@ import '../domain/invoice.dart';
 import '../domain/product.dart';
 import '../domain/transaction_draft.dart';
 import 'speech.dart';
+import '../l10n/l10n.dart';
 
 enum AppLanguage {
   english('English', 'Continue in English', 'en'),
@@ -33,10 +34,13 @@ enum Preset {
   voice('Voice Assisted', 'Read screen summaries and assistant replies aloud'),
   simple('Simplified', 'Focus on essential tasks; expand details as needed');
 
-  const Preset(this.title, this.description);
+  const Preset(this._title, this._description);
 
-  final String title;
-  final String description;
+  final String _title;
+  final String _description;
+
+  String get title => tr(_title);
+  String get description => tr(_description);
 }
 
 enum MainTab { home, transactions, inventory, assistant, profile }
@@ -60,6 +64,7 @@ class AppState extends ChangeNotifier {
        _status = backend == null ? AppStatus.ready : AppStatus.starting {
     backend?.api.onSignedOut = _signedOutByServer;
     backend?.api.slow.addListener(notifyListeners);
+    _syncLocale();
   }
 
   final BusinessRepository repository;
@@ -95,6 +100,24 @@ class AppState extends ChangeNotifier {
 
   bool get onboarded => _onboarded;
   AppLanguage get language => _language;
+
+  /// Dates and months in Bikram Sambat (the default) or the Gregorian calendar.
+  bool get bikramSambat => _bikramSambat;
+  bool _bikramSambat = true;
+
+  void setBikramSambat(bool value) {
+    if (value == _bikramSambat) return;
+    _bikramSambat = value;
+    _syncLocale();
+    notifyListeners();
+    _savePreferences();
+  }
+
+  /// What `tr` and `Fmt` read.
+  void _syncLocale() {
+    L.nepali = _language == AppLanguage.nepali;
+    L.bs = _bikramSambat;
+  }
   MainTab get tab => _tab;
 
   void completeOnboarding() {
@@ -107,6 +130,7 @@ class AppState extends ChangeNotifier {
   void setLanguage(AppLanguage language) {
     if (language == _language) return;
     _language = language;
+    _syncLocale();
     notifyListeners();
     _savePreferences();
   }
@@ -181,7 +205,7 @@ class AppState extends ChangeNotifier {
         if (isPresetSelected(p)) p.title,
     ];
     if (names.isNotEmpty) return names.join(' + ');
-    return _textSize == minTextSize ? 'Standard' : 'Custom text size';
+    return _textSize == minTextSize ? tr('Standard') : tr('Custom text size');
   }
 
   void _set(VoidCallback change) {
@@ -199,6 +223,7 @@ class AppState extends ChangeNotifier {
     'textSize': _textSize,
     'speechRate': _speechRate,
     'onboardingCompleted': _onboarded,
+    'calendar': _bikramSambat ? 'bs' : 'ad',
   };
 
   void _applyPreferences(Map<String, dynamic> p) {
@@ -209,6 +234,8 @@ class AppState extends ChangeNotifier {
     _reduceMotion = p['reducedMotion'] as bool? ?? false;
     _textSize = ((p['textSize'] as num?)?.toInt() ?? minTextSize).clamp(minTextSize, maxTextSize);
     _speechRate = (p['speechRate'] as num?)?.toDouble() ?? 1.0;
+    _bikramSambat = p['calendar'] != 'ad';
+    _syncLocale();
   }
 
   /// Saved to the account a moment after the last change.
@@ -222,7 +249,7 @@ class AppState extends ChangeNotifier {
   }
 
   void speak(String text) =>
-      speech.speak(text, rate: _speechRate, language: 'en');
+      speech.speak(text, rate: _speechRate, language: _language.code);
 
   // ---- Account ----
 
@@ -490,6 +517,30 @@ class AppState extends ChangeNotifier {
     if (transaction.isPending) _goOffline();
     notifyListeners();
     return transaction;
+  }
+
+  /// A cash payment: the server's answer, or null when there was no signal
+  /// and it was kept on the phone to send later.
+  Future<Map<String, dynamic>?> payOrKeep(
+    String path,
+    Map<String, dynamic> body, {
+    required String description,
+    required int amountPaisa,
+    required bool moneyIn,
+  }) async {
+    final b = backend;
+    if (b == null) throw StateError('Payments need the server.');
+    final data = await b.repository.payOrKeep(
+      path,
+      body,
+      description: description,
+      amountPaisa: amountPaisa,
+      moneyIn: moneyIn,
+      now: now,
+    );
+    if (data == null) _goOffline();
+    notifyListeners();
+    return data;
   }
 
   /// Deletes a typed-in record and moves its stock back.

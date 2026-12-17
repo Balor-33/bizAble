@@ -111,7 +111,7 @@ class ApiClient {
     } on TimeoutException {
       throw ApiException(0, 'timeout', 'The server took too long to answer. Please try again.');
     } catch (_) {
-      throw ApiException(0, 'offline', 'Could not reach BizAble. Check your internet connection.');
+      throw ApiException(0, 'offline', 'No connection. This needs the internet: try again when you have signal. Sales, purchases and cash payments can still be saved offline.');
     } finally {
       slowTimer.cancel();
       if (--_waiting == 0) slow.value = false;

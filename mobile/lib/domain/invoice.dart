@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// An invoice (a sale to a customer) or a bill (a purchase from a dealer).
 /// Money is in paisa, quantities are the backend's decimal strings.
 class Invoice {
@@ -22,6 +23,8 @@ class Invoice {
     this.paidPaisa = 0,
     int? amountDuePaisa,
     this.returns = const [],
+    this.dueOn,
+    this.overdueDays = 0,
   }) : amountDuePaisa = amountDuePaisa ?? totalPaisa - returnedPaisa - paidPaisa;
 
   factory Invoice.fromJson(Map<String, dynamic> j) => Invoice(
@@ -51,6 +54,8 @@ class Invoice {
     returnedPaisa: j['returnedPaisa'] as int? ?? 0,
     paidPaisa: j['paidPaisa'] as int? ?? 0,
     amountDuePaisa: j['amountDuePaisa'] as int?,
+    dueOn: j['dueOn'] == null ? null : DateTime.parse(j['dueOn'] as String),
+    overdueDays: j['overdueDays'] as int? ?? 0,
     returns: [
       for (final r in (j['returns'] as List?) ?? const [])
         ReturnRecord.fromJson((r as Map).cast<String, dynamic>()),
@@ -92,6 +97,13 @@ class Invoice {
   /// What is still to be paid: the total less returns less what was paid.
   final int amountDuePaisa;
 
+  /// The day a sale invoice should be paid by.
+  final DateTime? dueOn;
+
+  /// Days past [dueOn] while something is still owed; 0 when not overdue.
+  final int overdueDays;
+  bool get isOverdue => overdueDays > 0;
+
   /// Some of it is paid, the rest is still owed.
   bool get isPartPaid => paidPaisa > 0 && const {'unpaid', 'accepted'}.contains(status);
   final List<ReturnRecord> returns;
@@ -101,7 +113,7 @@ class Invoice {
       const {'unpaid', 'paid', 'accepted'}.contains(status) &&
       lines.any((l) => l.returnableQty > 0);
 
-  String get title => number ?? 'Draft';
+  String get title => number ?? tr('Draft');
   DateTime get date => issuedAt ?? createdAt;
 }
 
@@ -369,10 +381,16 @@ class Outstanding {
     this.invoiceCount = 0,
     this.toPayPaisa = 0,
     this.billCount = 0,
+    this.overduePaisa = 0,
+    this.overdueCustomers = 0,
   });
 
   final int toCollectPaisa;
   final int invoiceCount;
+
+  /// The part of [toCollectPaisa] past its due date, and how many customers owe it.
+  final int overduePaisa;
+  final int overdueCustomers;
   final int toPayPaisa;
   final int billCount;
 }

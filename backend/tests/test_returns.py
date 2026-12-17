@@ -74,7 +74,7 @@ async def test_return_on_unpaid_invoice_lowers_amount_due(client, owner):
     assert "Amount to pay is now Rs 270" in body["messageText"]
     assert await stock_of(client, owner, rice) == "22.5"   # a service has no stock
     dash = await today(client, owner)
-    assert dash["toCollect"] == {"amountPaisa": 27000, "invoiceCount": 1}
+    assert dash["toCollect"] == {"amountPaisa": 27000, "invoiceCount": 1, "overduePaisa": 0, "overdueCustomers": 0}
     assert dash["today"]["salesPaisa"] == 0   # nothing was paid, so nothing to subtract
 
     # The pay page and the share text ask for the new amount; paying records Rs 270.

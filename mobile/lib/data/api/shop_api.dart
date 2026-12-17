@@ -1,3 +1,5 @@
+import '../../l10n/l10n.dart';
+import 'invoice_api.dart' show dayString;
 import 'api_client.dart';
 
 /// A dealer the shop can order from.
@@ -135,7 +137,14 @@ enum DataKind {
 
 /// A customer and what they still owe.
 class CustomerBalance {
-  const CustomerBalance({required this.id, required this.name, this.phone, required this.owedPaisa, required this.invoiceCount});
+  const CustomerBalance({
+    required this.id,
+    required this.name,
+    this.phone,
+    required this.owedPaisa,
+    required this.invoiceCount,
+    this.overduePaisa = 0,
+  });
 
   factory CustomerBalance.fromJson(Map<String, dynamic> j) => CustomerBalance(
     id: j['id'] as String,
@@ -143,6 +152,7 @@ class CustomerBalance {
     phone: j['phone'] as String?,
     owedPaisa: j['unpaidPaisa'] as int? ?? 0,
     invoiceCount: j['invoiceCount'] as int? ?? 0,
+    overduePaisa: j['overduePaisa'] as int? ?? 0,
   );
 
   final String id;
@@ -150,6 +160,9 @@ class CustomerBalance {
   final String? phone;
   final int owedPaisa;
   final int invoiceCount;
+
+  /// The part of [owedPaisa] past its due date.
+  final int overduePaisa;
 }
 
 /// One bill on a customer's statement.
@@ -162,6 +175,8 @@ class StatementBill {
     required this.paidPaisa,
     required this.amountDuePaisa,
     this.issuedAt,
+    this.dueOn,
+    this.overdueDays = 0,
   });
 
   factory StatementBill.fromJson(Map<String, dynamic> j) => StatementBill(
@@ -172,6 +187,8 @@ class StatementBill {
     paidPaisa: j['paidPaisa'] as int? ?? 0,
     amountDuePaisa: j['amountDuePaisa'] as int? ?? 0,
     issuedAt: j['issuedAt'] == null ? null : DateTime.parse(j['issuedAt'] as String).toLocal(),
+    dueOn: j['dueOn'] == null ? null : DateTime.parse(j['dueOn'] as String),
+    overdueDays: j['overdueDays'] as int? ?? 0,
   );
 
   final String id;
@@ -183,6 +200,8 @@ class StatementBill {
   final int paidPaisa;
   final int amountDuePaisa;
   final DateTime? issuedAt;
+  final DateTime? dueOn;
+  final int overdueDays;
 }
 
 class StatementPayment {
@@ -205,17 +224,25 @@ class StatementPayment {
 
 /// Everything a customer was billed, what they paid and what they owe.
 class Statement {
-  const Statement({required this.customer, required this.balancePaisa, required this.bills, required this.payments});
+  const Statement({
+    required this.customer,
+    required this.balancePaisa,
+    required this.bills,
+    required this.payments,
+    this.overduePaisa = 0,
+  });
 
   factory Statement.fromJson(Map<String, dynamic> j) => Statement(
     customer: CustomerBalance.fromJson((j['customer'] as Map).cast()),
     balancePaisa: j['balancePaisa'] as int,
+    overduePaisa: j['overduePaisa'] as int? ?? 0,
     bills: [for (final b in j['bills'] as List) StatementBill.fromJson((b as Map).cast())],
     payments: [for (final p in j['payments'] as List) StatementPayment.fromJson((p as Map).cast())],
   );
 
   final CustomerBalance customer;
   final int balancePaisa;
+  final int overduePaisa;
   final List<StatementBill> bills;
   final List<StatementPayment> payments;
 }
@@ -303,11 +330,13 @@ class ShopApi {
   Future<String> reminder(String customerId) async =>
       ((await api.post('/customers/$customerId/reminder')) as Map)['text'] as String;
 
-  /// Profit per product this month so far, most profit first.
-  Future<List<ProductProfit>> productProfit() async => [
-    for (final p in ((await api.get('/reports/products')) as Map)['products'] as List)
-      ProductProfit.fromJson((p as Map).cast()),
-  ];
+  /// Profit per product this month so far (in the owner's calendar), most profit first.
+  Future<List<ProductProfit>> productProfit() async {
+    final now = DateTime.now();
+    final from = BizCalendar.monthStart(now);
+    final data = await api.get('/reports/products', query: {'from': dayString(from), 'to': dayString(now)}) as Map;
+    return [for (final p in data['products'] as List) ProductProfit.fromJson((p as Map).cast())];
+  }
 
   /// The CSV text and a file name for it.
   Future<({String filename, String csv, int rows})> export(DataKind kind) async {

@@ -5,13 +5,14 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
+import '../../l10n/l10n.dart';
 
 class AccessibilityScreen extends StatelessWidget {
   const AccessibilityScreen({super.key, required this.appState});
 
   final AppState appState;
 
-  static const _rates = [(0.75, 'Slow'), (1.0, 'Normal'), (1.25, 'Fast')];
+  static const _rates = [(0.75, 'Slow'), (1.0, 'Normal'), (1.25, 'Fast')]; // shown through tr()
 
   @override
   Widget build(BuildContext context) {
@@ -22,13 +23,12 @@ class AccessibilityScreen extends StatelessWidget {
         return BizScaffold(
           appState: appState,
           summary:
-              'Accessibility settings. Current setup: ${appState.presetSummary}. '
-              'Text size ${appState.textSize} percent.',
+              tr('Accessibility settings. Current setup: {presetSummary}. Text size {textSize} percent.', {'presetSummary': appState.presetSummary, 'textSize': appState.textSize}),
           body: Column(
             children: [
               PageHeader(
-                title: 'Accessibility',
-                subtitle: 'Customize BizAble for you',
+                title: tr('Accessibility'),
+                subtitle: tr('Customize BizAble for you'),
                 onBack: () => Navigator.of(context).pop(),
               ),
               Expanded(
@@ -57,12 +57,12 @@ class AccessibilityScreen extends StatelessWidget {
                             radius: 13,
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Your needs can change',
+                                  tr('Your needs can change'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 15,
@@ -70,7 +70,7 @@ class AccessibilityScreen extends StatelessWidget {
                                 ),
                                 SizedBox(height: 5),
                                 Text(
-                                  'Combine the optional presets below. Changes apply immediately.',
+                                  tr('Combine the optional presets below. Changes apply immediately.'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: BizType.readable,
@@ -83,21 +83,21 @@ class AccessibilityScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const GroupLabel('Quick presets'),
+                    GroupLabel(tr('Quick presets')),
                     PresetOptions(appState: appState),
-                    const GroupLabel('Display & reading'),
+                    GroupLabel(tr('Display & reading')),
                     BizCard(
                       padding: const EdgeInsets.all(15),
                       child: Semantics(
                         container: true,
-                        label: 'Text size preview',
+                        label: tr('Text size preview'),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Eyebrow('Text size preview'),
+                            Eyebrow(tr('Text size preview')),
                             const SizedBox(height: 10),
                             Text(
-                              'The quick brown fox',
+                              tr('The quick brown fox'),
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: BizType.bold,
@@ -106,7 +106,7 @@ class AccessibilityScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Clear text helps everyone run their business with confidence.',
+                              tr('Clear text helps everyone run their business with confidence.'),
                               style: TextStyle(
                                 color: p.muted,
                                 fontSize: BizType.readable,
@@ -123,7 +123,7 @@ class AccessibilityScreen extends StatelessWidget {
                         ...settingToggles(appState),
                       ],
                     ),
-                    const GroupLabel('Voice assistance'),
+                    GroupLabel(tr('Voice assistance')),
                     BizCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +132,7 @@ class AccessibilityScreen extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Speech rate',
+                                  tr('Speech rate'),
                                   style: TextStyle(
                                     fontWeight: BizType.semibold,
                                     fontSize: BizType.body,
@@ -160,7 +160,7 @@ class AccessibilityScreen extends StatelessWidget {
                                       for (final (rate, label) in _rates)
                                         DropdownMenuItem(
                                           value: rate,
-                                          child: Text(label),
+                                          child: Text(tr(label)),
                                         ),
                                     ],
                                     onChanged: (rate) {
@@ -175,12 +175,12 @@ class AccessibilityScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 12),
                           BizButton(
-                            label: 'Preview voice',
+                            label: tr('Preview voice'),
                             icon: BizIcons.speaker,
                             style: BizButtonStyle.secondary,
                             expand: true,
                             onPressed: () => appState.speak(
-                              'This is the BizAble voice preview. You can change the speaking speed anytime.',
+                              tr('This is the BizAble voice preview. You can change the speaking speed anytime.'),
                             ),
                           ),
                         ],
@@ -190,8 +190,8 @@ class AccessibilityScreen extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 21, bottom: 10),
                       child: Row(
                         children: [
-                          const Expanded(
-                            child: _InlineGroupLabel('Accessibility review'),
+                          Expanded(
+                            child: _InlineGroupLabel(tr('Accessibility review')),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -203,7 +203,7 @@ class AccessibilityScreen extends StatelessWidget {
                               borderRadius: BorderRadius.circular(15),
                             ),
                             child: Text(
-                              'Target: WCAG 2.2 AA',
+                              tr('Target: WCAG 2.2 AA'),
                               style: TextStyle(
                                 color: p.success,
                                 fontWeight: BizType.heavy,
@@ -298,26 +298,26 @@ class _AuditGrid extends StatelessWidget {
     final cards = [
       card(
         BizIcon(BizIcons.eye, color: p.teal),
-        'Contrast',
-        'Check text and controls in both color modes.',
+        tr('Contrast'),
+        tr('Check text and controls in both color modes.'),
       ),
       card(
         BizIcon(BizIcons.check, color: p.teal),
-        'Touch targets',
-        'Check tap areas, including icon buttons.',
+        tr('Touch targets'),
+        tr('Check tap areas, including icon buttons.'),
       ),
       card(
         Text(
-          'Aa',
+          tr('Aa'),
           style: TextStyle(color: p.teal, fontWeight: BizType.heavy),
         ),
-        'Typography',
-        'Check legibility at larger text sizes.',
+        tr('Typography'),
+        tr('Check legibility at larger text sizes.'),
       ),
       card(
         BizIcon(BizIcons.arrow, color: p.teal),
-        'Focus states',
-        'Check that keyboard focus stays visible.',
+        tr('Focus states'),
+        tr('Check that keyboard focus stays visible.'),
         focusRing: true,
       ),
     ];
@@ -333,13 +333,13 @@ class _AuditGrid extends StatelessWidget {
       children: [
         for (var i = 0; i < cards.length; i += 2)
           Padding(
-            padding: const EdgeInsets.only(bottom: 9),
+            padding: EdgeInsets.only(bottom: 9),
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(child: cards[i]),
-                  const SizedBox(width: 9),
+                  SizedBox(width: 9),
                   Expanded(child: cards[i + 1]),
                 ],
               ),
@@ -353,18 +353,18 @@ class _AuditGrid extends StatelessWidget {
 class _Annotations extends StatelessWidget {
   const _Annotations();
 
-  static const _notes = [
+  static final _notes = [
     (
-      'Logical reading order',
-      'Header, primary content, actions, then navigation.',
+      tr('Logical reading order'),
+      tr('Header, primary content, actions, then navigation.'),
     ),
     (
-      'Descriptive controls',
-      'Every icon button includes a spoken action label.',
+      tr('Descriptive controls'),
+      tr('Every icon button includes a spoken action label.'),
     ),
     (
-      'Live status updates',
-      'Listening, processing, errors, and confirmations are announced.',
+      tr('Live status updates'),
+      tr('Listening, processing, errors, and confirmations are announced.'),
     ),
   ];
 
@@ -385,8 +385,8 @@ class _Annotations extends StatelessWidget {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: const Text(
-                    'Screen-reader annotations',
+                  child: Text(
+                    tr('Screen-reader annotations'),
                     style: TextStyle(color: Colors.white, fontSize: 15),
                   ),
                 ),

@@ -10,6 +10,7 @@ import '../../domain/business_metrics.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 import '../../data/api/shop_api.dart';
+import '../../l10n/l10n.dart';
 
 enum _Focus { overview, revenue, expenses }
 
@@ -52,20 +53,20 @@ class _InsightsScreenState extends State<InsightsScreen> {
         final top = m.topProductThisMonth(app.products);
         final profitChange = BusinessMetrics.change(last.profit, month.profit);
         final message = _highlight(profitChange, top);
-        final range = '${Fmt.month(m.now)} 1–${m.now.day}, ${m.now.year}';
+        final range = '${Fmt.dayMonth(m.monthStart)}–${Fmt.number(m.dayOfMonth)}, ${Fmt.number(BizCalendar.year(m.now))}';
         return BizScaffold(
           appState: app,
-          summary: 'Business insights for $range. $message',
+          summary: tr('Business insights for {range}. {message}', {'range': range, 'message': message}),
           body: Column(
             children: [
               PageHeader(
-                title: 'Business insights',
+                title: tr('Business insights'),
                 subtitle: range,
                 onBack: () => Navigator.of(context).pop(),
                 actions: [
                   BizIconButton(
                     icon: BizIcons.speaker,
-                    label: 'Read insights aloud',
+                    label: tr('Read insights aloud'),
                     onPressed: () => app.speak(message),
                   ),
                 ],
@@ -99,12 +100,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     const SizedBox(height: 13),
                     SimplifiedDetails(
                       simple: app.simple,
-                      label: 'Six-month chart and explanation',
+                      label: tr('Six-month chart and explanation'),
                       child: _ChartCard(months: m.months(), focus: _focus),
                     ),
                     SectionHeading(
-                      title: 'What’s working',
-                      subtitle: 'Based on your business data',
+                      title: tr('What’s working'),
+                      subtitle: tr('Based on your business data'),
                     ),
                     for (final (i, tip) in _tips(top, month).indexed)
                       Padding(
@@ -117,8 +118,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       ),
                     if (_byProduct != null && _byProduct!.isNotEmpty) ...[
                       SectionHeading(
-                        title: 'Profit by product',
-                        subtitle: 'This month: what each sold and earned after its cost',
+                        title: tr('Profit by product'),
+                        subtitle: tr('This month: what each sold and earned after its cost'),
                       ),
                       BizCard(
                         child: Column(
@@ -142,50 +143,52 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 
   String _highlightTitle(double? change) {
-    if (change == null) return 'Your first month of records';
-    if (change >= 5) return 'Your profit is growing steadily';
-    if (change > -5) return 'Your profit is holding steady';
-    return 'Your profit dipped this month';
+    if (change == null) return tr('Your first month of records');
+    if (change >= 5) return tr('Your profit is growing steadily');
+    if (change > -5) return tr('Your profit is holding steady');
+    return tr('Your profit dipped this month');
   }
 
   String _highlight(double? change, TopProduct? top) {
     final driver = top == null
         ? ''
-        : ', mostly from ${top.product.name.toLowerCase()} sales';
+        : tr(', mostly from {product} sales', {'product': top.product.name});
     if (change == null) {
-      return 'Keep recording sales and expenses to see how this month compares$driver.';
+      return tr('Keep recording sales and expenses to see how this month compares{driver}.', {'driver': driver});
     }
-    final pct = change.abs().toStringAsFixed(1);
+    final pct = L.digits(change.abs().toStringAsFixed(1));
     return change >= 0
-        ? 'You earned $pct% more profit than at this point last month$driver.'
-        : 'You earned $pct% less profit than at this point last month. '
-              'Check your expenses for anything unusual.';
+        ? tr('You earned {pct}% more profit than at this point last month{driver}.', {'pct': pct, 'driver': driver})
+        : tr('You earned {pct}% less profit than at this point last month. '
+              'Check your expenses for anything unusual.', {'pct': pct});
   }
 
   List<(String, String)> _tips(TopProduct? top, Totals month) {
     final tips = <(String, String)>[];
     if (top != null) {
       final restock = top.product.isLowStock
-          ? ' Only ${top.product.stockLabel} left, so consider restocking soon.'
+          ? ' ${tr('Only {stock} left, so consider restocking soon.', {'stock': top.product.stockLabel})}'
           : '';
       tips.add((
-        '${top.product.name} leads sales',
-        'They generated ${Fmt.percent(top.share)} of this month’s revenue.$restock',
+        tr('{product} leads sales', {'product': top.product.name}),
+        tr('It brought in {pct} of this month’s revenue.', {'pct': Fmt.percent(top.share)}) + restock,
       ));
     }
     if (month.sales > 0) {
       final margin = month.profit / month.sales;
       tips.add((
-        'You keep ${Fmt.percent(margin)} of every sale',
-        'After what the goods cost you and your other expenses, that is ${Fmt.rs(month.profit)} '
+        tr('You keep {pct} of every sale', {'pct': Fmt.percent(margin)}),
+        tr('After what the goods cost you and your other expenses, that is {amount} '
             'profit so far this month. Stock you bought and have not sold yet is not counted against it.',
+            {'amount': Fmt.rs(month.profit)}),
       ));
     }
     if (month.uncostedSales > 0) {
       tips.add((
-        'Add cost prices for a true profit',
-        '${Fmt.rs(month.uncostedSales)} of this month’s sales were of products with no cost price, so the '
+        tr('Add cost prices for a true profit'),
+        tr('{amount} of this month’s sales were of products with no cost price, so the '
             'profit here is higher than it really is. Add what you pay for them in Inventory.',
+            {'amount': Fmt.rs(month.uncostedSales)}),
       ));
     }
     return tips;
@@ -201,10 +204,10 @@ class _Tabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    const labels = {
-      _Focus.overview: 'Overview',
-      _Focus.revenue: 'Revenue',
-      _Focus.expenses: 'Expenses',
+    final labels = {
+      _Focus.overview: tr('Overview'),
+      _Focus.revenue: tr('Revenue'),
+      _Focus.expenses: tr('Expenses'),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -221,8 +224,7 @@ class _Tabs extends StatelessWidget {
                 onTap: () => onChanged(focus),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  alignment: Alignment.center,
+                  padding: const EdgeInsets.fromLTRB(3, 10, 3, 7),
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
@@ -280,8 +282,8 @@ class _Highlight extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'BIZABLE INSIGHT',
+                Text(
+                  tr('BIZABLE INSIGHT'),
                   style: TextStyle(
                     color: Color(0xFFB7E3E4),
                     fontSize: BizType.readable,
@@ -307,7 +309,7 @@ class _Highlight extends StatelessWidget {
                   ),
                 ),
                 BizTextButton(
-                  label: 'Hear explanation',
+                  label: tr('Hear explanation'),
                   icon: BizIcons.speaker,
                   color: p.yellow,
                   onPressed: onHear,
@@ -355,7 +357,7 @@ class _Metrics extends StatelessWidget {
           container: true,
           label:
               '$label ${Fmt.spokenRs(value)}, '
-              '${change == null ? 'no comparison yet' : '${change.abs().toStringAsFixed(1)} percent ${change >= 0 ? 'up' : 'down'} on last month'}',
+              '${change == null ? tr('no comparison yet') : change >= 0 ? tr('{pct} percent up on last month', {'pct': change.abs().toStringAsFixed(1)}) : tr('{pct} percent down on last month', {'pct': change.abs().toStringAsFixed(1)})}',
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,21 +396,21 @@ class _Metrics extends StatelessWidget {
 
     final cards = [
       card(
-        'Revenue',
+        tr('Revenue'),
         month.sales,
         last.sales,
         higherIsGood: true,
         emphasised: focus == _Focus.revenue,
       ),
       card(
-        'Expenses',
+        tr('Expenses'),
         month.expenses,
         last.expenses,
         higherIsGood: false,
         emphasised: focus == _Focus.expenses,
       ),
       card(
-        'Profit',
+        tr('Profit'),
         month.profit,
         last.profit,
         higherIsGood: true,
@@ -443,7 +445,7 @@ class _ChartCard extends StatelessWidget {
   final List<MonthPoint> months;
   final _Focus focus;
 
-  String _thousands(int v) => '${(v / 1000).round()} thousand';
+  String _thousands(int v) => tr('{n} thousand', {'n': (v / 1000).round()});
 
   @override
   Widget build(BuildContext context) {
@@ -458,15 +460,16 @@ class _ChartCard extends StatelessWidget {
     final expenses = months.map((m) => m.totals.expenses);
     final lo = expenses.reduce(math.min);
     final hi = expenses.reduce(math.max);
-    final revenueTrend = lastPoint.totals.sales >= first.totals.sales
-        ? 'rose'
-        : 'fell';
+    final trend = {
+      'from': _thousands(first.totals.sales),
+      'first': Fmt.monthLong(first.month),
+      'to': _thousands(lastPoint.totals.sales),
+      'last': Fmt.monthLong(lastPoint.month),
+    };
     final description = [
-      if (showRevenue)
-        'Revenue $revenueTrend from ${_thousands(first.totals.sales)} in ${Fmt.monthLong(first.month)} '
-            'to an estimated ${_thousands(lastPoint.totals.sales)} in ${Fmt.monthLong(lastPoint.month)}.',
+      if (showRevenue) tr('Revenue went from {from} in {first} to {to} so far in {last}.', trend),
       if (showExpenses)
-        'Expenses stayed between ${_thousands(lo)} and ${_thousands(hi)}.',
+        tr('Expenses stayed between {lo} and {hi}.', {'lo': _thousands(lo), 'hi': _thousands(hi)}),
     ].join(' ');
 
     Widget legend(Color color, String text) => Row(
@@ -502,14 +505,14 @@ class _ChartCard extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(switch (focus) {
-                        _Focus.overview => 'Revenue and expenses',
-                        _Focus.revenue => 'Revenue',
-                        _Focus.expenses => 'Expenses',
+                        _Focus.overview => tr('Revenue and expenses'),
+                        _Focus.revenue => tr('Revenue'),
+                        _Focus.expenses => tr('Expenses'),
                       }, style: TextStyle(fontSize: 15, color: p.text)),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Last 6 months',
+                      tr('Last 6 months'),
                       style: TextStyle(
                         color: p.muted,
                         fontSize: BizType.readable,
@@ -524,8 +527,8 @@ class _ChartCard extends StatelessWidget {
           Wrap(
             spacing: 13,
             children: [
-              if (showRevenue) legend(p.teal, 'Revenue'),
-              if (showExpenses) legend(expenseColor, 'Expenses'),
+              if (showRevenue) legend(p.teal, tr('Revenue')),
+              if (showExpenses) legend(expenseColor, tr('Expenses')),
             ],
           ),
           const SizedBox(height: 10),
@@ -558,7 +561,7 @@ class _ChartCard extends StatelessWidget {
                   children: [
                     for (final m in months)
                       Text(
-                        m.estimated
+                        m.soFar
                             ? '${Fmt.month(m.month)}*'
                             : Fmt.month(m.month),
                         style: TextStyle(color: p.muted, fontSize: 12),
@@ -585,7 +588,7 @@ class _ChartCard extends StatelessWidget {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: 'Chart description: ',
+                          text: '${tr('Chart description:')} ',
                           style: TextStyle(
                             color: p.teal,
                             fontWeight: BizType.bold,
@@ -593,7 +596,7 @@ class _ChartCard extends StatelessWidget {
                         ),
                         TextSpan(
                           text:
-                              '$description * This month is estimated from the days so far.',
+                              '$description ${tr('* This month so far.')}',
                         ),
                       ],
                     ),
@@ -782,12 +785,14 @@ class _ProductProfitRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final profit = row.profitPaisa;
-    final sold = '${Fmt.qty(row.quantitySold)} ${row.unit == 'pcs' ? 'sold' : '${row.unit} sold'}';
+    final sold = row.unit == 'pcs'
+        ? tr('{qty} sold', {'qty': Fmt.qty(row.quantitySold)})
+        : tr('{qty} {unit} sold', {'qty': Fmt.qty(row.quantitySold), 'unit': tr(row.unit)});
     return Semantics(
       container: true,
       excludeSemantics: true,
-      label: '${row.name}: $sold for ${Fmt.paisa(row.revenuePaisa)}. '
-          '${profit == null ? 'Profit unknown: no cost price.' : 'Profit ${Fmt.paisa(profit)}.'}',
+      label: '${tr('{name}: {sold} for {amount}.', {'name': row.name, 'sold': sold, 'amount': Fmt.paisa(row.revenuePaisa)})} '
+          '${profit == null ? tr('Profit unknown: no cost price.') : tr('Profit {amount}.', {'amount': Fmt.paisa(profit)})}',
       child: Row(
         children: [
           Expanded(
@@ -795,7 +800,7 @@ class _ProductProfitRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(row.name, style: TextStyle(color: p.text, fontWeight: BizType.bold, fontSize: BizType.readable)),
-                Text('$sold · ${Fmt.paisa(row.revenuePaisa)}', style: TextStyle(color: p.muted, fontSize: 13)),
+                Text(tr('{sold} · {v2}', {'sold': sold, 'v2': Fmt.paisa(row.revenuePaisa)}), style: TextStyle(color: p.muted, fontSize: 13)),
               ],
             ),
           ),
@@ -803,7 +808,7 @@ class _ProductProfitRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                profit == null ? 'No cost price' : Fmt.paisa(profit),
+                profit == null ? tr('No cost price') : Fmt.paisa(profit),
                 style: TextStyle(
                   color: profit == null ? p.muted : (profit >= 0 ? p.success : p.error),
                   fontWeight: BizType.bold,
@@ -811,7 +816,7 @@ class _ProductProfitRow extends StatelessWidget {
                 ),
               ),
               if (row.marginPct != null)
-                Text('${row.marginPct!.round()}% margin', style: TextStyle(color: p.muted, fontSize: 13)),
+                Text(tr('{v1}% margin', {'v1': row.marginPct!.round()}), style: TextStyle(color: p.muted, fontSize: 13)),
             ],
           ),
         ],

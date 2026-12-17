@@ -54,7 +54,7 @@ async def test_guest_sets_up_own_shop_and_must_upgrade_for_invoices(client):
 
 async def test_preferences_round_trip(client, owner):
     prefs = {"language": "ne", "highContrast": True, "voiceAssisted": True, "simplified": False,
-             "reducedMotion": True, "textSize": 130, "speechRate": 1.25, "onboardingCompleted": True}
+             "reducedMotion": True, "textSize": 130, "speechRate": 1.25, "onboardingCompleted": True, "calendar": "ad"}
     r = await client.put("/v1/me/preferences", json=prefs, headers=owner)
     assert r.status_code == 200 and r.json() == prefs
     assert (await client.get("/v1/me/preferences", headers=owner)).json() == prefs

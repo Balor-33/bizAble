@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -37,6 +37,7 @@ class Invoice(Base):
     total_paisa: Mapped[int] = mapped_column(default=0)
     returned_paisa: Mapped[int] = mapped_column(default=0)
     paid_paisa: Mapped[int] = mapped_column(default=0)
+    due_on: Mapped[date | None]   # a sale invoice should be paid by this day
     cost_paisa: Mapped[int | None]
     note: Mapped[str | None]
     pay_token: Mapped[str | None]

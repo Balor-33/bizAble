@@ -1,3 +1,4 @@
+import '../../l10n/l10n.dart';
 import '../../app/format.dart';
 import '../../domain/business_metrics.dart';
 import '../../domain/business_transaction.dart';
@@ -33,7 +34,7 @@ class AssistantBrain {
 
   AssistantReply respond(String message) {
     final text = _normalize(message);
-    if (text.isEmpty) return const TextReply('Tell me what you sold or bought, or ask about your stock.');
+    if (text.isEmpty) return TextReply(tr('Tell me what you sold or bought, or ask about your stock.'));
 
     final kind = _kind(text);
     if (kind != null) return _record(kind, text);
@@ -47,10 +48,10 @@ class AssistantBrain {
     }
     if (asked != null) return _stockOf(asked.$1);
     if (_has(text, ['stock', 'inventory', 'have left', 'how much', 'how many', 'kati cha'])) return _allStock();
-    if (_has(text, ['week'])) return _period('This week', metrics.thisWeek);
-    if (_has(text, ['month'])) return _period('This month', metrics.monthToDate);
+    if (_has(text, ['week'])) return _period(tr('This week'), metrics.thisWeek);
+    if (_has(text, ['month'])) return _period(tr('This month'), metrics.monthToDate);
     if (_has(text, ['today', 'summary', 'aaja', 'profit', 'sales', 'earn', 'made'])) {
-      return _period('Today', metrics.todayTotals);
+      return _period(tr('Today'), metrics.todayTotals);
     }
     return TextReply(_help());
   }
@@ -76,21 +77,23 @@ class AssistantBrain {
       if (found == null) {
         return TextReply(
           products.isEmpty
-              ? 'You have no products yet. Add them in Inventory, then tell me what you sold.'
-              : 'I can only record sales of products in your inventory, and I did not find one in that. '
-                    'You have ${_list(products.map((p) => p.name))}.',
+              ? tr('You have no products yet. Add them in Inventory, then tell me what you sold.')
+              : tr('I can only record sales of products in your inventory, and I did not find one in that. '
+                    'You have {names}.', {'names': _list(products.map((p) => p.name))}),
         );
       }
       final p = found.$1;
       final quantity = amount == null ? 1 : _toUnit(amount, p.unit);
       if (quantity == null) {
-        return TextReply('${p.name} is counted in ${p.unit}. Say the amount in ${p.unit}, such as “2 ${p.unit}”.');
+        return TextReply(tr('{name} is counted in {unit}. Say the amount in {unit}, such as “{example}”.',
+            {'name': p.name, 'unit': tr(p.unit), 'example': '2 ${p.unit}'}));
       }
       if (p.tracksStock && quantity > p.stock) {
         return TextReply(
           p.stock <= 0
-              ? 'You have no ${p.name} left in stock, so I can’t record that sale.'
-              : 'You only have ${p.stockLabel} of ${p.name}, so you can’t sell ${p.amountLabel(quantity)}.',
+              ? tr('You have no {name} left in stock, so I can’t record that sale.', {'name': p.name})
+              : tr('You only have {stock} of {name}, so you can’t sell {amount}.',
+                  {'stock': p.stockLabel, 'name': p.name, 'amount': p.amountLabel(quantity)}),
         );
       }
       final each = _unitPrice(money, quantity) ?? p.price;
@@ -112,12 +115,16 @@ class AssistantBrain {
       final p = found.$1;
       final quantity = amount == null ? null : _toUnit(amount, p.unit);
       if (quantity == null) {
-        return TextReply('How much ${p.name} did you buy? Say it in ${p.unit}, such as “bought 10 ${p.unit} ${p.name} for 1200”.');
+        return TextReply(tr('How much {name} did you buy? Say it in {unit}, such as “{example}”.',
+            {'name': p.name, 'unit': tr(p.unit), 'example': 'bought 10 ${p.unit} ${p.name} for 1200'}));
       }
       final each = _unitPrice(money, quantity) ?? p.costPrice;
       if (each == null) {
-        return TextReply('What did you pay for the ${p.amountLabel(quantity)} of ${p.name}? '
-            'Say it like “bought ${p.amountLabel(quantity)} ${p.name} for 1200”.');
+        return TextReply(tr('What did you pay for the {amount} of {name}? Say it like “{example}”.', {
+          'amount': p.amountLabel(quantity),
+          'name': p.name,
+          'example': 'bought ${Fmt.trimZeros('$quantity')} ${p.unit} ${p.name} for 1200',
+        }));
       }
       return DraftReply(TransactionDraft(
         type: TransactionType.expense,
@@ -135,10 +142,10 @@ class AssistantBrain {
     // Anything else is an expense: "spent 500 on transport".
     final total = money?.$1 ?? num.tryParse(RegExp(r'\d+(?:\.\d+)?').firstMatch(text)?.group(0) ?? '');
     if (total == null) {
-      return const TextReply('How much was it? Say it like “spent 500 on transport” or “paid 15000 for rent”.');
+      return TextReply(tr('How much was it? Say it like “spent 500 on transport” or “paid 15000 for rent”.'));
     }
     final what = _expenseWhat(text);
-    if (what.isEmpty) return const TextReply('What was it for? Say it like “spent 500 on transport”.');
+    if (what.isEmpty) return TextReply(tr('What was it for? Say it like “spent 500 on transport”.'));
     return DraftReply(TransactionDraft(
       type: TransactionType.expense,
       description: _sentence(what),
@@ -151,68 +158,97 @@ class AssistantBrain {
   // ---- Questions ----
 
   AssistantReply _stockOf(Product p) {
-    if (!p.tracksStock) return TextReply('${p.name} is a service, so it has no stock. It sells for ${Fmt.rs(p.price)} ${p.perUnit}.');
-    final parts = ['You have ${p.stockLabel} of ${p.name}.'];
-    if (p.isLowStock) parts.add('That is low (you are warned at ${p.amountLabel(p.lowStockThreshold)}).');
-    if (p.soldLast30Days > 0) parts.add('You sold ${p.amountLabel(p.soldLast30Days)} in the last 30 days.');
-    if (p.onOrder != null) parts.add('${p.amountLabel(p.onOrder!)} is on order.');
-    if (p.suggestedOrder != null) parts.add('I suggest ordering ${p.amountLabel(p.suggestedOrder!)}.');
+    if (!p.tracksStock) {
+      return TextReply(tr('{name} is a service, so it has no stock. It sells for {price} {per}.',
+          {'name': p.name, 'price': Fmt.rs(p.price), 'per': p.perUnit}));
+    }
+    final parts = [tr('You have {stock} of {name}.', {'stock': p.stockLabel, 'name': p.name})];
+    if (p.isLowStock) {
+      parts.add(tr('That is low (you are warned at {amount}).', {'amount': p.amountLabel(p.lowStockThreshold)}));
+    }
+    if (p.soldLast30Days > 0) {
+      parts.add(tr('You sold {amount} in the last 30 days.', {'amount': p.amountLabel(p.soldLast30Days)}));
+    }
+    if (p.onOrder != null) parts.add(tr('{amount} is on order.', {'amount': p.amountLabel(p.onOrder!)}));
+    if (p.suggestedOrder != null) {
+      parts.add(tr('I suggest ordering {amount}.', {'amount': p.amountLabel(p.suggestedOrder!)}));
+    }
     return TextReply(parts.join(' '));
   }
 
   AssistantReply _allStock() {
     final stocked = products.where((p) => p.tracksStock).toList();
-    if (stocked.isEmpty) return const TextReply('You have no stocked products yet. Add them in Inventory.');
+    if (stocked.isEmpty) return TextReply(tr('You have no stocked products yet. Add them in Inventory.'));
     final low = stocked.where((p) => p.isLowStock).length;
     final lines = [
-      for (final p in stocked) '${p.name}: ${p.stockLabel}${p.isLowStock ? ' (low)' : ''}',
+      for (final p in stocked) '${p.name}: ${p.stockLabel}${p.isLowStock ? ' (${tr('low')})' : ''}',
     ];
-    return TextReply('Your stock: ${lines.join('; ')}.'
-        '${low == 0 ? ' Nothing is low.' : ' $low ${low == 1 ? 'product is' : 'products are'} low.'}');
+    return TextReply('${tr('Your stock: {lines}.', {'lines': lines.join('; ')})} '
+        '${low == 0 ? tr('Nothing is low.') : plural(low, '{n} product is low.', '{n} products are low.')}');
   }
 
   AssistantReply _lowStock() {
     final low = products.where((p) => p.isLowStock).toList();
-    if (low.isEmpty) return const TextReply('Nothing is running low. Everything is above its warning level.');
-    return TextReply('Running low: ${_list(low.map((p) => '${p.name} (${p.stockLabel} left)'))}. '
-        'Tap Order on the product to ask your dealer for more.');
+    if (low.isEmpty) return TextReply(tr('Nothing is running low. Everything is above its warning level.'));
+    return TextReply(tr('Running low: {list}. Tap Order on the product to ask your dealer for more.', {
+      'list': _list(low.map((p) => '${p.name} (${tr('{stock} left', {'stock': p.stockLabel})})')),
+    }));
   }
 
   AssistantReply _whatToOrder() {
     final picks = products.where((p) => p.suggestedOrder != null || p.isLowStock).toList();
-    if (picks.isEmpty) return const TextReply('You don’t need to order anything yet. I’ll suggest it when stock runs low.');
-    return TextReply('I suggest ordering ${_list(picks.map((p) => p.suggestedOrder != null
-        ? '${p.amountLabel(p.suggestedOrder!)} of ${p.name}'
-        : 'more ${p.name}'))}. That covers about two weeks of sales. Tap Order on each product in Inventory.');
+    if (picks.isEmpty) {
+      return TextReply(tr('You don’t need to order anything yet. I’ll suggest it when stock runs low.'));
+    }
+    return TextReply(tr(
+      'I suggest ordering {list}. That covers about two weeks of sales. Tap Order on each product in Inventory.',
+      {
+        'list': _list(picks.map((p) => p.suggestedOrder != null
+            ? tr('{amount} of {name}', {'amount': p.amountLabel(p.suggestedOrder!), 'name': p.name})
+            : tr('more {name}', {'name': p.name}))),
+      },
+    ));
   }
 
   AssistantReply _price(Product p) {
-    final parts = ['${p.name} sells for ${Fmt.rs(p.price)} ${p.perUnit}.'];
+    final parts = [
+      tr('{name} sells for {price} {per}.', {'name': p.name, 'price': Fmt.rs(p.price), 'per': p.perUnit}),
+    ];
     if (p.costPrice != null) {
-      parts.add('It costs you ${Fmt.rs(p.costPrice!)}, so you make ${Fmt.rs(p.margin!)} on each.');
+      parts.add(tr('It costs you {cost}, so you make {margin} on each.',
+          {'cost': Fmt.rs(p.costPrice!), 'margin': Fmt.rs(p.margin!)}));
     } else {
-      parts.add('Add its cost price in Inventory to see your profit on it.');
+      parts.add(tr('Add its cost price in Inventory to see your profit on it.'));
     }
     return TextReply(parts.join(' '));
   }
 
   AssistantReply _bestSeller() {
     final top = metrics.topProductThisMonth(products);
-    if (top == null) return const TextReply('No product sales yet this month.');
-    return TextReply('${top.product.name} is your best seller this month: ${Fmt.rs(top.revenue)}, '
-        '${Fmt.percent(top.share)} of your sales.');
+    if (top == null) return TextReply(tr('No product sales yet this month.'));
+    return TextReply(tr('{name} is your best seller this month: {amount}, {pct} of your sales.',
+        {'name': top.product.name, 'amount': Fmt.rs(top.revenue), 'pct': Fmt.percent(top.share)}));
   }
 
-  AssistantReply _period(String label, Totals t) => TextReply(
-    '$label you sold ${Fmt.rs(t.sales)} from ${t.saleCount} ${t.saleCount == 1 ? 'sale' : 'sales'} and spent '
-    '${Fmt.rs(t.expenses)}, so you are ${t.profit >= 0 ? '${Fmt.rs(t.profit)} up' : '${Fmt.rs(-t.profit)} down'}.',
-  );
+  AssistantReply _period(String label, Totals t) {
+    final args = {
+      'when': label,
+      'sales': Fmt.rs(t.sales),
+      'count': plural(t.saleCount, '{n} sale', '{n} sales'),
+      'spent': Fmt.rs(t.expenses),
+      'profit': Fmt.rs(t.profit.abs()),
+    };
+    return TextReply(t.profit >= 0
+        ? tr('{when} you sold {sales} from {count} and spent {spent}, so you are {profit} up.', args)
+        : tr('{when} you sold {sales} from {count} and spent {spent}, so you are {profit} down.', args));
+  }
 
   String _help() {
     final p = products.where((p) => p.tracksStock).firstOrNull ?? products.firstOrNull;
     final example = p == null ? 'Sold 2 kg rice' : 'Sold ${p.unit == 'pcs' ? '2' : '2 ${p.unit}'} ${p.name.toLowerCase()}';
-    return 'I can record what you sold or bought, and answer questions. Try “$example”, '
-        '“Bought 10 kg rice for 1200”, “Spent 500 on transport”, “How much rice do I have?” or “What should I order?”';
+    return tr('I can record what you sold or bought, and answer questions. Try “{example}”, '
+        '“Bought 10 kg rice for 1200”, “Spent 500 on transport”, “How much rice do I have?” or “What should I order?”',
+        {'example': example});
   }
 
   /// A sentence to try, made from this shop's products.
@@ -366,7 +402,7 @@ class AssistantBrain {
   static String _list(Iterable<String> items) {
     final l = items.toList();
     if (l.length <= 1) return l.join();
-    return '${l.sublist(0, l.length - 1).join(', ')} and ${l.last}';
+    return '${l.sublist(0, l.length - 1).join(', ')}${tr(' and ')}${l.last}';
   }
 }
 

@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
+import 'latin_digits.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/format.dart';
+import '../l10n/l10n.dart';
 
 /// Asks how much was paid, up to [duePaisa]: everything (the default) or a
 /// part. Returns paisa, or null when cancelled.
@@ -9,10 +11,10 @@ Future<int?> askPaymentAmount(
   BuildContext context, {
   required String title,
   required int duePaisa,
-  String confirm = 'Record payment',
+  String? confirm,
 }) => showDialog<int>(
   context: context,
-  builder: (_) => _PaymentAmountDialog(title: title, duePaisa: duePaisa, confirm: confirm),
+  builder: (_) => _PaymentAmountDialog(title: title, duePaisa: duePaisa, confirm: confirm ?? tr('Record payment')),
 );
 
 class _PaymentAmountDialog extends StatefulWidget {
@@ -58,19 +60,19 @@ class _PaymentAmountDialogState extends State<_PaymentAmountDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Still owed: ${Fmt.paisa(widget.duePaisa)}. Change the amount if only part was paid.'),
+          Text(tr('Still owed: {v1}. Change the amount if only part was paid.', {'v1': Fmt.paisa(widget.duePaisa)})),
           const SizedBox(height: 12),
           TextFormField(
             controller: _amount,
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-            decoration: const InputDecoration(labelText: 'Amount paid (रु)'),
+            inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            decoration: InputDecoration(labelText: tr('Amount paid (रु)')),
             onFieldSubmitted: (_) => _submit(),
             validator: (text) {
               final paisa = _paisa(text ?? '');
-              if (paisa == null || paisa <= 0) return 'Enter the amount paid';
-              if (paisa > widget.duePaisa) return 'At most ${Fmt.paisa(widget.duePaisa)}';
+              if (paisa == null || paisa <= 0) return tr('Enter the amount paid');
+              if (paisa > widget.duePaisa) return tr('At most {amount}', {'amount': Fmt.paisa(widget.duePaisa)});
               return null;
             },
           ),
@@ -78,7 +80,7 @@ class _PaymentAmountDialogState extends State<_PaymentAmountDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
       TextButton(onPressed: _submit, child: Text(widget.confirm)),
     ],
   );

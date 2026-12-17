@@ -1,4 +1,5 @@
-"""One background loop, every 60 seconds: check open payments, retry push, clean up.
+"""One background loop, every 60 seconds: check open payments, retry push, remind about overdue
+credit (Sunday mornings), clean up.
 
 Fine for one Render instance. With more than one, move these to a Render cron job
 or guard them with a PostgreSQL advisory lock.
@@ -12,7 +13,7 @@ from sqlalchemy import delete, or_
 
 from .db import sessionmaker
 from .models import IdempotencyKey, RefreshToken
-from .services import payments, push
+from .services import credit, payments, push
 
 log = logging.getLogger("bizable.jobs")
 INTERVAL = 60
@@ -44,6 +45,11 @@ async def run_once(tick: int) -> None:
             await job()
         except Exception:
             log.exception("background job %s failed", job.__name__)
+    if tick % 15 == 0:
+        try:
+            await credit.remind_overdue()
+        except Exception:
+            log.exception("overdue reminders failed")
     if tick % (24 * 60) == 0:
         try:
             await clean_up()

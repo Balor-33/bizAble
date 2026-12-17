@@ -5,18 +5,56 @@ import 'app_state.dart';
 import 'biz_able_theme.dart';
 import 'main_shell.dart';
 import '../ui/widgets.dart';
+import '../l10n/l10n.dart';
 
-class BizAbleApp extends StatelessWidget {
+class BizAbleApp extends StatefulWidget {
   const BizAbleApp({super.key, required this.appState});
 
   final AppState appState;
+
+  @override
+  State<BizAbleApp> createState() => _BizAbleAppState();
+}
+
+class _BizAbleAppState extends State<BizAbleApp> {
+  AppState get appState => widget.appState;
+  late String _locale = _key;
+
+  String get _key => '${appState.language.code}-${appState.bikramSambat}';
+
+  @override
+  void initState() {
+    super.initState();
+    appState.addListener(_localeChanged);
+  }
+
+  @override
+  void dispose() {
+    appState.removeListener(_localeChanged);
+    super.dispose();
+  }
+
+  /// Text and dates are read when screens build, so a new language or
+  /// calendar rebuilds every screen, keeping where the owner is.
+  void _localeChanged() {
+    if (_key == _locale) return;
+    _locale = _key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      void rebuild(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+
+      if (mounted) (context as Element).visitChildren(rebuild);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) => MaterialApp(
-        title: 'BizAble',
+        title: tr('BizAble'),
         debugShowCheckedModeBanner: false,
         theme: BizAbleTheme.light(highContrast: appState.highContrast),
         builder: (context, child) {
@@ -68,7 +106,7 @@ class _Launch extends StatelessWidget {
                 const SizedBox(height: 20),
                 if (error == null) ...[
                   Semantics(
-                    label: 'Opening BizAble',
+                    label: tr('Opening BizAble'),
                     child: CircularProgressIndicator(color: p.teal),
                   ),
                   if (waking) ...[
@@ -76,7 +114,7 @@ class _Launch extends StatelessWidget {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        'Waking up the server… The first time after a quiet spell this can take up to a minute.',
+                        tr('Waking up the server… The first time after a quiet spell this can take up to a minute.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: p.muted, fontSize: BizType.body),
                       ),
@@ -89,7 +127,7 @@ class _Launch extends StatelessWidget {
                     style: TextStyle(color: p.text, fontSize: BizType.body),
                   ),
                   const SizedBox(height: 16),
-                  BizButton(label: 'Try again', onPressed: onRetry),
+                  BizButton(label: tr('Try again'), onPressed: onRetry),
                 ],
               ],
             ),

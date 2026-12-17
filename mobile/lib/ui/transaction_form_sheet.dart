@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'latin_digits.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
@@ -9,6 +10,7 @@ import '../domain/product.dart';
 import '../domain/transaction_draft.dart';
 import 'biz_icon.dart';
 import 'widgets.dart';
+import '../l10n/l10n.dart';
 
 /// Opens a sheet to add or correct a sale, a purchase or an expense. Returns
 /// the edited draft, or null if the person cancels. Nothing is saved here.
@@ -22,8 +24,8 @@ Future<TransactionDraft?> showTransactionForm(
   TransactionDraft? initial,
   TransactionType? type,
   String? productId,
-  String title = 'Add a record',
-  String submitLabel = 'Save record',
+  String? title,
+  String? submitLabel,
 }) {
   return showModalBottomSheet<TransactionDraft>(
     context: context,
@@ -38,8 +40,8 @@ Future<TransactionDraft?> showTransactionForm(
       initial: initial,
       type: type,
       productId: productId,
-      title: title,
-      submitLabel: submitLabel,
+      title: title ?? tr('Add a record'),
+      submitLabel: submitLabel ?? tr('Save record'),
     ),
   );
 }
@@ -132,26 +134,55 @@ class _TransactionFormState extends State<_TransactionForm> {
 
   String? _quantityError(String? value) {
     final n = num.tryParse((value ?? '').trim());
-    if (n == null || n <= 0) return 'Enter an amount above zero.';
-    final p = _product;
-    // Selling more than is in stock is not allowed.
-    if (_isSale && p != null && p.tracksStock && n > p.stock) {
-      return p.stock <= 0 ? 'None left in stock.' : 'Only ${p.stockLabel} in stock.';
-    }
+    if (n == null || n <= 0) return tr('Enter an amount above zero.');
+    // More than the stock count is allowed after a question on Save: the count may be wrong,
+    // and a sale that happened must not be lost.
     return null;
+  }
+
+  /// True when this sale is of more than the product's stock count.
+  bool get _beyondStock {
+    final p = _product;
+    final n = num.tryParse(_quantity.text.trim());
+    return _isSale && p != null && p.tracksStock && n != null && n > p.stock;
+  }
+
+  /// "Only 25 kg of Rice in stock. Record 30 kg anyway?" True to record it.
+  Future<bool> _confirmBeyondStock(Product p, num quantity) async {
+    final left = roundQty(p.stock - quantity)!;
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(p.stock <= 0
+            ? tr('No {name} left in stock', {'name': p.name})
+            : tr('Only {stock} of {name} in stock', {'stock': p.stockLabel, 'name': p.name})),
+        content: Text(tr(
+          'Record {amount} anyway? Stock will show {left} until you count it and correct it in Inventory.',
+          {'amount': p.amountLabel(quantity), 'left': p.amountLabel(left)},
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(tr('Go back'))),
+          FilledButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Record anyway'))),
+        ],
+      ),
+    );
+    return answer ?? false;
   }
 
   String? _positive(String? value) {
     final n = int.tryParse((value ?? '').trim());
-    return n == null || n <= 0 ? 'Enter a whole number above zero.' : null;
+    return n == null || n <= 0 ? tr('Enter a whole number above zero.') : null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     final TransactionDraft draft;
     final p = _product;
     if (p != null) {
       final quantity = roundQty(_qty)!;
+      final anyway = _beyondStock;
+      if (anyway && !await _confirmBeyondStock(p, quantity)) return;
+      if (!mounted) return;
       final price = int.parse(_price.text.trim());
       draft = TransactionDraft(
         type: _type,
@@ -163,6 +194,7 @@ class _TransactionFormState extends State<_TransactionForm> {
         unitPrice: price,
         paymentMethod: _method,
         productId: p.id,
+        allowNegativeStock: anyway,
       );
     } else {
       final initial = widget.initial;
@@ -205,17 +237,17 @@ class _TransactionFormState extends State<_TransactionForm> {
                 ),
                 BizIconButton(
                   icon: BizIcons.close,
-                  label: 'Close',
+                  label: tr('Close'),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
             ),
             const SizedBox(height: 14),
             Segmented<TransactionType>(
-              label: 'Record type',
-              options: const [
-                (TransactionType.sale, 'Sale'),
-                (TransactionType.expense, 'Purchase or expense'),
+              label: tr('Record type'),
+              options: [
+                (TransactionType.sale, tr('Sale')),
+                (TransactionType.expense, tr('Purchase or expense')),
               ],
               selected: _type,
               onChanged: _switchType,
@@ -223,9 +255,24 @@ class _TransactionFormState extends State<_TransactionForm> {
             const SizedBox(height: 16),
             if (noProducts)
               BizCard(
-                child: Text(
-                  'Add your products in Inventory first. A sale is always of something in your stock.',
-                  style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      tr('Add your products in Inventory first. A sale is always of something in your stock.'),
+                      style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                    ),
+                    const SizedBox(height: 12),
+                    // A new shop's first stop: without this the sheet is a dead end.
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.appState.selectTab(MainTab.inventory);
+                      },
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: Text(tr('Open Inventory')),
+                    ),
+                  ],
                 ),
               )
             else ...[
@@ -234,25 +281,29 @@ class _TransactionFormState extends State<_TransactionForm> {
                 key: ValueKey(_type),
                 initialValue: _choice,
                 isExpanded: true,
-                decoration: _decoration(_isSale ? 'What did you sell?' : 'What did you buy or pay for?'),
-                hint: Text(_isSale ? 'Choose a product' : 'Choose a product or “Something else”'),
+                decoration: _decoration(_isSale ? tr('What did you sell?') : tr('What did you buy or pay for?')),
+                hint: Text(_isSale ? tr('Choose a product') : tr('Choose a product or “Something else”')),
                 items: [
                   for (final item in _products)
                     DropdownMenuItem(
                       value: item.id,
                       child: Text(
-                        _isSale && item.tracksStock ? '${item.name} · ${item.stockLabel} left' : item.name,
+                        _isSale && item.tracksStock
+                            ? '${item.name} · ${tr('{stock} left', {'stock': item.stockLabel})}'
+                            : item.name,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   if (!_isSale)
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: _other,
-                      child: Text('Something else (rent, transport, bills…)'),
+                      child: Text(tr('Something else (rent, transport, bills…)')),
                     ),
                 ],
                 validator: (value) =>
-                    value == null ? (_isSale ? 'Choose a product.' : 'Choose what it was for.') : null,
+                    value == null ? (_isSale ? tr('Choose a product.') : tr('Choose what it was for.')) : null,
+                // Checked again on each choice, so "Choose a product." goes once one is chosen.
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 onChanged: _choose,
               ),
               const SizedBox(height: 12),
@@ -264,11 +315,15 @@ class _TransactionFormState extends State<_TransactionForm> {
                       child: TextFormField(
                         controller: _quantity,
                         decoration: _decoration(
-                          product.unit == 'pcs' ? 'How many?' : 'How many ${product.unit}?',
-                          helper: _isSale && product.tracksStock ? '${product.stockLabel} in stock' : null,
+                          product.unit == 'pcs' ? tr('How many?') : tr('How many {unit}?', {'unit': tr(product.unit)}),
+                          helper: _isSale && product.tracksStock
+                              ? _beyondStock
+                                  ? tr('More than the {stock} in stock', {'stock': product.stockLabel})
+                                  : tr('{stock} in stock', {'stock': product.stockLabel})
+                              : null,
                         ),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
+                        inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'))],
                         validator: _quantityError,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         onChanged: (_) => setState(() {}),
@@ -279,11 +334,13 @@ class _TransactionFormState extends State<_TransactionForm> {
                       child: TextFormField(
                         controller: _price,
                         decoration: _decoration(
-                          _isSale ? 'Price ${product.perUnit}' : 'Cost ${product.perUnit}',
+                          _isSale
+                              ? tr('Price {per}', {'per': product.perUnit})
+                              : tr('Cost {per}', {'per': product.perUnit}),
                           prefix: 'रु ',
                         ),
                         keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.digitsOnly],
                         validator: _positive,
                         onChanged: (_) => setState(() {}),
                       ),
@@ -299,7 +356,7 @@ class _TransactionFormState extends State<_TransactionForm> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    'Total ${Fmt.rs(_lineTotal)}',
+                    tr('Total {v1}', {'v1': Fmt.rs(_lineTotal)}),
                     style: TextStyle(color: p.teal, fontWeight: BizType.bold, fontSize: 18),
                   ),
                 ),
@@ -308,31 +365,31 @@ class _TransactionFormState extends State<_TransactionForm> {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       product.tracksStock
-                          ? 'Adds to your stock and sets the cost price.'
-                          : 'Sets the cost price.',
+                          ? tr('Adds to your stock. The cost price becomes the average of old and new stock.')
+                          : tr('Sets the cost price.'),
                       style: TextStyle(color: p.muted, fontSize: BizType.readable),
                     ),
                   ),
               ] else if (_choice == _other) ...[
                 TextFormField(
                   controller: _description,
-                  decoration: _decoration('What was it for?', hint: 'For example: shop rent'),
+                  decoration: _decoration(tr('What was it for?'), hint: tr('For example: shop rent')),
                   textCapitalization: TextCapitalization.sentences,
-                  validator: (value) => (value ?? '').trim().isEmpty ? 'Describe the expense.' : null,
+                  validator: (value) => (value ?? '').trim().isEmpty ? tr('Describe the expense.') : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _amount,
-                  decoration: _decoration('Amount', prefix: 'रु '),
+                  decoration: _decoration(tr('Amount'), prefix: 'रु '),
                   keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.digitsOnly],
                   validator: _positive,
                 ),
               ],
               const SizedBox(height: 14),
               Segmented<String>(
-                label: _isSale ? 'Paid by' : 'You paid by',
-                options: const [('Cash', 'Cash'), ('eSewa', 'eSewa')],
+                label: _isSale ? tr('Paid by') : tr('You paid by'),
+                options: [('Cash', tr('Cash')), ('eSewa', 'eSewa')],
                 selected: _method,
                 onChanged: (m) => setState(() => _method = m),
               ),
@@ -378,11 +435,11 @@ class _QuantityHints extends StatelessWidget {
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(forSale ? 'Usually:' : 'Suggested:', style: TextStyle(color: p.muted, fontSize: BizType.readable)),
+          Text(forSale ? tr('Usually:') : tr('Suggested:'), style: TextStyle(color: p.muted, fontSize: BizType.readable)),
           for (final (q, label) in picks)
             ActionChip(
               label: Text(label),
-              tooltip: 'Use ${product.amountLabel(q)}',
+              tooltip: tr('Use {v1}', {'v1': product.amountLabel(q)}),
               onPressed: () => onPick(q),
             ),
         ],

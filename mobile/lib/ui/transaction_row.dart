@@ -6,6 +6,7 @@ import '../domain/business_transaction.dart';
 import '../domain/product.dart';
 import 'biz_icon.dart';
 import 'widgets.dart';
+import '../l10n/l10n.dart';
 
 /// One sale or expense: arrow badge, description, "Sale · 10:42 AM" and
 /// the signed amount (`.transaction-list article`).
@@ -25,14 +26,14 @@ class TransactionRow extends StatelessWidget {
     final moneyIn = isSale != refund;
     final waiting = t.pending == null
         ? ''
-        : (t.pending!.needsAttention ? ' · Needs attention' : ' · Waiting to send');
+        : (t.pending!.needsAttention ? tr(' · Needs attention') : tr(' · Waiting to send'));
     final subtitle = '${recordKind(t)} · ${Fmt.time(t.occurredAt)}'
-        '${t.paymentMethod == null ? '' : ' · ${t.paymentMethod}'}$waiting';
+        '${t.paymentMethod == null ? '' : ' · ${tr(t.paymentMethod!)}'}$waiting';
     final row = Semantics(
       container: true,
       button: onTap != null,
       label:
-          '${t.description}. $subtitle. ${moneyIn ? 'Received' : 'Spent'} '
+          '${t.description}. $subtitle. ${moneyIn ? tr('Received') : tr('Spent')} '
           '${Fmt.spokenRs(t.amount.abs())}.',
       excludeSemantics: true,
       child: ConstrainedBox(
@@ -94,10 +95,10 @@ class TransactionRow extends StatelessWidget {
 
 /// "Sale", "Purchase", "Return" or the expense's category.
 String recordKind(BusinessTransaction t) {
-  if (t.amount < 0) return t.category;
-  if (t.type == TransactionType.sale) return 'Sale';
-  if (t.isPurchase) return 'Purchase';
-  return t.category;
+  if (t.amount < 0) return tr(t.category);
+  if (t.type == TransactionType.sale) return tr('Sale');
+  if (t.isPurchase) return tr('Purchase');
+  return tr(t.category);
 }
 
 /// Shows a record's details. Returns true when the person asks to delete it.
@@ -110,17 +111,18 @@ Future<bool?> showRecordDetails(BuildContext context, BusinessTransaction t) {
     builder: (sheet) {
       final p = sheet.palette;
       final rows = <(String, String)>[
-        ('Type', recordKind(t)),
-        ('When', '${Fmt.dayLabel(t.occurredAt, DateTime.now())}, ${Fmt.time(t.occurredAt)}'),
-        if (t.quantity != null) ('Quantity', '${qtyText(t.quantity!)}${t.unit == null || t.unit == 'pcs' ? '' : ' ${t.unit}'}'),
+        (tr('Type'), recordKind(t)),
+        (tr('When'), '${Fmt.dayLabel(t.occurredAt, DateTime.now())}, ${Fmt.time(t.occurredAt)}'),
+        if (t.quantity != null)
+          (tr('Quantity'), '${L.digits(qtyText(t.quantity!))}${t.unit == null || t.unit == 'pcs' ? '' : ' ${tr(t.unit!)}'}'),
         if (t.unitPrice != null)
-          (t.unit == null || t.unit == 'pcs' ? 'Price each' : 'Price per ${t.unit}', Fmt.rs(t.unitPrice!)),
-        ('Amount', Fmt.rs(t.amount.abs())),
-        if (t.paymentMethod != null) ('Paid by', t.paymentMethod!),
+          (t.unit == null || t.unit == 'pcs' ? tr('Price each') : tr('Price per {unit}', {'unit': tr(t.unit!)}), Fmt.rs(t.unitPrice!)),
+        (tr('Amount'), Fmt.rs(t.amount.abs())),
+        if (t.paymentMethod != null) (tr('Paid by'), tr(t.paymentMethod!)),
       ];
       String? why;
-      if (t.invoiceId != null) why = 'This came from an invoice or bill. Change it there (cancel or return).';
-      if (t.source == 'return') why = 'This is a refund from a return.';
+      if (t.invoiceId != null) why = tr('This came from an invoice or bill. Change it there (cancel or return).');
+      if (t.source == 'return') why = tr('This is a refund from a return.');
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
         child: Column(
@@ -135,7 +137,7 @@ Future<bool?> showRecordDetails(BuildContext context, BusinessTransaction t) {
                     child: Text(t.description, style: TextStyle(fontSize: 20, color: p.text, fontWeight: BizType.bold)),
                   ),
                 ),
-                BizIconButton(icon: BizIcons.close, label: 'Close', onPressed: () => Navigator.of(sheet).pop()),
+                BizIconButton(icon: BizIcons.close, label: tr('Close'), onPressed: () => Navigator.of(sheet).pop()),
               ],
             ),
             const SizedBox(height: 8),
@@ -152,7 +154,7 @@ Future<bool?> showRecordDetails(BuildContext context, BusinessTransaction t) {
             const SizedBox(height: 14),
             if (t.canDelete)
               BizButton(
-                label: 'Delete this record',
+                label: tr('Delete this record'),
                 icon: BizIcons.close,
                 style: BizButtonStyle.secondary,
                 expand: true,
@@ -172,16 +174,16 @@ Future<bool?> confirmDelete(BuildContext context, BusinessTransaction t) {
   final stock = t.productId == null
       ? ''
       : t.type == TransactionType.sale
-          ? ' The items go back into stock.'
-          : ' The items come back out of stock.';
+          ? tr(' The items go back into stock.')
+          : tr(' The items come back out of stock.');
   return showDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('Delete this record?'),
-      content: Text('${t.description}, ${Fmt.rs(t.amount.abs())}.$stock'),
+      title: Text(tr('Delete this record?')),
+      content: Text(tr('{description}, {v2}.{stock}', {'description': t.description, 'v2': Fmt.rs(t.amount.abs()), 'stock': stock})),
       actions: [
-        TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Keep it')),
-        TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Delete')),
+        TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(tr('Keep it'))),
+        TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Delete'))),
       ],
     ),
   );

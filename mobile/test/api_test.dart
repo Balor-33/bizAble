@@ -25,6 +25,9 @@ class FakeApi {
 
   /// No connection: every request fails as on a phone without signal.
   bool offline = false;
+
+  /// Cash payments the server took on invoice i1.
+  final payments = <int>[];
   final _seenKeys = <String, http.Response>{};
 
   Map<String, dynamic> _product() => {
@@ -100,6 +103,9 @@ class FakeApi {
         return _json(business, 201);
       case 'GET /products':
         return _json([_product()]);
+      case 'POST /invoices/i1/mark-paid':
+        payments.add(body['amountPaisa'] as int);
+        return _json({'id': 'i1', 'status': 'unpaid'});
       case 'GET /transactions':
         return _json({'items': transactions, 'nextCursor': null});
       case 'POST /transactions':
@@ -254,8 +260,26 @@ void main() {
     expect(sent['amountPaisa'], 110000);
     expect(sent['unitPricePaisa'], 55000);
     expect(sent.containsKey('unit'), isFalse, reason: '"item" is not one of the API units');
+    expect(sent.containsKey('allowNegativeStock'), isFalse, reason: 'only a sale the owner chose to record anyway');
     expect(appState.products.single.stock, 7);
     expect(appState.transactions.first.amount, 1100);
+
+    // "Record anyway": a sale of more than the stock count tells the server so.
+    await appState.recordDraft(
+      const TransactionDraft(
+        type: TransactionType.sale,
+        description: '12 × Woven coin purse',
+        category: 'Sale',
+        amount: 6600,
+        quantity: 12,
+        unitPrice: 550,
+        paymentMethod: 'Cash',
+        productId: 'p1',
+        allowNegativeStock: true,
+      ),
+    );
+    final anyway = jsonDecode(fake.requests.lastWhere((r) => r.url.path == '/v1/transactions' && r.method == 'POST').body);
+    expect(anyway['allowNegativeStock'], isTrue);
 
     // Preferences are saved to the account shortly after a change.
     appState.changeTextSize(10);
@@ -353,6 +377,25 @@ void main() {
     expect(fake.transactions, hasLength(1));
     expect(fake.stock, '7.000');
     expect(second.transactions.single.isPending, isFalse);
+
+    // A cash payment taken without signal waits too, and is sent once.
+    fake.offline = true;
+    final answer = await second.payOrKeep(
+      '/invoices/i1/mark-paid',
+      {'method': 'cash', 'amountPaisa': 50000},
+      description: 'Cash रु 500 from Hari for INV-0002',
+      amountPaisa: 50000,
+      moneyIn: true,
+    );
+    expect(answer, isNull);
+    expect(second.offline, isTrue);
+    expect(second.pendingRecords.single.description, 'Cash रु 500 from Hari for INV-0002');
+    expect(second.pendingRecords.single.amount, 500);
+    fake.offline = false;
+    await second.trySync();
+    await second.trySync();
+    expect(fake.payments, [50000]);
+    expect(second.pendingRecords, isEmpty);
     second.dispose();
   });
 }

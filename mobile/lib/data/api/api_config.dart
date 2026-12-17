@@ -25,4 +25,8 @@ abstract final class ApiConfig {
   /// `--dart-define=DEV_LOGIN=true` shows an email-only sign-in for a local
   /// backend with ALLOW_DEV_LOGIN=true. Never in a release build.
   static const devLogin = !kReleaseMode && bool.fromEnvironment('DEV_LOGIN');
+
+  /// `--dart-define=DEMO=true` builds the app for showing it to judges or partners: Profile then
+  /// offers the Accessibility review (WCAG checks and annotations). Shopkeepers' builds leave it out.
+  static const demo = bool.fromEnvironment('DEMO');
 }

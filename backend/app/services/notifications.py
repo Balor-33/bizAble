@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Membership, Notification, Preferences
-from .texts import render
+from .texts import Wording, render
 
 
 async def owner_language(session: AsyncSession, business_id: UUID) -> str:
@@ -19,6 +19,12 @@ async def owner_language(session: AsyncSession, business_id: UUID) -> str:
         .limit(1)
     )).scalar_one_or_none()
     return language or "en"
+
+
+async def user_wording(session: AsyncSession, user_id: UUID) -> Wording:
+    """The language and calendar a person writes in, for messages they send to customers."""
+    prefs = await session.get(Preferences, user_id)
+    return Wording(prefs.language, prefs.calendar) if prefs else Wording()
 
 
 async def notify(

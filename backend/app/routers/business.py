@@ -75,7 +75,7 @@ def _prefs_out(p: Preferences) -> PreferencesIO:
     return PreferencesIO(
         language=p.language, high_contrast=p.high_contrast, voice_assisted=p.voice_assisted,
         simplified=p.simplified, reduced_motion=p.reduced_motion, text_size=p.text_size,
-        speech_rate=float(p.speech_rate), onboarding_completed=p.onboarding_completed,
+        speech_rate=float(p.speech_rate), onboarding_completed=p.onboarding_completed, calendar=p.calendar,
     )
 
 

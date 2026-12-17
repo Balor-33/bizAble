@@ -28,11 +28,24 @@ def goods_cost(product: Product | None, quantity: Decimal | None) -> int | None:
     return money.to_paisa(quantity * product.cost_price_paisa)
 
 
+def receive(product: Product, quantity: Decimal, unit_cost: int, stock_before: Decimal | None) -> None:
+    """Goods came in at `unit_cost` each: the product's cost price becomes the average of what is
+    already on the shelf and the new goods, weighted by quantity. Buying 10 kg at 100 then 10 kg at
+    120 costs 110 a kg. Stock below zero, or a product with no cost yet, takes the new cost."""
+    held = max(stock_before or Decimal(0), Decimal(0)) if product.tracks_stock else Decimal(0)
+    if product.cost_price_paisa is None or held == 0 or quantity <= 0:
+        product.cost_price_paisa = unit_cost
+        return
+    total = held * product.cost_price_paisa + quantity * unit_cost
+    product.cost_price_paisa = int((total / (held + quantity)).quantize(Decimal(1)))
+
+
 def set_invoice_cost(invoice: Invoice, products: dict[UUID, Product]) -> None:
-    """At issue: each line's cost and the invoice's (null if any line's is unknown)."""
+    """At issue: each line's cost and the invoice's (null if a product line's is unknown). A line
+    with no product, such as a delivery charge, takes nothing off the shelf and costs nothing."""
     total: int | None = 0
     for line in invoice.lines:
-        line.cost_paisa = goods_cost(products.get(line.product_id) if line.product_id else None, line.quantity)
+        line.cost_paisa = goods_cost(products.get(line.product_id), line.quantity) if line.product_id else 0
         total = None if total is None or line.cost_paisa is None else total + line.cost_paisa
     invoice.cost_paisa = total
 

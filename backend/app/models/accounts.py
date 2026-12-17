@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -39,6 +39,7 @@ class Business(Base):
     timezone: Mapped[str] = mapped_column(default="Asia/Kathmandu")
     is_sample: Mapped[bool] = mapped_column(default=False)
     invoice_seq: Mapped[int] = mapped_column(default=0)
+    overdue_reminded_on: Mapped[date | None]
     created_at: Mapped[datetime] = created()
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -62,6 +63,7 @@ class Preferences(Base):
     text_size: Mapped[int] = mapped_column(default=100)
     speech_rate: Mapped[Decimal] = mapped_column(Numeric(3, 2), default=Decimal("1.00"))
     onboarding_completed: Mapped[bool] = mapped_column(default=False)
+    calendar: Mapped[str] = mapped_column(default="bs")
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
 

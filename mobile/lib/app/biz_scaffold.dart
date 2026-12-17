@@ -7,8 +7,9 @@ import '../ui/biz_icon.dart';
 import '../ui/widgets.dart';
 import 'app_state.dart';
 import 'biz_able_theme.dart';
+import '../l10n/l10n.dart';
 
-/// Page frame shared by every screen: the floating accessibility button,
+/// Page frame shared by every screen: the floating accessibility button (Home only),
 /// the Voice Assisted "Read screen summary" bar and the speech status bar.
 class BizScaffold extends StatelessWidget {
   const BizScaffold({
@@ -18,6 +19,7 @@ class BizScaffold extends StatelessWidget {
     this.summary,
     this.bottomNavigationBar,
     this.background,
+    this.accessibilityButton = false,
   });
 
   final AppState appState;
@@ -28,6 +30,10 @@ class BizScaffold extends StatelessWidget {
   final Widget? bottomNavigationBar;
   final Color? background;
 
+  /// The floating accessibility button. Only Home shows it: elsewhere it covers buttons, and
+  /// Profile › Accessibility & display has the same settings.
+  final bool accessibilityButton;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -35,13 +41,13 @@ class BizScaffold extends StatelessWidget {
       backgroundColor: background ?? p.background,
       extendBody: bottomNavigationBar != null,
       bottomNavigationBar: bottomNavigationBar,
-      floatingActionButton: AccessibilityShortcut(appState: appState),
+      floatingActionButton: accessibilityButton ? AccessibilityShortcut(appState: appState) : null,
       body: Column(
         children: [
           if (appState.voice && summary != null)
             _Bar(
               child: BizTextButton(
-                label: 'Read screen summary',
+                label: tr('Read screen summary'),
                 icon: BizIcons.speaker,
                 onPressed: () => appState.speak(summary!),
               ),
@@ -112,7 +118,7 @@ class SpeechStatusBar extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: BizButton(
-                      label: 'Stop reading',
+                      label: tr('Stop reading'),
                       icon: BizIcons.pause,
                       style: BizButtonStyle.secondary,
                       onPressed: speech.stop,
@@ -137,10 +143,10 @@ class AccessibilityShortcut extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Open accessibility quick settings',
+      label: tr('Open accessibility quick settings'),
       excludeSemantics: true,
       child: Tooltip(
-        message: 'Accessibility',
+        message: tr('Accessibility'),
         excludeFromSemantics: true,
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -217,12 +223,12 @@ Future<void> showAccessibilitySheet(BuildContext context, AppState appState) {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Eyebrow('Quick settings'),
+                      Eyebrow(tr('Quick settings')),
                       const SizedBox(height: 3),
                       Semantics(
                         header: true,
                         child: Text(
-                          'Accessibility',
+                          tr('Accessibility'),
                           style: TextStyle(fontSize: 24, color: p.text),
                         ),
                       ),
@@ -231,14 +237,14 @@ Future<void> showAccessibilitySheet(BuildContext context, AppState appState) {
                 ),
                 BizIconButton(
                   icon: BizIcons.close,
-                  label: 'Close accessibility settings',
+                  label: tr('Close accessibility settings'),
                   onPressed: () => Navigator.of(sheetContext).pop(),
                 ),
               ],
             ),
             const SizedBox(height: 12),
             Text(
-              'Combine any of the three optional presets, or choose Standard to reset them.',
+              tr('Combine any of the three optional presets, or choose Standard to reset them.'),
               style: TextStyle(color: p.muted, fontSize: BizType.body),
             ),
             const SizedBox(height: 18),
@@ -252,7 +258,7 @@ Future<void> showAccessibilitySheet(BuildContext context, AppState appState) {
             ),
             const SizedBox(height: 16),
             BizButton(
-              label: 'Open full accessibility settings',
+              label: tr('Open full accessibility settings'),
               icon: BizIcons.settings,
               style: BizButtonStyle.secondary,
               expand: true,

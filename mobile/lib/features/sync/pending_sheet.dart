@@ -7,6 +7,7 @@ import '../../domain/business_transaction.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Under the page header: says when the app is offline and how many records
 /// wait on the phone, and opens them.
@@ -23,11 +24,11 @@ class OfflineBar extends StatelessWidget {
     if (!appState.offline && waiting == 0) return const SizedBox.shrink();
     final copy = appState.offlineCopyTime;
     final text = attention > 0
-        ? '$attention ${attention == 1 ? 'record needs' : 'records need'} your attention'
+        ? plural(attention, '{n} record needs your attention', '{n} records need your attention')
         : [
-            if (appState.offline) 'Offline',
-            if (copy != null) 'showing what was saved ${Fmt.when(copy)}',
-            if (waiting > 0) '$waiting waiting to send' else 'new sales are kept on this phone',
+            if (appState.offline) tr('Offline'),
+            if (copy != null) tr('showing what was saved {when}', {'when': Fmt.when(copy)}),
+            if (waiting > 0) tr('{n} waiting to send', {'n': waiting}) else tr('new sales are kept on this phone'),
           ].join(' · ');
     final (bg, fg) = attention > 0 ? (p.errorLight, p.error) : (p.yellowLight, p.yellowText);
     return Material(
@@ -45,9 +46,9 @@ class OfflineBar extends StatelessWidget {
                 ),
               ),
               if (waiting > 0)
-                BizTextButton(label: 'View', color: fg, onPressed: () => openPending(context, appState))
+                BizTextButton(label: tr('View'), color: fg, onPressed: () => openPending(context, appState))
               else
-                BizTextButton(label: 'Try again', color: fg, onPressed: appState.trySync),
+                BizTextButton(label: tr('Try again'), color: fg, onPressed: appState.trySync),
             ],
           ),
         ),
@@ -84,25 +85,25 @@ class _PendingSheet extends StatelessWidget {
             Expanded(
               child: Semantics(
                 header: true,
-                child: Text('Waiting to send', style: TextStyle(fontSize: 22, color: p.text)),
+                child: Text(tr('Waiting to send'), style: TextStyle(fontSize: 22, color: p.text)),
               ),
             ),
-            BizIconButton(icon: BizIcons.close, label: 'Close', onPressed: () => Navigator.of(context).pop()),
+            BizIconButton(icon: BizIcons.close, label: tr('Close'), onPressed: () => Navigator.of(context).pop()),
           ],
         ),
         const SizedBox(height: 6),
         Text(
           records.isEmpty
-              ? 'Everything is sent.'
-              : 'These were saved on this phone without a connection. They are sent by themselves '
-                    'when the connection is back.',
+              ? tr('Everything is sent.')
+              : tr('These were saved on this phone without a connection. They are sent by themselves '
+                    'when the connection is back.'),
           style: TextStyle(color: p.muted, fontSize: BizType.readable),
         ),
         const SizedBox(height: 14),
         for (final t in records) ...[_PendingCard(appState: appState, record: t), const SizedBox(height: 10)],
         if (records.any((t) => !t.pending!.needsAttention))
           BizButton(
-            label: 'Send now',
+            label: tr('Send now'),
             icon: BizIcons.check,
             expand: true,
             onPressed: () => attempt(context, appState.trySync),
@@ -142,7 +143,7 @@ class _PendingCard extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            '${isSale ? 'Sale' : 'Purchase or expense'} · ${Fmt.when(record.occurredAt)}',
+            '${isSale ? tr('Sale') : tr('Purchase or expense')} · ${Fmt.when(record.occurredAt)}',
             style: TextStyle(color: p.muted, fontSize: BizType.readable),
           ),
           if (info.problem != null) ...[
@@ -151,8 +152,7 @@ class _PendingCard extends StatelessWidget {
             if (outOfStock) ...[
               const SizedBox(height: 4),
               Text(
-                'If the goods really went, record it anyway: the stock count goes below zero, '
-                'and you can correct it in Inventory.',
+                tr('If the goods really went, record it anyway: the stock count goes below zero, and you can correct it in Inventory.'),
                 style: TextStyle(color: p.muted, fontSize: BizType.readable),
               ),
             ],
@@ -164,36 +164,36 @@ class _PendingCard extends StatelessWidget {
             children: [
               if (info.needsAttention && outOfStock && isSale)
                 BizButton(
-                  label: 'Record anyway',
+                  label: tr('Record anyway'),
                   style: BizButtonStyle.small,
                   onPressed: () => attempt(
                     context,
                     () => appState.retryPending(record, anyway: true),
-                    done: '${record.description} saved.',
+                    done: tr('{description} saved.', {'description': record.description}),
                   ),
                 ),
               if (info.needsAttention)
                 BizButton(
-                  label: 'Try again',
+                  label: tr('Try again'),
                   style: BizButtonStyle.small,
                   onPressed: () => attempt(
                     context,
                     () => appState.retryPending(record),
-                    done: '${record.description} saved.',
+                    done: tr('{description} saved.', {'description': record.description}),
                   ),
                 ),
               BizButton(
-                label: 'Remove',
+                label: tr('Remove'),
                 style: BizButtonStyle.danger,
                 onPressed: () async {
                   final sure = await showDialog<bool>(
                     context: context,
                     builder: (context) => AlertDialog(
-                      title: const Text('Remove this record?'),
-                      content: Text('${record.description} was never sent. It will be removed from this phone.'),
+                      title: Text(tr('Remove this record?')),
+                      content: Text(tr('{description} was never sent. It will be removed from this phone.', {'description': record.description})),
                       actions: [
-                        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep')),
-                        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+                        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Keep'))),
+                        TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Remove'))),
                       ],
                     ),
                   );

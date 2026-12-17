@@ -1,4 +1,9 @@
 import asyncio
+from datetime import date
+
+import nepali_datetime
+
+from app.services.texts import BS_MONTHS
 
 from .conftest import sign_in
 from .test_products_transactions import make_product
@@ -40,7 +45,7 @@ async def test_worked_example_totals_rs_990(client, owner):
     customers = (await client.get("/v1/customers?q=9812", headers=owner)).json()
     assert customers[0]["name"] == "Sita Gurung" and customers[0]["unpaidPaisa"] == 99000
     dash = (await client.get("/v1/reports/dashboard", headers=owner)).json()
-    assert dash["toCollect"] == {"amountPaisa": 99000, "invoiceCount": 1}
+    assert dash["toCollect"] == {"amountPaisa": 99000, "invoiceCount": 1, "overduePaisa": 0, "overdueCustomers": 0}
     assert dash["today"]["salesPaisa"] == 0   # money counts when paid
 
 
@@ -133,8 +138,11 @@ async def test_share_text_qr_and_messenger(client, owner):
     r = await client.post(f"/v1/invoices/{inv['id']}/share", json={"channel": "demo_messenger"}, headers=owner)
     share = r.json()
     assert r.status_code == 200
+    # The owner's calendar is Bikram Sambat unless they choose AD.
+    due = nepali_datetime.date.from_datetime_date(date.fromisoformat(inv["dueOn"]))
     assert share["text"].splitlines() == [
         "Sarita Handicrafts — Bill INV-0001", "For: Sita Gurung (9812345678)", "Amount to pay: Rs 990",
+        f"Please pay by: {due.day} {BS_MONTHS['en'][due.month - 1]} {due.year}",
         f"Pay with eSewa: {inv['payUrl']}",
     ]
     qr = await client.get(f"/v1/invoices/{inv['id']}/qr.png", headers=owner)

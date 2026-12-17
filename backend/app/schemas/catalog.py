@@ -92,4 +92,5 @@ class CustomerOut(OutModel):
     name: str
     phone: str | None
     unpaid_paisa: int = 0
+    overdue_paisa: int = 0      # the part of unpaid_paisa past its due date
     invoice_count: int = 0

@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import '../l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/biz_icon.dart';
@@ -153,7 +154,7 @@ class _NavButton extends StatelessWidget {
               icon,
               const SizedBox(height: 3),
               Text(
-                item.label,
+                tr(item.label),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -169,10 +170,10 @@ class _NavButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: item.label,
+      label: tr(item.label),
       excludeSemantics: true,
       child: Tooltip(
-        message: item.label,
+        message: tr(item.label),
         excludeFromSemantics: true,
         // Labels are already visible on wide screens.
         triggerMode: showLabel ? TooltipTriggerMode.manual : null,

@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// Background tint for a product's placeholder image (from the design).
 enum ProductVisual { bag, sleeve, purse, journal }
 
@@ -54,6 +55,9 @@ class Product {
 
   bool get isLowStock => tracksStock && stock <= lowStockThreshold;
 
+  /// More was sold than the stock count showed ("Record anyway"): the shelf needs counting.
+  bool get belowZero => tracksStock && stock < 0;
+
   /// Profit on one unit, when the cost is known.
   int? get margin => costPrice == null ? null : price - costPrice!;
 
@@ -61,10 +65,11 @@ class Product {
   String get stockLabel => amountLabel(stock);
 
   /// [n] in this product's unit: "3" for pieces, "2.5 kg" otherwise.
-  String amountLabel(num n) => unit == 'pcs' ? qtyText(n) : '${qtyText(n)} $unit';
+  String amountLabel(num n) =>
+      unit == 'pcs' ? L.digits(qtyText(n)) : '${L.digits(qtyText(n))} ${tr(unit)}';
 
   /// "kg", or "" for pieces: for "Price per kg".
-  String get perUnit => unit == 'pcs' ? 'each' : 'per $unit';
+  String get perUnit => unit == 'pcs' ? tr('each') : tr('per {unit}', {'unit': tr(unit)});
 
   Product copyWith({
     String? name,

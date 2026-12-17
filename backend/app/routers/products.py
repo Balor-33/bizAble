@@ -139,7 +139,9 @@ async def adjust_stock(product_id: UUID, body: StockAdjustmentIn, request: Reque
             raise AppError(422, "validation_failed", f"{product.name} does not track stock.")
         if product.archived_at is not None:
             raise AppError(409, "product_archived", f"{product.name} is archived.")
-        note = await stock.move(session, product, body.delta, body.reason, user_id=biz.user.id, note=body.note)
+        # Taking stock away cannot leave less than none: that is a mistyped count, not a correction.
+        note = await stock.move(session, product, body.delta, body.reason, user_id=biz.user.id, note=body.note,
+                                allow_negative=False)
         if note:
             notes.append(note.id)
         await session.flush()

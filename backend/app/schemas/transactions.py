@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from .catalog import ProductOut
-from .common import CamelModel, OutModel, PositiveQty, Unit
+from .common import CamelModel, OutModel, PositiveQty, Unit, not_ahead
 
 PaymentMethodApi = Literal["Cash", "eSewa", "Khalti", "Bank"]
 METHOD_TO_DB = {"Cash": "cash", "eSewa": "esewa", "Khalti": "khalti", "Bank": "bank"}
@@ -30,6 +30,7 @@ class TransactionIn(CamelModel):
     def _product_sale(self):
         if self.occurred_at is not None and self.occurred_at.tzinfo is None:
             raise ValueError("occurredAt needs a time zone offset, such as +05:45")
+        not_ahead(self.occurred_at)
         if self.product_id and self.quantity is None:
             raise ValueError("A record naming a product needs a quantity")
         return self
@@ -42,6 +43,11 @@ class TransactionPatch(CamelModel):
     occurred_at: datetime | None = None
     payment_method: PaymentMethodApi | None = None
     unit_price_paisa: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _when(self):
+        not_ahead(self.occurred_at)
+        return self
 
 
 class TransactionOut(OutModel):

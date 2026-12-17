@@ -102,6 +102,27 @@ class ApiBusinessRepository implements BusinessRepository {
 
   BusinessTransaction _pendingTransaction(Map<String, dynamic> e) {
     final body = (e['body'] as Map).cast<String, dynamic>();
+    final payment = (e['payment'] as Map?)?.cast<String, dynamic>();
+    if (payment != null) {
+      // A cash payment on an invoice, a dealer's bill or a customer's account.
+      final moneyIn = payment['moneyIn'] == true;
+      return BusinessTransaction(
+        id: 'pending:${e['key']}',
+        type: moneyIn ? TransactionType.sale : TransactionType.expense,
+        description: payment['description'] as String,
+        amount: ((payment['amountPaisa'] as int) / 100).round(),
+        category: moneyIn ? 'Payment received' : 'Bill payment',
+        occurredAt: DateTime.parse(payment['at'] as String).toLocal(),
+        paymentMethod: 'Cash',
+        source: 'manual',
+        cost: moneyIn ? 0 : null,
+        pending: PendingInfo(
+          key: e['key'] as String,
+          problem: e['problem'] as String?,
+          problemCode: e['problemCode'] as String?,
+        ),
+      );
+    }
     final product = body['productId'] == null
         ? null
         : _products.where((p) => p.id == body['productId']).firstOrNull;
@@ -146,7 +167,7 @@ class ApiBusinessRepository implements BusinessRepository {
     for (final entry in [..._mine]) {
       if (entry['problem'] != null) continue;
       try {
-        await api.post('/transactions', entry['body'], entry['key'] as String, recordTimeout);
+        await api.post(_path(entry), entry['body'], entry['key'] as String, recordTimeout);
         _queue.remove(entry);
         sent++;
       } on ApiException catch (e) {
@@ -169,15 +190,16 @@ class ApiBusinessRepository implements BusinessRepository {
   Future<void> retryPending(String key, {bool allowNegativeStock = false}) async {
     await _loadQueue();
     final entry = _queue.firstWhere((e) => e['key'] == key);
+    final path = _path(entry);
     final body = {
       ...(entry['body'] as Map).cast<String, dynamic>(),
-      if (allowNegativeStock) 'allowNegativeStock': true,
+      if (allowNegativeStock && path == '/transactions') 'allowNegativeStock': true,
     };
     try {
-      final data = await api.post('/transactions', body, key, recordTimeout) as Map;
+      final data = await api.post(path, body, key, recordTimeout) as Map;
       _queue.remove(entry);
       await _saveQueue();
-      _addServerTransaction(data);
+      if (path == '/transactions') _addServerTransaction(data);
     } on ApiException catch (e) {
       if (!e.isNetwork) {
         entry['problem'] = e.message;
@@ -185,6 +207,43 @@ class ApiBusinessRepository implements BusinessRepository {
         await _saveQueue();
       }
       rethrow;
+    }
+  }
+
+  static String _path(Map<String, dynamic> entry) => entry['path'] as String? ?? '/transactions';
+
+  /// Sends a cash payment ([path] is the mark-paid or account-payment
+  /// endpoint). Without a connection it is kept on the phone, like a sale,
+  /// and sent later under the same Idempotency-Key; then this returns null.
+  Future<Map<String, dynamic>?> payOrKeep(
+    String path,
+    Map<String, dynamic> body, {
+    required String description,
+    required int amountPaisa,
+    required bool moneyIn,
+    required DateTime now,
+  }) async {
+    final key = ApiClient.newKey();
+    try {
+      return ((await api.post(path, body, key, recordTimeout)) as Map).cast<String, dynamic>();
+    } on ApiException catch (e) {
+      if (!e.isNetwork) rethrow;
+      await _loadQueue();
+      _queue.add({
+        'key': key,
+        'userId': userId,
+        'path': path,
+        'body': body,
+        'payment': {
+          'description': description,
+          'amountPaisa': amountPaisa,
+          'moneyIn': moneyIn,
+          'at': now.toUtc().toIso8601String(),
+        },
+      });
+      await _saveQueue();
+      _merge();
+      return null;
     }
   }
 
@@ -283,6 +342,8 @@ class ApiBusinessRepository implements BusinessRepository {
       invoiceCount: collect['invoiceCount'] as int,
       toPayPaisa: pay['amountPaisa'] as int,
       billCount: pay['billCount'] as int,
+      overduePaisa: collect['overduePaisa'] as int? ?? 0,
+      overdueCustomers: collect['overdueCustomers'] as int? ?? 0,
     );
   }
 
@@ -392,6 +453,7 @@ class ApiBusinessRepository implements BusinessRepository {
       if (draft.unitPrice != null) 'unitPricePaisa': draft.unitPrice! * 100,
       'paymentMethod': ?draft.paymentMethod,
       'productId': ?draft.productId,
+      if (draft.allowNegativeStock) 'allowNegativeStock': true,
     };
     final key = ApiClient.newKey();
     try {
