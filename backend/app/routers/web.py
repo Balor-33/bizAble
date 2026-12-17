@@ -19,6 +19,19 @@ from .payments import invoice_by_token, public_out
 
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "web" / "templates"))
 templates.env.globals["rs"] = money.format_rs
+templates.env.globals["in_words"] = money.in_words
+
+
+def _day(value: str | None) -> str:
+    """"2026-12-17T13:05:00+05:45" → "17 Dec 2026"."""
+    if not value:
+        return ""
+    from datetime import datetime
+    d = datetime.fromisoformat(value)
+    return f"{d.day} {d.strftime('%b %Y')}"
+
+
+templates.env.globals["day"] = _day
 
 pages = APIRouter(include_in_schema=False)
 demo_pages = APIRouter(prefix="/demo", include_in_schema=False)

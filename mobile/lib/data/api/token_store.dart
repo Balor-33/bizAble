@@ -46,3 +46,30 @@ class TokenStore {
     return id;
   }
 }
+
+/// Tokens held only while the app runs: the demo build starts signed out on every launch.
+class MemoryTokenStore extends TokenStore {
+  String? _a;
+  String? _r;
+
+  @override
+  String? get accessToken => _a;
+
+  @override
+  String? get refreshToken => _r;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> save(String access, String refresh) async {
+    _a = access;
+    _r = refresh;
+  }
+
+  @override
+  Future<void> clear() async => _a = _r = null;
+
+  @override
+  Future<String> deviceId() async => 'demo-device';
+}

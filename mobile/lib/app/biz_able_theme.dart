@@ -143,26 +143,23 @@ abstract final class BizAbleTheme {
           borderRadius: BorderRadius.circular(BizRadius.sm),
         ),
       ),
+      // Fields are a soft fill with a clear line underneath, not boxes: the line is dark
+      // enough to see (well over 3:1) and turns thick teal when the field has focus.
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.disabled) || p.highContrast
+              ? p.background
+              : const Color(0xFFEEF2F5),
+        ),
         hintStyle: TextStyle(color: p.muted),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 13,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: p.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: p.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: p.tealDark, width: 3),
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+        border: _line(p.muted, 1.5),
+        enabledBorder: _line(p.highContrast ? p.text : p.muted, p.highContrast ? 2 : 1.5),
+        focusedBorder: _line(p.teal, 3),
+        disabledBorder: _line(p.border, 1),
+        errorBorder: _line(p.error, 1.5),
+        focusedErrorBorder: _line(p.error, 3),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Colors.white,
@@ -175,4 +172,9 @@ abstract final class BizAbleTheme {
       ),
     );
   }
+
+  static UnderlineInputBorder _line(Color color, double width) => UnderlineInputBorder(
+    borderRadius: const BorderRadius.vertical(top: Radius.circular(BizRadius.sm)),
+    borderSide: BorderSide(color: color, width: width),
+  );
 }

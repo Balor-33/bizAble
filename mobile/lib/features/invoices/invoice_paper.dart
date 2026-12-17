@@ -191,23 +191,31 @@ class InvoicePaper extends StatelessWidget {
                   const SizedBox(height: 10),
                   const Divider(height: 1, color: _rule),
                   const SizedBox(height: 10),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    runSpacing: 8,
-                    spacing: 16,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      field(
-                        tr('Bill to'),
-                        [i.party.name, if (i.party.phone != null) Fmt.phone(i.party.phone!)].join(' · '),
+                      Expanded(
+                        flex: 3,
+                        child: field(
+                          tr('Bill to'),
+                          [i.party.name, if (i.party.phone != null) Fmt.phone(i.party.phone!)].join(' · '),
+                        ),
                       ),
-                      field(
-                        tr('Payment'),
-                        paid
-                            ? (method ?? tr('Paid'))
-                            : i.status == 'unpaid'
-                            ? tr('eSewa or cash, to pay')
-                            : '—',
-                        align: TextAlign.end,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: AlignmentDirectional.topEnd,
+                          child: field(
+                            tr('Payment'),
+                            paid
+                                ? (method ?? tr('Paid'))
+                                : i.status == 'unpaid'
+                                ? tr('eSewa or cash, to pay')
+                                : '—',
+                            align: TextAlign.end,
+                          ),
+                        ),
                       ),
                     ],
                   ),

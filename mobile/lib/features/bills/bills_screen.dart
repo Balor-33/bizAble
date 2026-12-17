@@ -16,6 +16,7 @@ import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/payment_amount.dart';
 import '../../ui/widgets.dart';
+import '../demo/demo_payments.dart';
 import '../invoices/invoices_screen.dart';
 import '../returns/return_screen.dart';
 import '../../l10n/l10n.dart';
@@ -386,10 +387,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (!mounted) return;
     setState(() => _working = false);
     if (checkout == null) return;
-    final opened = await launchUrl(
-      Uri.parse(checkout.url),
-      mode: LaunchMode.externalApplication,
-    );
+    final demo = app.backend!.demo;
+    final opened = demo != null
+        ? await showDemoEsewa(
+            context,
+            amountPaisa: _bill.amountDuePaisa,
+            payee: _bill.party.name,
+            answer: (paid) => demo.completeEsewa(checkout.paymentId, ok: paid),
+          )
+        : await launchUrl(
+            Uri.parse(checkout.url),
+            mode: LaunchMode.externalApplication,
+          );
     if (!mounted) return;
     if (!opened) {
       ScaffoldMessenger.of(context)

@@ -10,9 +10,13 @@ import 'invoice_api.dart';
 /// gets "bill received" and "invoice paid" pushes. Android and iOS only;
 /// any failure leaves the app working without push.
 class PushService {
-  PushService(this.invoices);
+  PushService(this.invoices, {this.demoChanges});
 
   final InvoiceApi invoices;
+
+  /// The demo build: what the demo server's customers and dealers do arrives here instead.
+  final Stream<void>? demoChanges;
+  StreamSubscription<void>? _demo;
   String? _token;
   StreamSubscription<String>? _refresh;
   StreamSubscription<RemoteMessage>? _messages;
@@ -25,6 +29,11 @@ class PushService {
 
   /// [onMessage] runs for pushes that arrive while the app is open.
   Future<void> start({required void Function(RemoteMessage message) onMessage}) async {
+    final demo = demoChanges;
+    if (demo != null) {
+      _demo ??= demo.listen((_) => onMessage(const RemoteMessage()));
+      return;
+    }
     if (!supported || _token != null) return;
     try {
       if (Firebase.apps.isEmpty) await Firebase.initializeApp();
@@ -53,6 +62,8 @@ class PushService {
 
   /// On sign-out: this phone stops getting the account's pushes.
   Future<void> stop() async {
+    await _demo?.cancel();
+    _demo = null;
     await _refresh?.cancel();
     await _messages?.cancel();
     _refresh = _messages = null;

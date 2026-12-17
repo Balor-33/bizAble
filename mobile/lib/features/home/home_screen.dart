@@ -245,7 +245,12 @@ class _MoneyCards extends StatelessWidget {
     if (appState.largeText) {
       return Column(children: [Row(children: [collect]), const SizedBox(height: 10), Row(children: [pay])]);
     }
-    return Row(children: [collect, const SizedBox(width: 10), pay]);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [collect, const SizedBox(width: 10), pay],
+      ),
+    );
   }
 }
 
@@ -316,6 +321,14 @@ class _TopBar extends StatelessWidget {
                       ],
                     ),
                   ),
+                  // Accessibility sits beside the bell: a floating button covered the cards.
+                  BizIconButton(
+                    icon: BizIcons.accessibility,
+                    label: tr('Open accessibility quick settings'),
+                    light: true,
+                    onPressed: () => showAccessibilitySheet(context, appState),
+                  ),
+                  const SizedBox(width: 8),
                   BizIconButton(
                     icon: BizIcons.bell,
                     label: tr('Notifications'),
@@ -593,7 +606,6 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     Future<void> record(TransactionType type) async {
       final draft = await showTransactionForm(context, appState: appState, type: type);
       if (draft == null || !context.mounted) return;
@@ -601,70 +613,35 @@ class _QuickActions extends StatelessWidget {
     }
 
     // Selling makes an invoice when it can (a receipt for cash, sent for eSewa).
-    final actions = [
-      (BizIcons.plus, tr('Sell'), () => openSell(context, appState)),
-      (BizIcons.minus, tr('Purchase or expense'), () => record(TransactionType.expense)),
-    ];
-    Widget tile((BizIcons, String, VoidCallback) a) => BizCard(
-      shadow: true,
-      radius: BizRadius.sm,
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-      onTap: a.$3,
-      child: Semantics(
-        button: true,
-        label: a.$2,
-        excludeSemantics: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconTile(
-                icon: a.$1,
-                background: p.tealLight,
-                foreground: p.teal,
-                size: 36,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                a.$2,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontWeight: BizType.semibold,
-                  fontSize: BizType.readable,
-                  color: p.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final sell = BizButton(
+      label: tr('Sell'),
+      icon: BizIcons.plus,
+      expand: true,
+      onPressed: () => openSell(context, appState),
     );
-    if (appState.simple) {
+    final spend = BizButton(
+      label: tr('Purchase or expense'),
+      icon: BizIcons.minus,
+      style: BizButtonStyle.secondary,
+      expand: true,
+      onPressed: () => record(TransactionType.expense),
+    );
+    // Two plain buttons side by side; one above the other when text is large or simplified.
+    if (appState.simple || appState.largeText) {
       return Column(
-        children: [
-          for (final a in actions)
-            Padding(padding: const EdgeInsets.only(bottom: 6), child: tile(a)),
-        ],
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [sell, const SizedBox(height: 8), spend],
       );
     }
-    return Column(
-      children: [
-        for (var i = 0; i < actions.length; i += 2)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: tile(actions[i])),
-                  const SizedBox(width: 6),
-                  Expanded(child: tile(actions[i + 1])),
-                ],
-              ),
-            ),
-          ),
-      ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: sell),
+          const SizedBox(width: 10),
+          Expanded(child: spend),
+        ],
+      ),
     );
   }
 }

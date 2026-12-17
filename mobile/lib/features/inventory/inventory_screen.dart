@@ -248,33 +248,12 @@ class _ProductCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              height: 130,
+              height: 96,
               color: productTint(product.visual),
               child: Stack(
                 children: [
-                  Center(
-                    child: Transform.rotate(
-                      angle: -0.07,
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.35),
-                          border: Border.all(
-                            color: p.teal.withValues(alpha: 0.4),
-                            width: 2,
-                          ),
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(18),
-                            bottom: Radius.circular(25),
-                          ),
-                        ),
-                        child: Center(
-                          child: BizIcon(BizIcons.box, size: 34, color: p.teal),
-                        ),
-                      ),
-                    ),
-                  ),
+                  // A picture placeholder: just the icon on the product's colour.
+                  Center(child: BizIcon(BizIcons.box, size: 36, color: p.teal)),
                   Positioned(
                     top: 4,
                     right: 4,

@@ -229,9 +229,11 @@ class BizTextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = color ?? context.palette.teal;
+    // Nothing to do: muted, and announced as dimmed.
+    final fg = onPressed == null ? context.palette.muted : (color ?? context.palette.teal);
     return Semantics(
       button: true,
+      enabled: onPressed != null,
       label: semanticLabel,
       // A label of its own hides the InkWell's tap from screen readers: this one replaces it.
       onTap: semanticLabel == null ? null : onPressed,
@@ -520,7 +522,8 @@ class BizCard extends StatelessWidget {
   }
 }
 
-/// Coloured rounded square holding an icon.
+/// An icon in its colour. Plain by default: boxes around every icon made screens busy.
+/// [boxed] keeps a coloured badge behind it, for the few places that are an avatar.
 class IconTile extends StatelessWidget {
   const IconTile({
     super.key,
@@ -531,6 +534,7 @@ class IconTile extends StatelessWidget {
     this.iconSize = 22,
     this.radius = 11,
     this.turns = 0,
+    this.boxed = false,
   });
 
   final BizIcons icon;
@@ -540,18 +544,23 @@ class IconTile extends StatelessWidget {
   final double iconSize;
   final double radius;
   final double turns;
+  final bool boxed;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-    child: BizIcon(icon, size: iconSize, color: foreground, turns: turns),
-  );
+  Widget build(BuildContext context) {
+    final glyph = BizIcon(icon, size: iconSize, color: foreground, turns: turns);
+    if (!boxed) return glyph;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: glyph,
+    );
+  }
 }
 
 class LogoMark extends StatelessWidget {
@@ -703,14 +712,6 @@ class SearchRow extends StatelessWidget {
                 child: BizIcon(BizIcons.search, color: p.muted),
               ),
               prefixIconConstraints: const BoxConstraints(minWidth: 0),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide(color: p.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide(color: p.border),
-              ),
             ),
           ),
         ),
@@ -911,10 +912,8 @@ class TextSizeRow extends StatelessWidget {
       subtitle: tr('{textSize}%', {'textSize': appState.textSize}),
       liveSubtitle: true,
       trailing: Container(
-        decoration: BoxDecoration(
-          color: p.background,
-          border: Border.all(color: p.border),
-          borderRadius: BorderRadius.circular(BizRadius.sm),
+        decoration: ShapeDecoration(
+          shape: StadiumBorder(side: BorderSide(color: p.muted)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
@@ -946,7 +945,7 @@ class TextSizeRow extends StatelessWidget {
 List<Widget> settingToggles(AppState appState) => [
   SettingRow(
     title: tr('High Contrast'),
-    subtitle: tr('Strengthen colors, borders, and focus cues'),
+    subtitle: Preset.contrast.description,
     trailing: BizToggle(
       value: appState.highContrast,
       onChanged: appState.setHighContrast,
@@ -955,7 +954,7 @@ List<Widget> settingToggles(AppState appState) => [
   ),
   SettingRow(
     title: tr('Voice Assisted'),
-    subtitle: tr('Add read-aloud guidance'),
+    subtitle: Preset.voice.description,
     trailing: BizToggle(
       value: appState.voice,
       onChanged: appState.setVoice,
@@ -964,7 +963,7 @@ List<Widget> settingToggles(AppState appState) => [
   ),
   SettingRow(
     title: tr('Simplified'),
-    subtitle: tr('Show fewer choices at once'),
+    subtitle: Preset.simple.description,
     trailing: BizToggle(
       value: appState.simple,
       onChanged: appState.setSimple,

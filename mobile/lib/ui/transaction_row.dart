@@ -44,10 +44,8 @@ class TransactionRow extends StatelessWidget {
           child: Row(
             children: [
               IconTile(
-                icon: BizIcons.arrow,
-                // The design rotates one arrow: up-right for money in,
-                // down-left for money out.
-                turns: moneyIn ? -0.125 : 0.375,
+                // Up-right for money in, down-left for money out.
+                icon: moneyIn ? BizIcons.arrowIn : BizIcons.arrowOut,
                 background: moneyIn ? p.successLight : p.errorLight,
                 foreground: moneyIn ? p.success : p.error,
               ),

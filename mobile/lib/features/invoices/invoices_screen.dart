@@ -17,6 +17,7 @@ import '../../ui/payment_amount.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
+import '../demo/demo_payments.dart';
 import 'invoice_paper.dart';
 import '../../l10n/l10n.dart';
 
@@ -561,6 +562,7 @@ class _SellScreenState extends State<SellScreen> {
                     ),
                   GroupLabel(tr('Items')),
                   for (final (i, line) in _lines.indexed) ...[
+                    if (i > 0) Divider(height: 22, color: p.border),
                     _LineEditor(
                       key: ObjectKey(line),
                       line: line,
@@ -775,92 +777,91 @@ class _LineEditorState extends State<_LineEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return BizCard(
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: line.productId,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: tr('Item')),
-                  hint: Text(tr('Choose a product')),
-                  items: [
-                    for (final product in widget.products)
-                      DropdownMenuItem(
-                        value: product.id,
-                        child: Text(
-                          product.tracksStock
-                              ? '${product.name} · ${Fmt.rs(product.price)} · ${tr('{stock} left', {'stock': product.stockLabel})}'
-                              : '${product.name} · ${Fmt.rs(product.price)}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+    // No card around a line: the fields stand on their own, and a divider sits between lines.
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: line.productId,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: tr('Item')),
+                hint: Text(tr('Choose a product')),
+                items: [
+                  for (final product in widget.products)
+                    DropdownMenuItem(
+                      value: product.id,
+                      child: Text(
+                        product.tracksStock
+                            ? '${product.name} · ${Fmt.rs(product.price)} · ${tr('{stock} left', {'stock': product.stockLabel})}'
+                            : '${product.name} · ${Fmt.rs(product.price)}',
+                        overflow: TextOverflow.ellipsis,
                       ),
-                  ],
-                  validator: (v) => v == null ? tr('Choose a product') : null,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  onChanged: _pick,
-                ),
+                    ),
+                ],
+                validator: (v) => v == null ? tr('Choose a product') : null,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                onChanged: _pick,
               ),
-              if (widget.onRemove != null)
-                BizIconButton(
-                  icon: BizIcons.close,
-                  label: tr('Remove this item'),
-                  size: 44,
-                  bordered: false,
-                  onPressed: widget.onRemove!,
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _quantity,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: const [LatinDigits()],
-                  decoration: InputDecoration(
-                    labelText: tr('Quantity ({unit})', {'unit': tr(line.unit)}),
-                  ),
-                  onChanged: (v) {
-                    line.quantity = v.trim();
-                    widget.onChanged();
-                  },
-                  validator: _quantityError,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                ),
+            ),
+            if (widget.onRemove != null)
+              BizIconButton(
+                icon: BizIcons.close,
+                label: tr('Remove this item'),
+                size: 44,
+                bordered: false,
+                onPressed: widget.onRemove!,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextFormField(
-                  controller: _rate,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: const [LatinDigits()],
-                  decoration: InputDecoration(
-                    labelText: tr('Price each (रु)'),
-                  ),
-                  onChanged: (v) {
-                    final rupees = double.tryParse(v.trim());
-                    line.ratePaisa = rupees == null
-                        ? null
-                        : (rupees * 100).round();
-                    widget.onChanged();
-                  },
-                  validator: (v) => double.tryParse(v?.trim() ?? '') == null
-                      ? tr('Enter a price')
-                      : null,
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: _quantity,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
+                inputFormatters: const [LatinDigits()],
+                decoration: InputDecoration(
+                  labelText: tr('Quantity ({unit})', {'unit': tr(line.unit)}),
+                ),
+                onChanged: (v) {
+                  line.quantity = v.trim();
+                  widget.onChanged();
+                },
+                validator: _quantityError,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFormField(
+                controller: _rate,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: const [LatinDigits()],
+                decoration: InputDecoration(
+                  labelText: tr('Price each (रु)'),
+                ),
+                onChanged: (v) {
+                  final rupees = double.tryParse(v.trim());
+                  line.ratePaisa = rupees == null
+                      ? null
+                      : (rupees * 100).round();
+                  widget.onChanged();
+                },
+                validator: (v) => double.tryParse(v?.trim() ?? '') == null
+                    ? tr('Enter a price')
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1053,6 +1054,16 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               color: p.muted,
                               fontSize: BizType.readable,
                             ),
+                          ),
+                          DemoCustomerPays(
+                            appState: app,
+                            invoice: invoice,
+                            onPaid: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final text = tr('{name} paid with eSewa.', {'name': invoice.party.name});
+                              await _reload();
+                              messenger.showSnackBar(SnackBar(content: Text(text)));
+                            },
                           ),
                         ],
                       ),

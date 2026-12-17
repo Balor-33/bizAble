@@ -9,8 +9,7 @@ import 'app_state.dart';
 import 'biz_able_theme.dart';
 import '../l10n/l10n.dart';
 
-/// Page frame shared by every screen: the floating accessibility button (Home only),
-/// the Voice Assisted "Read screen summary" bar and the speech status bar.
+/// Page frame shared by every screen: the Voice Assisted "Read screen summary" bar and the speech status bar.
 class BizScaffold extends StatelessWidget {
   const BizScaffold({
     super.key,
@@ -19,7 +18,6 @@ class BizScaffold extends StatelessWidget {
     this.summary,
     this.bottomNavigationBar,
     this.background,
-    this.accessibilityButton = false,
   });
 
   final AppState appState;
@@ -30,9 +28,6 @@ class BizScaffold extends StatelessWidget {
   final Widget? bottomNavigationBar;
   final Color? background;
 
-  /// The floating accessibility button. Only Home shows it: elsewhere it covers buttons, and
-  /// Profile › Accessibility & display has the same settings.
-  final bool accessibilityButton;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +36,6 @@ class BizScaffold extends StatelessWidget {
       backgroundColor: background ?? p.background,
       extendBody: bottomNavigationBar != null,
       bottomNavigationBar: bottomNavigationBar,
-      floatingActionButton: accessibilityButton ? AccessibilityShortcut(appState: appState) : null,
       body: Column(
         children: [
           if (appState.voice && summary != null)
@@ -133,58 +127,6 @@ class SpeechStatusBar extends StatelessWidget {
   }
 }
 
-/// Round teal button, always visible, that opens quick settings.
-class AccessibilityShortcut extends StatelessWidget {
-  const AccessibilityShortcut({super.key, required this.appState});
-
-  final AppState appState;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tr('Open accessibility quick settings'),
-      onTap: () => showAccessibilitySheet(context, appState),
-      excludeSemantics: true,
-      child: Tooltip(
-        message: tr('Accessibility'),
-        excludeFromSemantics: true,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x59075B63),
-                blurRadius: 18,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Material(
-            color: const Color(0xFF075B63),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => showAccessibilitySheet(context, appState),
-              child: const SizedBox.square(
-                dimension: 50,
-                child: Center(
-                  child: BizIcon(
-                    BizIcons.accessibility,
-                    size: 27,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 Future<void> showAccessibilitySheet(BuildContext context, AppState appState) {
   return showModalBottomSheet<void>(
     context: context,
@@ -221,52 +163,54 @@ Future<void> showAccessibilitySheet(BuildContext context, AppState appState) {
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Eyebrow(tr('Quick settings')),
-                      const SizedBox(height: 3),
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          tr('Accessibility'),
-                          style: TextStyle(fontSize: 24, color: p.text),
-                        ),
-                      ),
-                    ],
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      tr('Accessibility'),
+                      style: TextStyle(fontSize: 22, fontWeight: BizType.bold, color: p.text),
+                    ),
                   ),
                 ),
                 BizIconButton(
                   icon: BizIcons.close,
                   label: tr('Close accessibility settings'),
+                  bordered: false,
                   onPressed: () => Navigator.of(sheetContext).pop(),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              tr('Combine any of the three optional presets, or choose Standard to reset them.'),
-              style: TextStyle(color: p.muted, fontSize: BizType.body),
-            ),
-            const SizedBox(height: 18),
-            PresetOptions(appState: appState, layout: PresetLayout.grid),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
+            // One list: each switch is the whole setting. (Preset cards above it used to
+            // switch the very same things, which read as two sets of settings.)
             GroupedList(
               children: [
                 TextSizeRow(appState: appState),
                 ...settingToggles(appState),
               ],
             ),
-            const SizedBox(height: 16),
-            BizButton(
-              label: tr('Open full accessibility settings'),
-              icon: BizIcons.settings,
-              style: BizButtonStyle.secondary,
-              expand: true,
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                openAccessibility(context, appState);
-              },
+            const SizedBox(height: 6),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                BizTextButton(
+                  label: tr('Back to standard'),
+                  semanticLabel: tr('Back to standard: turn these off and reset text size'),
+                  onPressed: appState.isPresetSelected(Preset.standard)
+                      ? null
+                      : () => appState.selectPreset(Preset.standard),
+                ),
+                BizTextButton(
+                  label: tr('More settings'),
+                  semanticLabel: tr('Open full accessibility settings'),
+                  icon: BizIcons.settings,
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    openAccessibility(context, appState);
+                  },
+                ),
+              ],
             ),
           ],
         );
@@ -290,6 +234,6 @@ Future<void> openAccessibility(BuildContext context, AppState appState) =>
     _push(context, appState, AccessibilityScreen(appState: appState));
 
 /// Bottom padding for scrolling pages so the last item clears the floating
-/// nav bar and the accessibility button.
+/// nav bar.
 double scrollBottomPadding(BuildContext context) =>
     MediaQuery.paddingOf(context).bottom + 84;

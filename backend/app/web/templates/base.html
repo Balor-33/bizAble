@@ -3,16 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#075b63">
   <title>{% block title %}BizAble{% endblock %}</title>
   <link rel="stylesheet" href="/static/site.css">
   {% block head %}{% endblock %}
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   {% block banner %}{% endblock %}
   <header class="top">
-    <div class="logo">Biz<span>Able</span></div>
-    {% block nav %}{% endblock %}
+    <a class="logo" href="{{ '/demo' if page else '/' }}" aria-label="BizAble{{ ' demo home' if page else '' }}">Biz<span>Able</span></a>
+    {% if page %}
+    <nav aria-label="Demo">
+      <a href="/demo"{% if page == "home" %} aria-current="page"{% endif %}>Demo home</a>
+      <a href="/demo/dealer"{% if page == "dealer" %} aria-current="page"{% endif %}>Dealer portal</a>
+      <a href="/demo/messenger"{% if page == "messenger" %} aria-current="page"{% endif %}>Customer messenger</a>
+    </nav>
+    {% endif %}
   </header>
-  {% block body %}{% endblock %}
+  <div id="main" tabindex="-1">{% block body %}{% endblock %}</div>
 </body>
 </html>
