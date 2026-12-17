@@ -43,10 +43,14 @@ async def test_product_sale_takes_stock_and_refuses_negative(client, owner):
     err = r.json()["error"]
     assert err["code"] == "insufficient_stock" and err["available"] == "3"
 
+    # Nothing is sold beyond stock, even when an older app asks to.
     r = await client.post("/v1/transactions", json={**sale, "allowNegativeStock": True}, headers=owner)
+    assert r.status_code == 409
+
+    r = await client.post("/v1/transactions", json={**sale, "quantity": "3", "amountPaisa": 240000}, headers=owner)
     assert r.status_code == 201
     body = r.json()
-    assert body["product"]["stock"] == "-2" and body["transaction"]["paymentMethod"] == "Cash"
+    assert body["product"]["stock"] == "0" and body["transaction"]["paymentMethod"] == "Cash"
     assert body["transaction"]["unit"] == "pcs"
 
     # Deleting the sale puts the stock back.

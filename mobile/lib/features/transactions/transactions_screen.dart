@@ -11,6 +11,7 @@ import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
+import '../invoices/invoices_screen.dart' show openSell;
 import '../../l10n/l10n.dart';
 
 enum _Kind { all, sales, purchases }
@@ -68,8 +69,40 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     await attempt(context, () => app.deleteTransaction(t), done: tr('{description} deleted.', {'description': t.description}));
   }
 
+  /// A sale (an invoice when it can be) or a purchase or expense.
   Future<void> _add() async {
-    final draft = await showTransactionForm(context, appState: app);
+    final sale = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const BizIcon(BizIcons.plus),
+                title: Text(tr('Sale')),
+                minTileHeight: 56,
+                onTap: () => Navigator.of(sheet).pop(true),
+              ),
+              ListTile(
+                leading: const BizIcon(BizIcons.minus),
+                title: Text(tr('Purchase or expense')),
+                minTileHeight: 56,
+                onTap: () => Navigator.of(sheet).pop(false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (sale == null || !mounted) return;
+    if (sale) return openSell(context, app);
+    final draft = await showTransactionForm(context, appState: app, type: TransactionType.expense);
     if (draft == null || !mounted) return;
     await saveRecord(context, app, draft);
   }
@@ -183,7 +216,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       children: [
         PageHeader(
           title: tr('Sales & Purchases'),
-          subtitle: tr('What you sold, bought and paid for'),
           actions: [
             BizButton(
               label: tr('Add'),
@@ -267,110 +299,74 @@ class _WeekSummary extends StatelessWidget {
     final maxValue = days
         .expand((d) => [d.totals.sales, d.totals.expenses])
         .fold<int>(1, (a, b) => b > a ? b : a);
-    double h(int v) => (60 * v / maxValue).clamp(v == 0 ? 0 : 4, 60).toDouble();
+    double h(int v) => (34 * v / maxValue).clamp(v == 0 ? 0 : 3, 34).toDouble();
+    const soft = Color(0xD9FFFFFF);
     return BizCard(
       color: p.teal,
       borderColor: Colors.transparent,
-      radius: 18,
-      padding: const EdgeInsets.all(17),
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
       child: Semantics(
         container: true,
         label:
             tr('This week, money in less money out: {v1}. Sales {v2}, spent {v3}.', {'v1': Fmt.spokenRs(week.net), 'v2': Fmt.spokenRs(week.sales), 'v3': Fmt.spokenRs(week.expenses)}),
         excludeSemantics: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr('This week'),
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: BizType.readable,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        Fmt.rs(week.net),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: BizType.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        tr('Money in less money out'),
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: BizType.readable,
-                        ),
-                      ),
-                    ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    change == null
+                        ? tr('This week')
+                        : '${tr('This week')} · ${Fmt.change(change)}',
+                    style: const TextStyle(color: soft, fontSize: BizType.readable),
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Text(
-                    Fmt.change(change),
+                  const SizedBox(height: 2),
+                  Text(
+                    Fmt.rs(week.net),
                     style: const TextStyle(
-                      color: Color(0xFFD1F4DC),
-                      fontSize: BizType.readable,
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: BizType.bold,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 2,
+                    children: [
+                      _legend(p.yellow, tr('Sales {amount}', {'amount': Fmt.rs(week.sales)})),
+                      _legend(p.blueStrong, tr('Spent {amount}', {'amount': Fmt.rs(week.expenses)})),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(width: 12),
+            // Seven days of sales (yellow) and spending (blue), small.
             SizedBox(
-              height: 60,
+              width: 104,
+              height: 34,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   for (var i = 0; i < days.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
+                    if (i > 0) const SizedBox(width: 4),
                     Expanded(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Expanded(
-                            child: _bar(h(days[i].totals.sales), p.yellow),
-                          ),
-                          const SizedBox(width: 2),
-                          Expanded(
-                            child: _bar(
-                              h(days[i].totals.expenses),
-                              p.blueStrong,
-                            ),
-                          ),
+                          Expanded(child: _bar(h(days[i].totals.sales), p.yellow)),
+                          const SizedBox(width: 1),
+                          Expanded(child: _bar(h(days[i].totals.expenses), p.blueStrong)),
                         ],
                       ),
                     ),
                   ],
                 ],
               ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 16,
-              runSpacing: 4,
-              children: [
-                _legend(p.yellow, tr('Sales {amount}', {'amount': Fmt.rs(week.sales)})),
-                _legend(p.blueStrong, tr('Spent {amount}', {'amount': Fmt.rs(week.expenses)})),
-              ],
             ),
           ],
         ),

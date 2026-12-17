@@ -93,6 +93,8 @@ class BizButton extends StatelessWidget {
       button: true,
       enabled: !disabled,
       label: semanticLabel,
+      // A label of its own hides the InkWell's tap from screen readers: this one replaces it.
+      onTap: semanticLabel == null ? null : onPressed,
       excludeSemantics: semanticLabel != null,
       child: Opacity(
         opacity: disabled ? 0.5 : 1,
@@ -214,6 +216,7 @@ class BizTextButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.color,
+    this.semanticLabel,
   });
 
   final String label;
@@ -221,11 +224,18 @@ class BizTextButton extends StatelessWidget {
   final BizIcons? icon;
   final Color? color;
 
+  /// Read by screen readers instead of [label], when the label alone is too short.
+  final String? semanticLabel;
+
   @override
   Widget build(BuildContext context) {
     final fg = color ?? context.palette.teal;
     return Semantics(
       button: true,
+      label: semanticLabel,
+      // A label of its own hides the InkWell's tap from screen readers: this one replaces it.
+      onTap: semanticLabel == null ? null : onPressed,
+      excludeSemantics: semanticLabel != null,
       child: InkWell(
         onTap: onPressed,
         borderRadius: BorderRadius.circular(BizRadius.sm),
@@ -279,6 +289,39 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            this.title,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: BizType.semibold,
+              letterSpacing: -0.3,
+              color: p.text,
+            ),
+          ),
+        ),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              subtitle!,
+              style: TextStyle(color: p.muted, fontSize: BizType.readable),
+            ),
+          ),
+      ],
+    );
+    final back = onBack == null
+        ? null
+        : BizIconButton(
+            icon: BizIcons.arrow,
+            iconTurns: 0.5,
+            label: tr('Go back'),
+            onPressed: onBack,
+          );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -287,52 +330,37 @@ class PageHeader extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 18),
-          child: Row(
-            children: [
-              if (onBack != null) ...[
-                BizIconButton(
-                  icon: BizIcons.arrow,
-                  iconTurns: 0.5,
-                  label: tr('Go back'),
-                  onPressed: onBack,
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 22,
-                          letterSpacing: -0.4,
-                          color: p.text,
-                        ),
-                      ),
-                    ),
-                    if (subtitle != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          subtitle!,
-                          style: TextStyle(
-                            color: p.muted,
-                            fontSize: BizType.readable,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              for (final action in actions) ...[
-                const SizedBox(width: 12),
-                action,
-              ],
-            ],
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Several actions on a narrow phone go under the title, so they never squeeze it.
+              final below = actions.length > 1 && constraints.maxWidth < 380;
+              final top = Row(
+                children: [
+                  if (back != null) ...[back, const SizedBox(width: 12)],
+                  Expanded(child: title),
+                  if (!below)
+                    for (final action in actions) ...[
+                      const SizedBox(width: 10),
+                      action,
+                    ],
+                ],
+              );
+              if (!below) return top;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  top,
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: actions,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -724,6 +752,7 @@ class BizToggle extends StatelessWidget {
       toggled: value,
       label: label,
       button: true,
+      onTap: () => onChanged(!value),
       excludeSemantics: true,
       child: InkWell(
         onTap: () => onChanged(!value),
@@ -861,6 +890,7 @@ class TextSizeRow extends StatelessWidget {
           button: true,
           enabled: enabled,
           label: label,
+          onTap: enabled ? () => appState.changeTextSize(delta) : null,
           excludeSemantics: true,
           child: InkWell(
             onTap: enabled ? () => appState.changeTextSize(delta) : null,

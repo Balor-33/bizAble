@@ -8,14 +8,16 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../data/api/api_client.dart';
+import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
-import '../../ui/due_date.dart';
 import '../../ui/feedback.dart';
 import '../../ui/payment_amount.dart';
+import '../../ui/transaction_form_sheet.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
+import 'invoice_paper.dart';
 import '../../l10n/l10n.dart';
 
 Future<void> openInvoices(BuildContext context, AppState appState) {
@@ -25,11 +27,21 @@ Future<void> openInvoices(BuildContext context, AppState appState) {
   );
 }
 
-/// A new invoice, or a cash sale ([cashSale]), then its details to share.
-Future<void> openNewSaleBill(BuildContext context, AppState appState, {required bool cashSale}) async {
+/// Every "Sell" button. Signed in with Google and online, the Sell screen always makes an
+/// invoice: a receipt for cash, or one sent to the customer for eSewa. A guest, or a phone
+/// without signal, records a plain sale instead (invoices need both).
+Future<void> openSell(BuildContext context, AppState app) async {
+  if (app.canInvoice && !app.offline) return _sellThenShow(context, app);
+  final draft = await showTransactionForm(context, appState: app, type: TransactionType.sale);
+  if (draft == null || !context.mounted) return;
+  await saveRecord(context, app, draft);
+}
+
+/// The Sell screen, then the invoice or receipt it made.
+Future<void> _sellThenShow(BuildContext context, AppState appState) async {
   appState.speech.stop();
   final created = await Navigator.of(context).push<Invoice>(
-    MaterialPageRoute(builder: (_) => InvoiceFormScreen(appState: appState, cashSale: cashSale)),
+    MaterialPageRoute(builder: (_) => SellScreen(appState: appState)),
   );
   if (created == null || !context.mounted) return;
   await Navigator.of(context).push(
@@ -312,9 +324,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     _load();
   }
 
-  Future<void> _create({bool cashSale = false}) async {
+  Future<void> _create() async {
     final created = await Navigator.of(context).push<Invoice>(
-      MaterialPageRoute(builder: (_) => InvoiceFormScreen(appState: app, cashSale: cashSale)),
+      MaterialPageRoute(builder: (_) => SellScreen(appState: app)),
     );
     if (created == null || !mounted) return;
     await _open(created);
@@ -335,17 +347,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             onBack: () => Navigator.of(context).pop(),
             actions: [
               BizButton(
-                label: tr('Cash sale'),
-                style: BizButtonStyle.small,
-                semanticLabel: tr('New cash sale, paid now'),
-                onPressed: () => _create(cashSale: true),
-              ),
-              SizedBox(width: 6),
-              BizButton(
-                label: tr('New'),
+                label: tr('Sell'),
                 icon: BizIcons.plus,
                 style: BizButtonStyle.small,
-                semanticLabel: tr('New invoice'),
+                semanticLabel: tr('Sell: a receipt for cash, or an invoice paid with eSewa'),
                 onPressed: _create,
               ),
             ],
@@ -395,7 +400,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     )
                   else if (invoices.isEmpty)
                     _Empty(
-                      tr('No invoices here yet. Tap New to bill a customer.'),
+                      tr('No invoices here yet. Tap Sell to make one.'),
                     )
                   else
                     for (final invoice in invoices) ...[
@@ -417,20 +422,21 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
 // ------------------------------------------------------------------ Form --
 
-class InvoiceFormScreen extends StatefulWidget {
-  const InvoiceFormScreen({super.key, required this.appState, this.cashSale = false});
+/// How the customer pays for a sale.
+enum PaidBy { cash, esewa }
+
+/// Selling: the items, a discount, and how it is paid. Cash makes a paid receipt at once.
+/// eSewa makes an invoice and sends it, with the pay link, to the customer's phone.
+class SellScreen extends StatefulWidget {
+  const SellScreen({super.key, required this.appState});
 
   final AppState appState;
 
-  /// Paid on the spot in cash: no customer details needed, and it is marked
-  /// paid as soon as it is saved.
-  final bool cashSale;
-
   @override
-  State<InvoiceFormScreen> createState() => _InvoiceFormScreenState();
+  State<SellScreen> createState() => _SellScreenState();
 }
 
-class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
+class _SellScreenState extends State<SellScreen> {
   final _form = GlobalKey<FormState>();
   final _customer = TextEditingController();
   final _phone = TextEditingController();
@@ -438,7 +444,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   // A discount is a percent ("10% off") or a sum of rupees ("रु 50 off", often to round the total).
   bool _discountInRupees = false;
   final _note = TextEditingController();
-  DateTime _dueOn = DueDateField.defaultDue;
+  PaidBy _paidBy = PaidBy.cash;
   final List<InvoiceLineDraft> _lines = [];
   bool _saving = false;
 
@@ -478,26 +484,47 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         : Discount(type: 'percent', value: text);
   }
 
+  bool get _cash => _paidBy == PaidBy.cash;
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
+    final api = app.backend!.invoices;
     final invoice = await attempt(
       context,
-      () => app.backend!.invoices.createInvoice(
+      () => api.createInvoice(
         customerName: _customer.text.trim(),
-        customerPhone: widget.cashSale ? null : _phone.text,
-        cashSale: widget.cashSale,
+        customerPhone: _phone.text,
+        cashSale: _cash,
         lines: _lines,
         discount: _discountToSend,
         note: _note.text,
-        dueOn: widget.cashSale ? null : _dueOn,
       ),
     );
     if (!mounted) return;
-    setState(() => _saving = false);
-    if (invoice == null) return;
+    if (invoice == null) {
+      setState(() => _saving = false);
+      return;
+    }
     app.refresh();
+    if (!_cash) await _send(invoice);
+    if (!mounted) return;
+    setState(() => _saving = false);
     Navigator.of(context).pop(invoice);
+  }
+
+  /// Sends a new eSewa invoice to the customer's phone in the demo messenger. Where there is
+  /// none, the invoice is still made: the owner shares the pay link from it instead.
+  Future<void> _send(Invoice invoice) async {
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      await app.backend!.invoices.share(invoice.id, demoMessenger: true);
+      message = tr('Sent to {name} with the eSewa pay link.', {'name': invoice.party.name});
+    } on ApiException {
+      message = tr('Invoice made. Share the pay link with {name}.', {'name': invoice.party.name});
+    }
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -507,12 +534,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         v == null || v.trim().isEmpty ? tr('Please fill this in') : null;
     return BizScaffold(
       appState: app,
-      summary: '${widget.cashSale ? tr('Cash sale') : tr('New invoice')}. ${tr('Total {amount}.', {'amount': Fmt.paisa(_subtotal - _discountPaisa)})}',
+      summary: '${tr('Sell')}. ${tr('Total {amount}.', {'amount': Fmt.paisa(_subtotal - _discountPaisa)})}',
       body: Column(
         children: [
           PageHeader(
-            title: widget.cashSale ? tr('Cash sale') : tr('New invoice'),
-            subtitle: widget.cashSale ? tr('Paid now in cash · a bill for the customer') : tr('Customer, items and total'),
+            title: tr('Sell'),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
@@ -533,27 +559,6 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         style: TextStyle(color: p.muted, fontSize: BizType.readable),
                       ),
                     ),
-                  GroupLabel(tr('Customer')),
-                  TextFormField(
-                    controller: _customer,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      labelText: widget.cashSale ? tr('Customer name (optional)') : tr('Customer name'),
-                    ),
-                    validator: widget.cashSale ? null : required,
-                  ),
-                  if (!widget.cashSale) ...[
-                    const SizedBox(height: 10),
-                    TextFormField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: const [LatinDigits()],
-                      decoration: InputDecoration(
-                        labelText: tr('Mobile number (optional)'),
-                        hintText: '98XXXXXXXX',
-                      ),
-                    ),
-                  ],
                   GroupLabel(tr('Items')),
                   for (final (i, line) in _lines.indexed) ...[
                     _LineEditor(
@@ -574,6 +579,47 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       icon: BizIcons.plus,
                       onPressed: _addLine,
                     ),
+                  ),
+                  GroupLabel(tr('Paid by')),
+                  Segmented<PaidBy>(
+                    label: tr('Paid by'),
+                    options: [(PaidBy.cash, tr('Cash')), (PaidBy.esewa, 'eSewa')],
+                    selected: _paidBy,
+                    onChanged: (v) => setState(() => _paidBy = v),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _cash
+                        ? tr('Paid now. You get a receipt to share.')
+                        : tr('The customer gets the invoice on their phone, with an eSewa pay link.'),
+                    style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                  ),
+                  GroupLabel(tr('Customer')),
+                  TextFormField(
+                    // A new field when the choice changes, so an old "fill this in" does not stay.
+                    key: ValueKey(('name', _paidBy)),
+                    controller: _customer,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: _cash ? tr('Customer name (optional)') : tr('Customer name'),
+                    ),
+                    validator: _cash ? null : required,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    key: ValueKey(('phone', _paidBy)),
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: const [LatinDigits()],
+                    decoration: InputDecoration(
+                      labelText: _cash ? tr('Mobile number (optional)') : tr('Mobile number'),
+                      hintText: '98XXXXXXXX',
+                    ),
+                    validator: _cash
+                        ? null
+                        : (v) => (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9
+                              ? tr('Enter the mobile number to send it to')
+                              : null,
                   ),
                   GroupLabel(tr('Discount and note')),
                   Segmented<bool>(
@@ -621,13 +667,6 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       labelText: tr('Note (optional)'),
                     ),
                   ),
-                  if (!widget.cashSale) ...[
-                    GroupLabel(tr('When to pay')),
-                    DueDateField(
-                      value: _dueOn,
-                      onChanged: (d) => setState(() => _dueOn = d),
-                    ),
-                  ],
                   const SizedBox(height: 18),
                   BizCard(
                     color: p.tealLight,
@@ -658,10 +697,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   BizButton(
                     label: _saving
                         ? tr('Saving…')
-                        : widget.cashSale
-                        ? tr('Record cash sale')
-                        : tr('Save and send invoice'),
-                    icon: BizIcons.check,
+                        : _cash
+                        ? tr('Record sale and make receipt')
+                        : tr('Send invoice'),
+                    icon: _cash ? BizIcons.check : BizIcons.send,
                     expand: true,
                     onPressed: _saving || app.products.isEmpty ? null : _save,
                   ),
@@ -924,15 +963,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     );
   }
 
-  Future<void> _changeDue() async {
-    final picked = await pickDueDate(context, _invoice.dueOn ?? DueDateField.defaultDue);
-    if (picked == null || !mounted) return;
-    await _do(
-      () => app.backend!.invoices.setDueDate(_invoice.id, picked),
-      tr('Pay by {date}.', {'date': Fmt.date(picked)}),
-    );
-  }
-
   Future<void> _confirm(
     String title,
     String body,
@@ -965,6 +995,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final invoice = _invoice;
     final api = app.backend!.invoices;
     final unpaid = invoice.status == 'unpaid';
+    // Less common than sharing or being paid: after those, before cancelling.
+    final returns = BizButton(
+      label: tr('Customer returned items'),
+      icon: BizIcons.arrow,
+      style: BizButtonStyle.secondary,
+      expand: true,
+      onPressed: _working ? null : _return,
+    );
     return BizScaffold(
       appState: app,
       summary:
@@ -987,73 +1025,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   scrollBottomPadding(context),
                 ),
                 children: [
-                  Row(
-                    children: [
-                      StatusChip(invoice.status, partPaid: invoice.isPartPaid, overdue: invoice.isOverdue),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          [
-                            _date(invoice.date),
-                            if (invoice.party.phone != null)
-                              Fmt.phone(invoice.party.phone!),
-                            if (unpaid && invoice.dueOn != null)
-                              dueText(invoice.dueOn, invoice.overdueDays),
-                            if (invoice.paidAt != null)
-                              invoice.paymentMethod == null
-                                  ? tr('paid {date}', {'date': _date(invoice.paidAt!)})
-                                  : tr('paid {date} by {method}', {
-                                      'date': _date(invoice.paidAt!),
-                                      'method': invoice.paymentMethod == 'esewa' ? 'eSewa' : tr('Cash'),
-                                    }),
-                          ].join(' · '),
-                          style: TextStyle(
-                            color: p.muted,
-                            fontSize: BizType.readable,
-                          ),
-                        ),
-                      ),
-                    ],
+                  InvoicePaper(
+                    invoice: invoice,
+                    shopName: app.business.name,
+                    shopLocation: app.business.location,
                   ),
-                  const SizedBox(height: 14),
-                  InvoiceLines(invoice: invoice),
-                  if (invoice.note != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      invoice.note!,
-                      style: TextStyle(color: p.muted, fontSize: BizType.body),
-                    ),
-                  ],
                   if (invoice.returns.isNotEmpty)
                     ReturnHistory(invoice: invoice, bill: false),
-                  if (unpaid && invoice.amountDuePaisa > 0) ...[
-                    const SizedBox(height: 12),
-                    BizCard(
-                      color: invoice.isOverdue ? p.errorLight : null,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              invoice.isOverdue
-                                  ? '${dueText(invoice.dueOn, invoice.overdueDays)} (${tr('was due {date}', {'date': _date(invoice.dueOn!)})})'
-                                  : invoice.dueOn == null
-                                  ? tr('No day set to pay by')
-                                  : dueText(invoice.dueOn, 0),
-                              style: TextStyle(
-                                fontWeight: BizType.bold,
-                                fontSize: BizType.readable,
-                                color: invoice.isOverdue ? p.error : p.text,
-                              ),
-                            ),
-                          ),
-                          BizTextButton(
-                            label: tr('Change'),
-                            onPressed: _working ? null : _changeDue,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                   if (unpaid && invoice.payUrl != null) ...[
                     GroupLabel(tr('Pay with eSewa')),
                     BizCard(
@@ -1081,16 +1059,6 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     ),
                   ],
                   const SizedBox(height: 16),
-                  if (invoice.canReturn) ...[
-                    BizButton(
-                      label: tr('Customer returned items'),
-                      icon: BizIcons.arrow,
-                      style: BizButtonStyle.secondary,
-                      expand: true,
-                      onPressed: _working ? null : _return,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
                   if (invoice.status == 'draft')
                     BizButton(
                       label: tr('Send this invoice'),
@@ -1169,6 +1137,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               if (saved?.data != null) app.refresh();
                             },
                     ),
+                    if (invoice.canReturn) ...[
+                      const SizedBox(height: 10),
+                      returns,
+                    ],
                     const SizedBox(height: 4),
                     if (!invoice.isPartPaid) BizButton(
                       label: tr('Cancel invoice'),
@@ -1186,6 +1158,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               ),
                             ),
                     ),
+                  ],
+                  // Returns on a paid receipt, or one cancelled after part was returned.
+                  if (invoice.canReturn && !unpaid) ...[
+                    returns,
                   ],
                 ],
               ),

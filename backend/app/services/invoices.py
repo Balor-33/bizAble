@@ -123,8 +123,8 @@ def new_pay_token() -> str:
 
 # ---- status changes ---------------------------------------------------------------------------
 
-async def issue(session: AsyncSession, business_id: UUID, invoice: Invoice, *, user_id: UUID | None,
-                allow_negative: bool) -> list[Notification]:
+async def issue(session: AsyncSession, business_id: UUID, invoice: Invoice, *,
+                user_id: UUID | None) -> list[Notification]:
     """Draft → unpaid. Locks the business (for the number), then the products. Callers that
     lock the invoice first must lock the business before it, to keep the lock order."""
     if invoice.status != "draft":
@@ -140,11 +140,11 @@ async def issue(session: AsyncSession, business_id: UUID, invoice: Invoice, *, u
         if line.product_id:
             wanted[line.product_id] = wanted.get(line.product_id, Decimal(0)) + line.quantity
     products = await stock.lock_products(session, business_id, set(wanted))
-    if not allow_negative:
-        for pid, qty in wanted.items():
-            p = products[pid]
-            if p.tracks_stock and (p.stock or 0) - qty < 0:
-                raise stock.insufficient(p, qty)
+    # Checked for every line before any stock moves, so nothing is half done.
+    for pid, qty in wanted.items():
+        p = products[pid]
+        if p.tracks_stock and (p.stock or 0) - qty < 0:
+            raise stock.insufficient(p, qty)
     for pid in sorted(wanted):
         note = await stock.move(session, products[pid], -wanted[pid], "invoice_issued", user_id=user_id,
                                 invoice_id=invoice.id, note=invoice.number)
@@ -320,6 +320,6 @@ def share_text(business: Business, invoice: Invoice, w: Wording | None = None) -
         *([w("total_paid", total=w.rs(invoice.total_paisa - invoice.returned_paisa),
              paid=w.rs(invoice.paid_paisa))] if invoice.paid_paisa else []),
         w("to_pay", amount=w.rs(invoice.amount_due_paisa)),
-        *([w("pay_by", day=w.day(invoice.due_on))] if invoice.due_on else []),
+        # No pay-by day: the shop doesn't set one; it only decides when an invoice is overdue.
         w("pay_esewa", url=pay_url(invoice)),
     ])

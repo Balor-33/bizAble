@@ -118,8 +118,7 @@ async def create(session: AsyncSession, business: Business, invoice: Invoice, bo
     for pid in sorted(moves):
         if moves[pid] != 0:
             await stock.move(session, products[pid], moves[pid], "sale_returned" if is_sale else "purchase_returned",
-                             user_id=user_id, invoice_id=invoice.id, return_id=record.id, note=invoice.number,
-                             allow_negative=is_sale)
+                             user_id=user_id, invoice_id=invoice.id, return_id=record.id, note=invoice.number)
 
     for line, q in pairs:
         line.returned_quantity += q

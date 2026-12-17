@@ -47,14 +47,16 @@ async def move(
     transaction_id: UUID | None = None,
     return_id: UUID | None = None,
     note: str | None = None,
-    allow_negative: bool = True,
 ) -> Notification | None:
-    """Change a tracked product's stock. Returns a low_stock notification if it crossed the threshold."""
+    """Change a tracked product's stock. Returns a low_stock notification if it crossed the threshold.
+
+    Stock never goes below zero: nothing is sold, removed or returned to a dealer that the count
+    says is not there."""
     if not product.tracks_stock or delta == 0:
         return None
     before = product.stock or Decimal(0)
     after = before + delta
-    if after < 0 and delta < 0 and not allow_negative:
+    if after < 0 and delta < 0:
         raise insufficient(product, -delta)
     product.stock = after
     session.add(StockMovement(

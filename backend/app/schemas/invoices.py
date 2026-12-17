@@ -61,10 +61,11 @@ class InvoiceIn(CamelModel):
     discount: DiscountIn | None = None
     note: str | None = Field(default=None, max_length=500)
     issue: bool = False
+    # Ignored: nothing is ever sold beyond stock. Kept so requests from older apps still parse.
     allow_negative_stock: bool = False
     # Paid on the spot in cash: issued and marked paid at once; the customer is optional.
     cash_sale: bool = False
-    # The day it should be paid by; left out, 30 days after it is issued.
+    # The day it should be paid by; left out, a week after it is issued.
     due_on: date | None = None
 
     @model_validator(mode="after")
@@ -87,6 +88,7 @@ class InvoicePatch(CamelModel):
 
 
 class IssueIn(CamelModel):
+    # Ignored: nothing is ever sold beyond stock. Kept so requests from older apps still parse.
     allow_negative_stock: bool = False
 
 

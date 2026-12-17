@@ -1,6 +1,6 @@
 """Due dates and overdue credit ("udharo").
 
-A sale invoice should be paid by its due_on day: chosen when it is made, otherwise DEFAULT_DAYS
+A sale invoice should be paid by its due_on day: chosen when it is made (older apps), otherwise DEFAULT_DAYS
 after it is issued. Unpaid after that day, it is overdue. Once a week, on Sunday morning in the
 shop's time zone (the first working day of the week in Nepal), the owner is told who is overdue.
 """
@@ -16,7 +16,7 @@ from . import money, push
 from .notifications import notify
 
 log = logging.getLogger("bizable.credit")
-DEFAULT_DAYS = 30
+DEFAULT_DAYS = 7     # a week: the app sets no day, so this is when an invoice becomes overdue
 REMIND_WEEKDAY = 6     # Sunday
 REMIND_HOUR = 9
 

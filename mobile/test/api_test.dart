@@ -260,26 +260,9 @@ void main() {
     expect(sent['amountPaisa'], 110000);
     expect(sent['unitPricePaisa'], 55000);
     expect(sent.containsKey('unit'), isFalse, reason: '"item" is not one of the API units');
-    expect(sent.containsKey('allowNegativeStock'), isFalse, reason: 'only a sale the owner chose to record anyway');
+    expect(sent.containsKey('allowNegativeStock'), isFalse, reason: 'nothing is sold beyond stock');
     expect(appState.products.single.stock, 7);
     expect(appState.transactions.first.amount, 1100);
-
-    // "Record anyway": a sale of more than the stock count tells the server so.
-    await appState.recordDraft(
-      const TransactionDraft(
-        type: TransactionType.sale,
-        description: '12 × Woven coin purse',
-        category: 'Sale',
-        amount: 6600,
-        quantity: 12,
-        unitPrice: 550,
-        paymentMethod: 'Cash',
-        productId: 'p1',
-        allowNegativeStock: true,
-      ),
-    );
-    final anyway = jsonDecode(fake.requests.lastWhere((r) => r.url.path == '/v1/transactions' && r.method == 'POST').body);
-    expect(anyway['allowNegativeStock'], isTrue);
 
     // Preferences are saved to the account shortly after a change.
     appState.changeTextSize(10);

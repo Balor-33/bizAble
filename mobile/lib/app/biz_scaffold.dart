@@ -144,6 +144,7 @@ class AccessibilityShortcut extends StatelessWidget {
     return Semantics(
       button: true,
       label: tr('Open accessibility quick settings'),
+      onTap: () => showAccessibilitySheet(context, appState),
       excludeSemantics: true,
       child: Tooltip(
         message: tr('Accessibility'),

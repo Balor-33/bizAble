@@ -46,11 +46,11 @@ async def test_a_dealer_bill_averages_the_cost_too(client, owner, dealers):
     assert product["costPricePaisa"] == 32000
 
 
-async def test_invoices_are_due_in_30_days_and_can_be_moved(client, owner):
+async def test_invoices_are_due_in_a_week_and_can_be_moved(client, owner):
     soap = await make_product(client, owner, name="Soap", pricePaisa=15000, stock="10")
     today = datetime.now(KTM).date()
     inv = await invoice(client, owner, soap, "2", customer="Sita")
-    assert inv["dueOn"] == (today + timedelta(days=30)).isoformat() and inv["overdueDays"] == 0
+    assert inv["dueOn"] == (today + timedelta(days=7)).isoformat() and inv["overdueDays"] == 0
 
     # A chosen due date is kept.
     r = await client.post("/v1/invoices", headers=owner, json={
@@ -145,7 +145,8 @@ async def test_customer_messages_follow_the_senders_language_and_calendar(client
         "lines": [{"productId": p["id"], "quantity": "2"}],
     }, headers=owner)).json()
     text = (await client.post(f"/v1/invoices/{inv['id']}/share", headers=owner)).json()["text"]
+    # The invoice gives no pay-by day; a reminder says when it was due.
+    assert "तिर्न बाँकी: रु १,६००" in text and "माघ" not in text
     # 16 January 2027 is 2 Magh 2083.
-    assert "तिर्न बाँकी: रु १,६००" in text and "२ माघ २०८३ सम्ममा तिर्नुहोस्" in text
     reminder = (await client.post(f"/v1/customers/{inv['customer']['id']}/reminder", headers=owner)).json()["text"]
     assert reminder.startswith("नमस्ते Ram Thapa,") and "म्याद २ माघ" in reminder

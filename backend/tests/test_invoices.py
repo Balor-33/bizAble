@@ -1,9 +1,4 @@
 import asyncio
-from datetime import date
-
-import nepali_datetime
-
-from app.services.texts import BS_MONTHS
 
 from .conftest import sign_in
 from .test_products_transactions import make_product
@@ -102,7 +97,11 @@ async def test_insufficient_stock_on_issue(client, owner):
     assert r.status_code == 409 and r.json()["error"]["available"] == "1"
     # Nothing was saved: no invoice and no number used.
     assert (await client.get("/v1/invoices", headers=owner)).json()["items"] == []
+    # Nothing is sold beyond stock, even when an older app asks to.
     r = await client.post("/v1/invoices", json={**body, "allowNegativeStock": True}, headers=owner)
+    assert r.status_code == 409
+    r = await client.post("/v1/invoices", json={**body, "lines": [{"productId": tote["id"], "quantity": "1"}]},
+                          headers=owner)
     assert r.status_code == 201 and r.json()["number"] == "INV-0001"
 
 
@@ -138,11 +137,9 @@ async def test_share_text_qr_and_messenger(client, owner):
     r = await client.post(f"/v1/invoices/{inv['id']}/share", json={"channel": "demo_messenger"}, headers=owner)
     share = r.json()
     assert r.status_code == 200
-    # The owner's calendar is Bikram Sambat unless they choose AD.
-    due = nepali_datetime.date.from_datetime_date(date.fromisoformat(inv["dueOn"]))
+    # No pay-by day: the customer sees what to pay and how.
     assert share["text"].splitlines() == [
         "Sarita Handicrafts — Bill INV-0001", "For: Sita Gurung (9812345678)", "Amount to pay: Rs 990",
-        f"Please pay by: {due.day} {BS_MONTHS['en'][due.month - 1]} {due.year}",
         f"Pay with eSewa: {inv['payUrl']}",
     ]
     qr = await client.get(f"/v1/invoices/{inv['id']}/qr.png", headers=owner)

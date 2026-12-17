@@ -37,10 +37,12 @@ class HomeScreen extends StatelessWidget {
     final low = appState.lowStockProducts;
     final recent = m.todayTransactions.take(3).toList();
 
+    final revenueChange = BusinessMetrics.change(lastMonth.sales, month.sales);
     final list = ListView(
-      padding: EdgeInsets.only(bottom: scrollBottomPadding(context)),
+      // Extra room so the last card can scroll clear of the accessibility button.
+      padding: EdgeInsets.only(bottom: scrollBottomPadding(context) + 72),
       children: [
-        _Header(appState: appState, months: months, lastMonthSoFar: lastMonth.profit),
+        _Profit(months: months, lastMonthSoFar: lastMonth.profit),
         Transform.translate(
           offset: const Offset(0, -17),
           child: Padding(
@@ -66,10 +68,9 @@ class HomeScreen extends StatelessWidget {
                         tint: (p.yellowLight, const Color(0xFF815E08)),
                         label: tr('Monthly revenue'),
                         value: Fmt.rs(month.sales),
-                        note: Fmt.change(
-                          BusinessMetrics.change(lastMonth.sales, month.sales),
-                        ),
-                        positive: month.sales >= lastMonth.sales,
+                        // Nothing to compare in a shop's first month: no note.
+                        note: revenueChange == null ? null : Fmt.change(revenueChange),
+                        positive: revenueChange == null ? null : month.sales >= lastMonth.sales,
                       ),
                       _MetricCard(
                         icon: BizIcons.minus,
@@ -86,15 +87,7 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   _MoneyCards(appState: appState),
                 ],
-                const SizedBox(height: 14),
-                _AssistantBanner(
-                  simple: simple,
-                  onTap: () => appState.selectTab(MainTab.assistant),
-                ),
-                SectionHeading(
-                  title: tr('Quick actions'),
-                  subtitle: tr('Common business tasks'),
-                ),
+                SectionHeading(title: tr('Quick actions')),
                 _QuickActions(appState: appState),
                 SimplifiedDetails(
                   simple: simple,
@@ -153,13 +146,22 @@ class HomeScreen extends StatelessWidget {
         ),
       ],
     );
-    if (!appState.connected) return list;
-    return RefreshIndicator(
-      onRefresh: () async {
-        await appState.refresh();
-        await appState.refreshNotifications();
-      },
-      child: list,
+    // The shop and the bell stay at the top; the profit scrolls away under them.
+    return Column(
+      children: [
+        _TopBar(appState: appState),
+        Expanded(
+          child: !appState.connected
+              ? list
+              : RefreshIndicator(
+                  onRefresh: () async {
+                    await appState.refresh();
+                    await appState.refreshNotifications();
+                  },
+                  child: list,
+                ),
+        ),
+      ],
     );
   }
 }
@@ -198,6 +200,7 @@ class _MoneyCards extends StatelessWidget {
           child: Semantics(
             button: true,
             label: '$label, ${Fmt.paisa(paisa)}, $note${alert == null ? '' : ', $alert'}',
+            onTap: () => _open(context, invoices),
             excludeSemantics: true,
             child: BizCard(
               shadow: true,
@@ -246,38 +249,22 @@ class _MoneyCards extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.appState, required this.months, required this.lastMonthSoFar});
+/// The shop, a greeting and the bell: fixed at the top of Home.
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.appState});
 
   final AppState appState;
-  final List<MonthPoint> months;
-
-  /// Profit over the same days of last month: a fair comparison while this month is under way.
-  final int lastMonthSoFar;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final current = months.last.totals.profit;
-    final change = BusinessMetrics.change(lastMonthSoFar, current);
-    // Sales of products with no cost price make the profit look higher.
-    final uncosted = months.last.totals.uncostedSales > 0;
-    final maxProfit = months
-        .map((m) => m.totals.profit)
-        .fold<int>(1, (a, b) => b > a ? b : a);
-    const white78 = Color(0xC7FFFFFF);
-    return Container(
-      decoration: BoxDecoration(
-        color: p.teal,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
+    return ColoredBox(
+      color: p.teal,
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
-          child: Column(
-            children: [
-              Row(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+          child: Row(
                 children: [
                   Container(
                     width: 48,
@@ -350,8 +337,39 @@ class _Header extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
-              Row(
+        ),
+      ),
+    );
+  }
+}
+
+/// This month's profit on teal, under the top bar; scrolls with the page.
+class _Profit extends StatelessWidget {
+  const _Profit({required this.months, required this.lastMonthSoFar});
+
+  final List<MonthPoint> months;
+
+  /// Profit over the same days of last month: a fair comparison while this month is under way.
+  final int lastMonthSoFar;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final current = months.last.totals.profit;
+    final change = BusinessMetrics.change(lastMonthSoFar, current);
+    // Sales of products with no cost price make the profit look higher: said to screen readers.
+    final uncosted = months.last.totals.uncostedSales > 0;
+    final maxProfit = months
+        .map((m) => m.totals.profit)
+        .fold<int>(1, (a, b) => b > a ? b : a);
+    const white78 = Color(0xC7FFFFFF);
+    return Container(
+      decoration: BoxDecoration(
+        color: p.teal,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+      child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
@@ -382,6 +400,7 @@ class _Header extends StatelessWidget {
                               letterSpacing: -0.6,
                             ),
                           ),
+                          if (change != null) ...[
                           const SizedBox(height: 5),
                           Row(
                             children: [
@@ -393,9 +412,7 @@ class _Header extends StatelessWidget {
                               const SizedBox(width: 5),
                               Flexible(
                                 child: Text(
-                                  change == null
-                                      ? tr('First month of records')
-                                      : change >= 0
+                                  change >= 0
                                       ? tr('{pct}% more than this time last month', {'pct': L.digits(change.abs().toStringAsFixed(1))})
                                       : tr('{pct}% less than this time last month', {'pct': L.digits(change.abs().toStringAsFixed(1))}),
                                   style: const TextStyle(
@@ -406,12 +423,6 @@ class _Header extends StatelessWidget {
                               ),
                             ],
                           ),
-                          if (uncosted) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              tr('Add cost prices for a true figure'),
-                              style: TextStyle(color: white78, fontSize: 13),
-                            ),
                           ],
                         ],
                       ),
@@ -451,10 +462,6 @@ class _Header extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -469,6 +476,7 @@ class _MetricGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     if (oneColumn) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final c in cards)
             Padding(padding: const EdgeInsets.only(bottom: 10), child: c),
@@ -509,7 +517,7 @@ class _MetricCard extends StatelessWidget {
   final (Color, Color) tint;
   final String label;
   final String value;
-  final String note;
+  final String? note;
   final bool? positive;
   final bool wide;
 
@@ -534,7 +542,9 @@ class _MetricCard extends StatelessWidget {
       shadow: true,
       child: Semantics(
         container: true,
-        label: tr('{label}, {value}, {note}', {'label': label, 'value': value, 'note': note}),
+        label: note == null
+            ? '$label, $value'
+            : tr('{label}, {value}, {note}', {'label': label, 'value': value, 'note': note}),
         excludeSemantics: true,
         child: wide
             ? ConstrainedBox(
@@ -550,7 +560,7 @@ class _MetricCard extends StatelessWidget {
                         children: [labelText, valueText],
                       ),
                     ),
-                    Text(note, style: noteStyle),
+                    if (note != null) Text(note!, style: noteStyle),
                   ],
                 ),
               )
@@ -564,106 +574,13 @@ class _MetricCard extends StatelessWidget {
                     labelText,
                     const SizedBox(height: 2),
                     valueText,
-                    const SizedBox(height: 4),
-                    Text(note, style: noteStyle),
-                  ],
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-class _AssistantBanner extends StatelessWidget {
-  const _AssistantBanner({required this.simple, required this.onTap});
-
-  final bool simple;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Semantics(
-      button: true,
-      label:
-          '${tr('BizAble AI Assistant.')} ${simple ? tr('Get help') : tr('What can I help you with?')}',
-      excludeSemantics: true,
-      child: BizCard(
-        onTap: onTap,
-        color: p.teal,
-        borderColor: Colors.transparent,
-        radius: 18,
-        padding: const EdgeInsets.all(15),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 66),
-          child: Row(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.15),
-                  ),
-                ),
-                child: const Center(
-                  child: BizIcon(BizIcons.spark, size: 28, color: Colors.white),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr('BIZABLE AI ASSISTANT'),
-                      style: TextStyle(
-                        color: Color(0xFFBFE2E4),
-                        fontSize: BizType.readable,
-                        fontWeight: BizType.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      simple ? tr('Get help') : tr('What can I help you with?'),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: BizType.bold,
-                      ),
-                    ),
-                    if (!simple) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        tr('Speak or type in नेपाली or English'),
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: BizType.readable,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
+                    if (note != null) ...[
+                      const SizedBox(height: 4),
+                      Text(note!, style: noteStyle),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: p.yellow,
-                  shape: BoxShape.circle,
-                ),
-                child: const Center(
-                  child: BizIcon(BizIcons.mic, color: Color(0xFF172B3A)),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -683,30 +600,10 @@ class _QuickActions extends StatelessWidget {
       await saveRecord(context, appState, draft);
     }
 
-    void needsGoogle(VoidCallback go) {
-      if (appState.canInvoice) return go();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('Bills for customers need a Google account.')),
-          persist: false,
-          action: SnackBarAction(label: tr('Profile'), onPressed: () => appState.selectTab(MainTab.profile)),
-        ),
-      );
-    }
-
+    // Selling makes an invoice when it can (a receipt for cash, sent for eSewa).
     final actions = [
-      (BizIcons.plus, tr('Add sale'), () => record(TransactionType.sale)),
-      (BizIcons.minus, tr('Add purchase or expense'), () => record(TransactionType.expense)),
-      (
-        BizIcons.transactions,
-        tr('Cash sale bill'),
-        () => needsGoogle(() => openNewSaleBill(context, appState, cashSale: true)),
-      ),
-      (
-        BizIcons.edit,
-        tr('New invoice'),
-        () => needsGoogle(() => openNewSaleBill(context, appState, cashSale: false)),
-      ),
+      (BizIcons.plus, tr('Sell'), () => openSell(context, appState)),
+      (BizIcons.minus, tr('Purchase or expense'), () => record(TransactionType.expense)),
     ];
     Widget tile((BizIcons, String, VoidCallback) a) => BizCard(
       shadow: true,
@@ -812,7 +709,9 @@ class _AlertCard extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: tr('Only {stock} left', {'stock': product.stockLabel}),
+                        text: product.belowZero
+                            ? tr('Count again')
+                            : tr('Only {stock} left', {'stock': product.stockLabel}),
                         style: TextStyle(
                           color: p.yellowText,
                           fontWeight: BizType.bold,

@@ -132,7 +132,7 @@ async def create_transaction(body: TransactionIn, request: Request, biz: Current
         if product is not None and body.quantity is not None and product.tracks_stock:
             if body.type == "sale":
                 note = await stock.move(session, product, -body.quantity, "sale", user_id=biz.user.id,
-                                        transaction_id=txn.id, allow_negative=body.allow_negative_stock)
+                                        transaction_id=txn.id)
                 if note:
                     notes.append(note.id)
             else:
@@ -203,7 +203,7 @@ async def delete_transaction(txn_id: UUID, biz: CurrentBiz, session: Session) ->
             product = await get_product(session, biz, txn.product_id, lock=True)
             # A purchase can't be taken back if the goods are already sold.
             await stock.move(session, product, -Decimal(moved), reasons[1], user_id=biz.user.id,
-                             transaction_id=txn.id, allow_negative=txn.type == "sale")
+                             transaction_id=txn.id)
     txn.deleted_at = datetime.now(UTC)
     audit(session, business_id=biz.id, user_id=biz.user.id, table="transactions", record_id=txn.id,
           action="delete")

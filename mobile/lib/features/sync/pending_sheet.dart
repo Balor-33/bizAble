@@ -152,7 +152,7 @@ class _PendingCard extends StatelessWidget {
             if (outOfStock) ...[
               const SizedBox(height: 4),
               Text(
-                tr('If the goods really went, record it anyway: the stock count goes below zero, and you can correct it in Inventory.'),
+                tr('Add the stock or correct the count in Inventory, then try again. If the sale did not happen, remove it.'),
                 style: TextStyle(color: p.muted, fontSize: BizType.readable),
               ),
             ],
@@ -162,16 +162,6 @@ class _PendingCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             children: [
-              if (info.needsAttention && outOfStock && isSale)
-                BizButton(
-                  label: tr('Record anyway'),
-                  style: BizButtonStyle.small,
-                  onPressed: () => attempt(
-                    context,
-                    () => appState.retryPending(record, anyway: true),
-                    done: tr('{description} saved.', {'description': record.description}),
-                  ),
-                ),
               if (info.needsAttention)
                 BizButton(
                   label: tr('Try again'),
