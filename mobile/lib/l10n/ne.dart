@@ -1642,4 +1642,100 @@ const ne = <String, String>{
       'तपाईंले {name} छान्नुभयो।',
   'Add the stock or correct the count in Inventory, then try again. If the sale did not happen, remove it.':
       'सामानमा स्टक थप्नुहोस् वा गन्ती मिलाउनुहोस्, अनि फेरि प्रयास गर्नुहोस्। बिक्री नभएको हो भने यसलाई हटाउनुहोस्।',
+  'Sale saved. Receipt {number} made.':
+      'बिक्री सेभ भयो। रसिद {number} बन्यो।',
+  'Open':
+      'खोल्नुहोस्',
+  'Sell':
+      'बेच्नुहोस्',
+  'Count again':
+      'फेरि गन्नुहोस्',
+  'PAID':
+      'तिरिएको',
+  'OVERDUE':
+      'म्याद नाघेको',
+  'UNPAID':
+      'नतिरिएको',
+  'CANCELLED':
+      'रद्द',
+  'RETURNED':
+      'फिर्ता',
+  'DRAFT':
+      'मस्यौदा',
+  'paid':
+      'तिरिएको',
+  'overdue':
+      'म्याद नाघेको',
+  'part paid':
+      'केही तिरिएको',
+  'unpaid':
+      'नतिरिएको',
+  'cancelled':
+      'रद्द',
+  'returned':
+      'फिर्ता भएको',
+  'draft':
+      'मस्यौदा',
+  '{kind} {number} for {name}, total {amount}, {status}.':
+      '{name} को {kind} {number}, जम्मा {amount}, {status}।',
+  'RECEIPT':
+      'रसिद',
+  'INVOICE':
+      'बिजक',
+  'No.':
+      'नं.',
+  'Date':
+      'मिति',
+  'Bill to':
+      'ग्राहक',
+  'Payment':
+      'भुक्तानी',
+  'eSewa or cash, to pay':
+      'eSewa वा नगद, तिर्न बाँकी',
+  'In words':
+      'अक्षरमा',
+  'Paid on {date}.':
+      '{date} मा तिरियो।',
+  'Paid by {method} on {date}.':
+      '{date} मा {method} बाट तिरियो।',
+  'Note':
+      'टिप्पणी',
+  'For: {shop}':
+      '{shop} को तर्फबाट',
+  'S.N.':
+      'क्र.सं.',
+  'Qty':
+      'परिमाण',
+  'Rate':
+      'दर',
+  '{n}. {item}, {qty} {unit} at {rate}, {amount}.':
+      '{n}. {item}, {qty} {unit}, दर {rate}, {amount}।',
+  'Sell: a receipt for cash, or an invoice paid with eSewa':
+      'बेच्नुहोस्: नगदको रसिद, वा eSewa बाट तिर्ने बिजक',
+  'No invoices here yet. Tap Sell to make one.':
+      'अहिलेसम्म कुनै बिजक छैन। बनाउन बेच्नुहोस् थिच्नुहोस्।',
+  'Sent to {name} with the eSewa pay link.':
+      'eSewa भुक्तानी लिङ्कसहित {name} लाई पठाइयो।',
+  'Invoice made. Share the pay link with {name}.':
+      'बिजक बन्यो। {name} लाई भुक्तानी लिङ्क सेयर गर्नुहोस्।',
+  'Paid now. You get a receipt to share.':
+      'अहिले नै तिरियो। सेयर गर्न रसिद पाउनुहुन्छ।',
+  'The customer gets the invoice on their phone, with an eSewa pay link.':
+      'ग्राहकले आफ्नो फोनमा eSewa भुक्तानी लिङ्कसहित बिजक पाउनुहुन्छ।',
+  'Mobile number':
+      'मोबाइल नम्बर',
+  'Enter the mobile number to send it to':
+      'पठाउने मोबाइल नम्बर लेख्नुहोस्',
+  'Record sale and make receipt':
+      'बिक्री दर्ता गरी रसिद बनाउनुहोस्',
+  'Send invoice':
+      'बिजक पठाउनुहोस्',
+  'Text size, contrast and simpler screens':
+      'अक्षरको आकार, कन्ट्रास्ट र सरल स्क्रिन',
+  'App language and calendar':
+      'एपको भाषा र पात्रो',
+  'Add a sale':
+      'बिक्री थप्नुहोस्',
+  'Add a purchase or expense':
+      'खरिद वा खर्च थप्नुहोस्',
 };

@@ -32,6 +32,7 @@ class TransactionRow extends StatelessWidget {
     final row = Semantics(
       container: true,
       button: onTap != null,
+      onTap: onTap,
       label:
           '${t.description}. $subtitle. ${moneyIn ? tr('Received') : tr('Spent')} '
           '${Fmt.spokenRs(t.amount.abs())}.',

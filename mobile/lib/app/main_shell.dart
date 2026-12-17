@@ -16,6 +16,15 @@ class MainShell extends StatelessWidget {
 
   final AppState appState;
 
+  /// Left to right in the bar; the assistant sits in the middle.
+  static const order = [
+    MainTab.home,
+    MainTab.transactions,
+    MainTab.assistant,
+    MainTab.inventory,
+    MainTab.profile,
+  ];
+
   static const _items = <MainTab, FloatingNavItem>{
     MainTab.home: FloatingNavItem('Home', BizIcons.home),
     MainTab.transactions: FloatingNavItem('Sales & Purchases', BizIcons.transactions),
@@ -43,7 +52,7 @@ class MainShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = MainTab.values;
+    const tabs = order;
     return BizScaffold(
       appState: appState,
       summary: _summary(),
@@ -54,6 +63,7 @@ class MainShell extends StatelessWidget {
       bottomNavigationBar: FloatingNavBar(
         items: [for (final tab in tabs) _items[tab]!],
         selectedIndex: tabs.indexOf(appState.tab),
+        featuredIndex: tabs.indexOf(MainTab.assistant),
         onSelected: (index) => appState.selectTab(tabs[index]),
       ),
       body: switch (appState.tab) {

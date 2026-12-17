@@ -1,3 +1,6 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,7 +13,11 @@ import 'package:biz_able_mobile/domain/business_metrics.dart';
 import 'package:biz_able_mobile/domain/business_transaction.dart';
 import 'package:biz_able_mobile/domain/product.dart';
 import 'package:biz_able_mobile/domain/transaction_draft.dart';
+import 'package:biz_able_mobile/app/biz_able_theme.dart';
+import 'package:biz_able_mobile/app/main_shell.dart';
+import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/features/assistant/demo_entry_interpreter.dart';
+import 'package:biz_able_mobile/features/invoices/invoice_paper.dart';
 
 void main() {
   // A fixed afternoon, so the seeded "today" records are all in the past.
@@ -81,7 +88,189 @@ void main() {
 
     await tester.tap(navTooltip('Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Your business and preferences'), findsOneWidget);
+    expect(find.text('Accessibility & display'), findsOneWidget);
+  });
+
+  testWidgets('The assistant sits in the middle of the navbar, larger', (
+    tester,
+  ) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    final order = [
+      'Home',
+      'Sales & Purchases',
+      'Assistant',
+      'Inventory',
+      'Profile',
+    ];
+    final xs = [
+      for (final label in order) tester.getCenter(navTooltip(label)).dx,
+    ];
+    expect(xs, [...xs]..sort());
+    final bar = tester.getRect(find.byType(FloatingNavBar));
+    expect(xs[2], closeTo(bar.center.dx, 1));
+
+    await tester.tap(navTooltip('Assistant'));
+    await tester.pumpAndSettle();
+    expect(appState.tab, MainTab.assistant);
+    // Screen readers still hear each item as a selectable button.
+    final handle = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Assistant').last),
+      matchesSemantics(
+        label: 'Assistant',
+        isButton: true,
+        hasSelectedState: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('Home is calm: one way to sell, no extra boxes', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+
+    expect(find.text('BIZABLE AI ASSISTANT'), findsNothing);
+    expect(find.text('First month of records'), findsNothing);
+    expect(find.text('Add cost prices for a true figure'), findsNothing);
+    expect(find.text('Cash sale bill'), findsNothing);
+    expect(find.text('New invoice'), findsNothing);
+
+    // A guest has no invoices: Sell records a plain sale, with no switch to a purchase.
+    await tester.ensureVisible(find.text('Sell'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sell'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a sale'), findsOneWidget);
+    expect(find.text('Record type'), findsNothing);
+  });
+
+  testWidgets('The shop and the bell stay put while Home scrolls', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Size(390, 844));
+    final bell = find.byWidgetPredicate(
+      (w) => w is Tooltip && (w.message ?? '').startsWith('Notifications'),
+    );
+    final before = tester.getRect(bell.first);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(bell.first), before);
+  });
+
+  testWidgets('Every button a screen reader finds can be pressed', (
+    tester,
+  ) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    final handle = tester.ensureSemantics();
+    for (final tab in MainShell.order) {
+      appState.selectTab(tab);
+      await tester.pumpAndSettle();
+      final silent = <String>[];
+      void visit(SemanticsNode node) {
+        final data = node.getSemanticsData();
+        final flags = data.flagsCollection;
+        final disabled = flags.isEnabled == Tristate.isFalse;
+        if (flags.isButton &&
+            !disabled &&
+            !data.hasAction(SemanticsAction.tap)) {
+          silent.add(data.label);
+        }
+        node.visitChildren((child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(
+        tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+      );
+      expect(silent, isEmpty, reason: '$tab');
+    }
+    handle.dispose();
+  });
+
+  test('Amounts are written out as a bill writes them', () {
+    expect(numberInWords(0), 'zero');
+    expect(numberInWords(15), 'fifteen');
+    expect(numberInWords(4500), 'four thousand five hundred');
+    expect(numberInWords(125000), 'one lakh twenty-five thousand');
+    expect(numberInWords(30000000), 'three crore');
+    expect(numberInWords(1203047), 'twelve lakh three thousand forty-seven');
+    expect(amountInWords(450050), 'Rupees four thousand five hundred and fifty paisa only');
+  });
+
+  testWidgets('An invoice reads like a printed bill', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final invoice = Invoice.fromJson({
+      'id': 'i1',
+      'number': 'INV-0002',
+      'status': 'unpaid',
+      'customer': {'id': 'c1', 'name': 'Hari Gurung', 'phone': '+9779841234567'},
+      'lines': [
+        {
+          'id': 'l1',
+          'description': 'Pashmina shawl',
+          'quantity': '2',
+          'unit': 'pcs',
+          'ratePaisa': 225000,
+          'lineTotalPaisa': 450000,
+        },
+      ],
+      'subtotalPaisa': 450000,
+      'discountPaisa': 50000,
+      'totalPaisa': 400000,
+      'discount': {'type': 'amount', 'valuePaisa': 50000},
+      'createdAt': '2026-12-14T09:00:00Z',
+      'issuedAt': '2026-12-14T09:00:00Z',
+    });
+    for (final scale in [1.0, 2.0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: BizAbleTheme.light(),
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(390, 844),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: InvoicePaper(
+                  invoice: invoice,
+                  shopName: 'Sarita Fancy Store',
+                  shopLocation: 'Bhaktapur',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: 'text at $scale×');
+    }
+    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.text('INV-0002'), findsOneWidget);
+    expect(find.text('रु 4,000'), findsOneWidget);
+    expect(find.text('UNPAID'), findsOneWidget);
+    expect(find.text('For: Sarita Fancy Store'), findsOneWidget);
+    expect(
+      find.textContaining('Rupees four thousand only', findRichText: true),
+      findsOneWidget,
+    );
+    final handle = tester.ensureSemantics();
+    expect(
+      find.bySemanticsLabel(
+        'Invoice INV-0002 for Hari Gurung, total रु 4,000, unpaid.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('1. Pashmina shawl, 2 pcs at रु 2,250, रु 4,500.'),
+      findsOneWidget,
+    );
+    handle.dispose();
   });
 
   testWidgets('Wide screens show navbar labels', (tester) async {
@@ -155,7 +344,7 @@ void main() {
       appState.setHighContrast(textSize > 100);
       await tester.pumpAndSettle();
 
-      for (final tab in MainTab.values) {
+      for (final tab in MainShell.order) {
         appState.selectTab(tab);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$tab');

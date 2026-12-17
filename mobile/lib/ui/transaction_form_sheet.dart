@@ -40,7 +40,12 @@ Future<TransactionDraft?> showTransactionForm(
       initial: initial,
       type: type,
       productId: productId,
-      title: title ?? tr('Add a record'),
+      title: title ??
+          switch ((initial, type)) {
+            (null, TransactionType.sale) => tr('Add a sale'),
+            (null, TransactionType.expense) => tr('Add a purchase or expense'),
+            _ => tr('Add a record'),
+          },
       submitLabel: submitLabel ?? tr('Save record'),
     ),
   );
@@ -213,16 +218,20 @@ class _TransactionFormState extends State<_TransactionForm> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Segmented<TransactionType>(
-              label: tr('Record type'),
-              options: [
-                (TransactionType.sale, tr('Sale')),
-                (TransactionType.expense, tr('Purchase or expense')),
-              ],
-              selected: _type,
-              onChanged: _switchType,
-            ),
+            // Opened for one kind (Sell, or Purchase or expense): no switching, so a sale
+            // always goes through Sell and becomes an invoice when it can.
+            if (widget.type == null || widget.initial != null) ...[
+              const SizedBox(height: 14),
+              Segmented<TransactionType>(
+                label: tr('Record type'),
+                options: [
+                  (TransactionType.sale, tr('Sale')),
+                  (TransactionType.expense, tr('Purchase or expense')),
+                ],
+                selected: _type,
+                onChanged: _switchType,
+              ),
+            ],
             const SizedBox(height: 16),
             if (noProducts)
               BizCard(

@@ -35,7 +35,6 @@ class InvoiceApi {
     Discount? discount,
     String? note,
     bool issue = true,
-    DateTime? dueOn,
   }) async {
     final data = await api.post('/invoices', {
       if (customerName != null && customerName.trim().isNotEmpty)
@@ -53,14 +52,9 @@ class InvoiceApi {
         },
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       'issue': issue,
-      if (dueOn != null && !cashSale) 'dueOn': dayString(dueOn),
     }) as Map;
     return _invoice(data['invoice'] ?? data);
   }
-
-  /// Moves the day an unpaid invoice should be paid by.
-  Future<Invoice> setDueDate(String id, DateTime dueOn) async =>
-      _invoice(await api.patch('/invoices/$id', {'dueOn': dayString(dueOn)}));
 
   Future<Invoice> issue(String id) async =>
       _invoice(await api.post('/invoices/$id/issue', {}));

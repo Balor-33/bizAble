@@ -71,7 +71,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
       children: [
         PageHeader(
           title: tr('Inventory'),
-          subtitle: '${plural(app.products.length, '{n} product', '{n} products')} · ${tr('{n} low stock', {'n': low.length})}',
           actions: [
             if (app.connected) ...[
               BizButton(
@@ -282,6 +281,7 @@ class _ProductCard extends StatelessWidget {
                     child: Semantics(
                       button: true,
                       label: tr('Edit {name}', {'name': product.name}),
+                      onTap: onEdit,
                       excludeSemantics: true,
                       child: InkWell(
                         onTap: onEdit,

@@ -9,12 +9,14 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/business_transaction.dart';
+import '../../domain/invoice.dart';
 import '../../domain/product.dart';
 import '../../domain/transaction_draft.dart';
 import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/widgets.dart';
+import '../invoices/invoices_screen.dart' show InvoiceDetailScreen;
 import 'demo_entry_interpreter.dart';
 import '../../l10n/l10n.dart';
 
@@ -214,8 +216,59 @@ class _AssistantScreenState extends State<AssistantScreen> {
     });
   }
 
+  /// A cash sale of one product, priced as quantity × price: made into a paid receipt.
+  bool _asReceipt(TransactionDraft d) {
+    final method = d.paymentMethod?.toLowerCase();
+    return app.canInvoice &&
+        !app.offline &&
+        d.type == TransactionType.sale &&
+        d.productId != null &&
+        d.quantity != null &&
+        d.unitPrice != null &&
+        (method == null || method == 'cash') &&
+        d.amount == (d.quantity! * d.unitPrice!).round();
+  }
+
   Future<void> _confirm(_DraftTurn turn) async {
-    final saved = await saveRecord(context, app, turn.draft);
+    final d = turn.draft;
+    if (_asReceipt(d)) {
+      final q = d.quantity!;
+      final receipt = await attempt(
+        context,
+        () => app.backend!.invoices.createInvoice(
+          cashSale: true,
+          lines: [
+            InvoiceLineDraft(
+              productId: d.productId,
+              description: d.description,
+              quantity: q == q.roundToDouble() ? '${q.round()}' : '$q',
+              unit: d.unit ?? 'pcs',
+              ratePaisa: d.unitPrice! * 100,
+            ),
+          ],
+        ),
+      );
+      if (receipt == null || !mounted) return;
+      app.refresh();
+      setState(() => turn.status = _DraftStatus.confirmed);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Sale saved. Receipt {number} made.', {'number': receipt.title})),
+          persist: false,
+          action: SnackBarAction(
+            label: tr('Open'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => InvoiceDetailScreen(appState: app, invoice: receipt),
+              ),
+            ),
+          ),
+        ),
+      );
+      _scrollToEnd();
+      return;
+    }
+    final saved = await saveRecord(context, app, d);
     if (saved == null || !mounted) return;
     setState(() {
       turn.status = _DraftStatus.confirmed;
@@ -258,7 +311,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
       children: [
         PageHeader(
           title: tr('BizAble Assistant'),
-          subtitle: tr('Record sales and purchases, ask about stock'),
           actions: [
             BizIconButton(
               icon: BizIcons.speaker,
@@ -932,6 +984,7 @@ class _Composer extends StatelessWidget {
                     Semantics(
                       button: true,
                       label: tr('Open voice input demo'),
+                      onTap: onMic,
                       excludeSemantics: true,
                       child: Material(
                         color: p.teal,
@@ -969,6 +1022,7 @@ class _Composer extends StatelessWidget {
                     Semantics(
                       button: true,
                       label: tr('Send message'),
+                      onTap: onSend,
                       excludeSemantics: true,
                       child: Material(
                         color: p.tealLight,

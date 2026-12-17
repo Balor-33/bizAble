@@ -320,6 +320,6 @@ def share_text(business: Business, invoice: Invoice, w: Wording | None = None) -
         *([w("total_paid", total=w.rs(invoice.total_paisa - invoice.returned_paisa),
              paid=w.rs(invoice.paid_paisa))] if invoice.paid_paisa else []),
         w("to_pay", amount=w.rs(invoice.amount_due_paisa)),
-        *([w("pay_by", day=w.day(invoice.due_on))] if invoice.due_on else []),
+        # No pay-by day: the shop doesn't set one; it only decides when an invoice is overdue.
         w("pay_esewa", url=pay_url(invoice)),
     ])

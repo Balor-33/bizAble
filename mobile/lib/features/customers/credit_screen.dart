@@ -331,7 +331,8 @@ class _StatementScreenState extends State<StatementScreen> {
                                     ].join(' · '),
                                     style: TextStyle(color: p.muted, fontSize: BizType.readable),
                                   ),
-                                  if (b.amountDuePaisa > 0 && b.dueOn != null)
+                                  // No pay-by date is shown, only when it is late.
+                                  if (b.amountDuePaisa > 0 && b.overdueDays > 0)
                                     Text(
                                       dueText(b.dueOn, b.overdueDays),
                                       style: TextStyle(

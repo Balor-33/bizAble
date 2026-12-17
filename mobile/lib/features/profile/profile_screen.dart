@@ -21,19 +21,14 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _chooseLanguage(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (sheet) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Eyebrow(tr('App language')),
-              ),
+              child: Align(alignment: Alignment.centerLeft, child: Eyebrow(tr('App language'))),
             ),
             RadioGroup<AppLanguage>(
               groupValue: appState.language,
@@ -54,10 +49,7 @@ class ProfileScreen extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Eyebrow(tr('Dates')),
-              ),
+              child: Align(alignment: Alignment.centerLeft, child: Eyebrow(tr('Dates'))),
             ),
             RadioGroup<bool>(
               groupValue: appState.bikramSambat,
@@ -96,16 +88,9 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (sheet) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.viewInsetsOf(sheet).bottom,
-        ),
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,11 +115,7 @@ class ProfileScreen extends StatelessWidget {
               decoration: InputDecoration(labelText: tr('Location')),
             ),
             const SizedBox(height: 16),
-            BizButton(
-              label: tr('Save'),
-              expand: true,
-              onPressed: () => Navigator.of(sheet).pop(true),
-            ),
+            BizButton(label: tr('Save'), expand: true, onPressed: () => Navigator.of(sheet).pop(true)),
           ],
         ),
       ),
@@ -147,11 +128,7 @@ class ProfileScreen extends StatelessWidget {
     if (values.$1.isEmpty) return;
     await attempt(
       context,
-      () => appState.updateBusiness(
-        name: values.$1,
-        ownerName: values.$2,
-        location: values.$3,
-      ),
+      () => appState.updateBusiness(name: values.$1, ownerName: values.$2, location: values.$3),
       done: tr('Business details saved.'),
     );
   }
@@ -163,22 +140,12 @@ class ProfileScreen extends StatelessWidget {
         title: Text(tr('Sign out?')),
         content: Text(
           appState.isGuest
-              ? tr(
-                  'Your guest business stays on the server. Continue as guest on this phone to get it back.',
-                )
-              : tr(
-                  'Your records stay safe. Sign in with Google to see them again.',
-                ),
+              ? tr('Your guest business stays on the server. Continue as guest on this phone to get it back.')
+              : tr('Your records stay safe. Sign in with Google to see them again.'),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(tr('Not now')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(tr('Sign out')),
-          ),
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(tr('Not now'))),
+          TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: Text(tr('Sign out'))),
         ],
       ),
     );
@@ -189,69 +156,84 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final b = appState.business;
+    // A flat row: a small teal icon, the title, a short value, an arrow. The description is
+    // not shown, to keep the page calm, but screen readers still hear it.
     Widget item(
       BizIcons icon,
-      (Color, Color) tint,
       String title,
-      String subtitle,
-      VoidCallback onTap,
-    ) => Semantics(
-      button: true,
-      label: tr('{title}. {subtitle}', {'title': title, 'subtitle': subtitle}),
-      excludeSemantics: true,
-      child: InkWell(
+      String description,
+      VoidCallback onTap, {
+      String? value,
+      bool danger = false,
+    }) {
+      final color = danger ? p.error : p.text;
+      // With large text the value goes under the title, so the title is never broken mid-word.
+      final stacked = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
+      final titleText = Text(
+        title,
+        style: TextStyle(fontWeight: BizType.semibold, fontSize: BizType.body, color: color),
+      );
+      final valueStyle = TextStyle(color: p.muted, fontSize: BizType.readable);
+      return Semantics(
+        button: true,
+        label: tr('{title}. {subtitle}', {'title': title, 'subtitle': value ?? description}),
+        hint: value == null ? null : description,
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 70),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                IconTile(
-                  icon: icon,
-                  background: tint.$1,
-                  foreground: tint.$2,
-                  size: 40,
-                  radius: 12,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontWeight: BizType.bold,
-                          fontSize: BizType.readable,
-                          color: p.text,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          color: p.muted,
-                          fontSize: BizType.readable,
-                        ),
-                      ),
-                    ],
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: Row(
+                children: [
+                  BizIcon(icon, size: 21, color: danger ? p.error : p.teal),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: stacked && value != null
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              titleText,
+                              Text(value, style: valueStyle),
+                            ],
+                          )
+                        : titleText,
                   ),
-                ),
-                BizIcon(BizIcons.arrow, color: p.text),
-              ],
+                  if (value != null && !stacked) ...[
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(value, textAlign: TextAlign.right, style: valueStyle),
+                    ),
+                  ],
+                  if (!danger) ...[
+                    const SizedBox(width: 6),
+                    BizIcon(BizIcons.arrow, size: 18, color: p.muted),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
+      );
+    }
+
+    // A labelled group of rows with hairlines between them, on the page itself.
+    Widget section(String label, List<Widget> rows) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GroupLabel(label),
+        for (final (i, row) in rows.indexed) ...[
+          if (i > 0) Divider(height: 1, thickness: 1, color: p.border),
+          row,
+        ],
+      ],
     );
 
     return Column(
       children: [
-        PageHeader(
-          title: tr('Profile'),
-          subtitle: tr('Your business and preferences'),
-        ),
+        PageHeader(title: tr('Profile')),
         Expanded(
           child: ListView(
             padding: EdgeInsets.fromLTRB(
@@ -261,63 +243,52 @@ class ProfileScreen extends StatelessWidget {
               scrollBottomPadding(context),
             ),
             children: [
-              BizCard(
-                radius: 18,
-                padding: const EdgeInsets.all(16),
+              // Name, shop and Edit are read one by one, not run together.
+              Semantics(
+                container: true,
+                explicitChildNodes: true,
                 child: Row(
                   children: [
-                    Container(
-                      width: 58,
-                      height: 58,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: p.yellow,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Text(
-                        b.initials,
-                        style: const TextStyle(
-                          color: Color(0xFF172B3A),
-                          fontWeight: BizType.heavy,
-                          fontSize: 16,
+                    ExcludeSemantics(
+                      child: Container(
+                        width: 60,
+                        height: 60,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: p.yellow, shape: BoxShape.circle),
+                        child: Text(
+                          b.initials,
+                          style: const TextStyle(
+                            color: Color(0xFF172B3A),
+                            fontWeight: BizType.heavy,
+                            fontSize: 18,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 13),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Semantics(
                             header: true,
+                            container: true,
                             child: Text(
                               b.ownerName,
-                              style: TextStyle(fontSize: 16, color: p.text),
+                              style: TextStyle(fontSize: 18, fontWeight: BizType.bold, color: p.text),
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Text(
-                            b.name,
-                            style: TextStyle(
-                              color: p.muted,
-                              fontSize: BizType.readable,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            b.location,
-                            style: TextStyle(
-                              color: p.muted,
-                              fontSize: BizType.readable,
-                            ),
+                            [b.name, if (b.location.trim().isNotEmpty) b.location].join(' · '),
+                            style: TextStyle(color: p.muted, fontSize: BizType.readable),
                           ),
                         ],
                       ),
                     ),
-                    BizIconButton(
-                      icon: BizIcons.edit,
-                      label: tr('Edit profile'),
-                      size: 44,
+                    BizTextButton(
+                      label: tr('Edit'),
+                      semanticLabel: tr('Edit profile'),
                       onPressed: () => appState.connected
                           ? _editBusiness(context)
                           : ScaffoldMessenger.of(context).showSnackBar(
@@ -333,124 +304,96 @@ class ProfileScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              if (appState.connected) ...[
-                GroupLabel(tr('Money')),
-                GroupedList(
-                  children: [
-                    if (appState.canInvoice) ...[
-                      item(
-                        BizIcons.send,
-                        (p.successLight, p.success),
-                        tr('Invoices'),
-                        tr('Bill customers and share an eSewa pay link'),
-                        () => openInvoices(context, appState),
-                      ),
-                      item(
-                        BizIcons.profile,
-                        (p.tealLight, p.teal),
-                        tr('Who owes you'),
-                        tr('Customer credit: payments and reminders'),
-                        () => openCredit(context, appState),
-                      ),
-                      item(
-                        BizIcons.box,
-                        (p.yellowLight, p.yellowText),
-                        tr('Bills from dealers'),
-                        tr('Accept, reject and pay with eSewa'),
-                        () => openBills(context, appState),
-                      ),
-                    ] else if (appState.backend!.auth.googleAvailable)
-                      item(
-                        BizIcons.profile,
-                        (p.tealLight, p.teal),
-                        tr('Keep this business with Google'),
-                        tr('Sign in to save it and use invoices and bills'),
-                        () => attempt(
-                          context,
-                          appState.upgradeGuest,
-                          done: tr('Signed in with Google.'),
-                        ),
-                      )
-                    else
-                      item(
-                        BizIcons.profile,
-                        (p.tealLight, p.teal),
-                        tr('Invoices and bills'),
-                        tr('Sign in with Google on the phone app to use them'),
-                        () {},
-                      ),
-                  ],
-                ),
-              ],
-              GroupLabel(tr('Your experience')),
-              GroupedList(
-                children: [
-                  item(
-                    BizIcons.accessibility,
-                    (p.tealLight, p.teal),
-                    tr('Accessibility & display'),
-                    appState.presetSummary,
-                    () => openAccessibility(context, appState),
-                  ),
-                  item(
-                    BizIcons.language,
-                    (p.blue, p.blueText),
-                    tr('Language and dates'),
-                    '${appState.language.label} · ${appState.bikramSambat ? tr('BS') : tr('AD')}',
-                    () => _chooseLanguage(context),
-                  ),
-                  item(
-                    BizIcons.volume,
-                    (p.yellowLight, const Color(0xFF795700)),
-                    tr('Voice & speech'),
-                    tr('Read-aloud settings'),
-                    () => openAccessibility(context, appState),
-                  ),
-                ],
-              ),
-              GroupLabel(tr('Tools & support')),
-              GroupedList(
-                children: [
-                  item(
-                    BizIcons.insights,
-                    (p.successLight, p.success),
-                    tr('Business insights'),
-                    tr('Trends, best sellers and profit'),
-                    () => openInsights(context, appState),
-                  ),
-                  if (appState.connected)
+              if (appState.connected)
+                section(tr('Money'), [
+                  if (appState.canInvoice) ...[
+                    item(
+                      BizIcons.send,
+                      tr('Invoices'),
+                      tr('Bill customers and share an eSewa pay link'),
+                      () => openInvoices(context, appState),
+                    ),
+                    item(
+                      BizIcons.profile,
+                      tr('Who owes you'),
+                      tr('Customer credit: payments and reminders'),
+                      () => openCredit(context, appState),
+                    ),
                     item(
                       BizIcons.box,
-                      (p.purpleLight, p.purple),
-                      tr('Import and export'),
-                      tr('Inventory and records as CSV files'),
-                      () => openData(context, appState),
+                      tr('Bills from dealers'),
+                      tr('Accept, reject and pay with eSewa'),
+                      () => openBills(context, appState),
                     ),
-                  if (ApiConfig.demo)
+                  ] else if (appState.backend!.auth.googleAvailable)
                     item(
-                      BizIcons.check,
-                      (p.blue, p.blueText),
-                      tr('Accessibility review'),
-                      tr('WCAG checks and annotations'),
-                      () => openAccessibility(context, appState),
+                      BizIcons.profile,
+                      tr('Keep this business with Google'),
+                      tr('Sign in to save it and use invoices and bills'),
+                      () => attempt(context, appState.upgradeGuest, done: tr('Signed in with Google.')),
+                    )
+                  else
+                    item(
+                      BizIcons.profile,
+                      tr('Invoices and bills'),
+                      tr('Sign in with Google on the phone app to use them'),
+                      () {},
                     ),
-                ],
-              ),
+                ]),
+              section(tr('Your experience'), [
+                item(
+                  BizIcons.accessibility,
+                  tr('Accessibility & display'),
+                  tr('Text size, contrast and simpler screens'),
+                  () => openAccessibility(context, appState),
+                  value: appState.presetSummary,
+                ),
+                item(
+                  BizIcons.language,
+                  tr('Language and dates'),
+                  tr('App language and calendar'),
+                  () => _chooseLanguage(context),
+                  value: '${appState.language.label} · ${appState.bikramSambat ? tr('BS') : tr('AD')}',
+                ),
+                item(
+                  BizIcons.volume,
+                  tr('Voice & speech'),
+                  tr('Read-aloud settings'),
+                  () => openAccessibility(context, appState),
+                ),
+              ]),
+              section(tr('Tools & support'), [
+                item(
+                  BizIcons.insights,
+                  tr('Business insights'),
+                  tr('Trends, best sellers and profit'),
+                  () => openInsights(context, appState),
+                ),
+                if (appState.connected)
+                  item(
+                    BizIcons.box,
+                    tr('Import and export'),
+                    tr('Inventory and records as CSV files'),
+                    () => openData(context, appState),
+                  ),
+                if (ApiConfig.demo)
+                  item(
+                    BizIcons.check,
+                    tr('Accessibility review'),
+                    tr('WCAG checks and annotations'),
+                    () => openAccessibility(context, appState),
+                  ),
+              ]),
               if (appState.connected) ...[
-                GroupLabel(tr('Account')),
-                GroupedList(
-                  children: [
-                    item(
-                      BizIcons.close,
-                      (p.errorLight, p.error),
-                      tr('Sign out'),
-                      appState.user?.email ??
-                          (appState.isGuest
-                              ? tr('Guest on this phone')
-                              : appState.user?.name ?? ''),
-                      () => _signOut(context),
-                    ),
-                  ],
+                const SizedBox(height: 18),
+                Divider(height: 1, thickness: 1, color: p.border),
+                item(
+                  BizIcons.close,
+                  tr('Sign out'),
+                  appState.user?.email ??
+                      (appState.isGuest ? tr('Guest on this phone') : appState.user?.name ?? ''),
+                  () => _signOut(context),
+                  danger: true,
                 ),
               ],
             ],
