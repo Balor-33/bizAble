@@ -12,36 +12,47 @@
   {% elif result == "failed" %}
     <div class="notice bad" role="status">The payment did not go through. You can try again.</div>
   {% endif %}
-  <div class="card">
-    <div class="muted">Bill {{ inv.number }} from</div>
-    <h1>{{ inv.from_name }}</h1>
-    <div class="muted">For {{ inv.to_name }}</div>
-    <p><span class="pill {{ inv.status }}">{{ inv.status }}</span></p>
+  {% set stamp = {"paid": "PAID", "unpaid": "UNPAID", "accepted": "UNPAID", "cancelled": "CANCELLED", "returned": "RETURNED"}.get(inv.status, "") %}
+  <article class="paper" aria-labelledby="shop-name">
+    <div class="shop">
+      <h1 id="shop-name">{{ inv.from_name }}</h1>
+      <div class="kind">{{ "RECEIPT" if inv.status == "paid" else ("BILL" if inv.kind == "bill" else "INVOICE") }}</div>
+    </div>
+    <dl class="meta">
+      <dt>No.</dt><dd>{{ inv.number }}</dd>
+      <dt>Date</dt><dd>{{ day(inv.issued_at) }}</dd>
+      <dt>Bill to</dt><dd>{{ inv.to_name }}</dd>
+      <dt>Status</dt><dd><span class="pill {{ inv.status }}">{{ "to pay" if inv.can_pay else inv.status }}</span></dd>
+    </dl>
     <table>
-      <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+      <caption class="visually-hidden">Items</caption>
+      <thead><tr><th scope="col">S.N.</th><th scope="col">Item</th><th scope="col" class="num qty">Qty</th><th scope="col" class="num rate">Rate</th><th scope="col" class="num">Amount</th></tr></thead>
       <tbody>
       {% for l in inv.lines %}
-        <tr><td>{{ l.description }}</td><td class="num">{{ l.quantity }} {{ l.unit }}</td>
-            <td class="num">{{ rs(l.rate_paisa) }}</td><td class="num">{{ rs(l.line_total_paisa) }}</td></tr>
+        <tr><td>{{ loop.index }}</td>
+            <td>{{ l.description }}<div class="muted rate-inline">{{ l.quantity }} {{ l.unit }} × {{ rs(l.rate_paisa) }}</div></td>
+            <td class="num qty">{{ l.quantity }} {{ l.unit }}</td>
+            <td class="num rate">{{ rs(l.rate_paisa) }}</td><td class="num">{{ rs(l.line_total_paisa) }}</td></tr>
       {% endfor %}
-      {% if inv.discount_paisa %}
-        <tr><td colspan="3">Subtotal</td><td class="num">{{ rs(inv.subtotal_paisa) }}</td></tr>
-        <tr><td colspan="3">Discount</td><td class="num">− {{ rs(inv.discount_paisa) }}</td></tr>
-      {% endif %}
-      {% if inv.returned_paisa %}
-        <tr><td colspan="3">Total</td><td class="num">{{ rs(inv.total_paisa) }}</td></tr>
-        <tr><td colspan="3">Returned</td><td class="num">− {{ rs(inv.returned_paisa) }}</td></tr>
-      {% endif %}
-      {% if inv.can_pay and inv.paid_paisa %}
-        {% if not inv.returned_paisa %}<tr><td colspan="3">Total</td><td class="num">{{ rs(inv.total_paisa) }}</td></tr>{% endif %}
-        <tr><td colspan="3">Paid so far</td><td class="num">− {{ rs(inv.paid_paisa) }}</td></tr>
-      {% endif %}
-      <tr class="total-row"><td colspan="3">{{ "Amount to pay" if inv.can_pay else ("Net amount" if inv.returned_paisa else "Amount") }}</td><td class="num">{{ inv.total_text }}</td></tr>
       </tbody>
     </table>
-  </div>
+    <table class="sums">
+      {% if inv.discount_paisa %}
+        <tr><td>Subtotal</td><td class="num">{{ rs(inv.subtotal_paisa) }}</td></tr>
+        <tr><td>Discount</td><td class="num">− {{ rs(inv.discount_paisa) }}</td></tr>
+      {% endif %}
+      <tr class="grand"><td>Total</td><td class="num">{{ rs(inv.total_paisa) }}</td></tr>
+      {% if inv.returned_paisa %}<tr><td>Returned</td><td class="num">− {{ rs(inv.returned_paisa) }}</td></tr>{% endif %}
+      {% if inv.can_pay and inv.paid_paisa %}<tr><td>Paid so far</td><td class="num">− {{ rs(inv.paid_paisa) }}</td></tr>{% endif %}
+      {% if inv.can_pay and (inv.paid_paisa or inv.returned_paisa) %}<tr class="total-row"><td>Amount to pay</td><td class="num">{{ inv.total_text }}</td></tr>{% endif %}
+    </table>
+    <p class="words"><span class="muted">In words:</span> {{ in_words(inv.amount_due_paisa if inv.can_pay else inv.total_paisa - inv.returned_paisa) }}</p>
+    {% if inv.status == "paid" %}<p class="muted">Paid {{ "with eSewa" if inv.payment_method == "esewa" else "in cash" }}{{ " on " ~ day(inv.paid_at) if inv.paid_at else "" }}. Thank you!</p>{% endif %}
+    <div class="sign"><span>For: {{ inv.from_name }}</span></div>
+    {% if stamp %}<div class="stamp {{ stamp|lower }}" aria-hidden="true">{{ stamp }}</div>{% endif %}
+  </article>
   {% if inv.can_pay and result != "pending" %}
-    <button class="block" id="pay">Pay {{ inv.total_text }} with eSewa</button>
+    <button class="block esewa" id="pay">Pay {{ inv.total_text }} with eSewa</button>
     <p class="muted" id="alt" hidden><a href="#" id="web">Pay on the eSewa website instead</a></p>
     <p class="muted" id="msg" role="status"></p>
   {% endif %}

@@ -1738,4 +1738,18 @@ const ne = <String, String>{
       'बिक्री थप्नुहोस्',
   'Add a purchase or expense':
       'खरिद वा खर्च थप्नुहोस्',
+  'eSewa (demo)':
+      'eSewa (डेमो)',
+  'Pay {amount} to {name}?':
+      '{name} लाई {amount} तिर्ने?',
+  'No real money moves: this stands in for the eSewa app.':
+      'साँच्चिकै पैसा जाँदैन: यो eSewa एपको सट्टा हो।',
+  'Pay {amount}':
+      '{amount} तिर्नुहोस्',
+  'Demo: the customer pays now':
+      'डेमो: ग्राहकले अहिले तिर्छन्',
+  'Demo: {name} pays {amount} with eSewa now':
+      'डेमो: {name} ले अहिले eSewa बाट {amount} तिर्छन्',
+  '{name} paid with eSewa.':
+      '{name} ले eSewa बाट तिर्नुभयो।',
 };

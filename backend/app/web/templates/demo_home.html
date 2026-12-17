@@ -1,11 +1,46 @@
 {% extends "base.html" %}
+{% set page = "home" %}
 {% block title %}BizAble demo{% endblock %}
-{% block banner %}<div class="demo-banner">Demo · for presentations only</div>{% endblock %}
+{% block banner %}<div class="demo-banner">Demo · for presentations · test data, no real money</div>{% endblock %}
 {% block body %}
-<main class="narrow">
-  <div class="card"><h1>Dealer portal</h1><p class="muted">Play a dealer: send bills to BizAble shops and follow them.</p>
-    <a class="btn" href="/demo/dealer">Open the dealer portal</a></div>
-  <div class="card"><h1>Demo messenger</h1><p class="muted">Play a customer: open a shared bill and pay it.</p>
-    <a class="btn" href="/demo/messenger">Open the messenger</a></div>
+<main>
+  <section class="hero" aria-labelledby="hero">
+    <h1 id="hero">Three people, one sale</h1>
+    <p>BizAble is the shop's app. Here you play the people around the shop: the dealer who supplies it and the customer who pays it.
+       Open the app on a phone, this page on a laptop, and watch each step arrive on the other side.</p>
+  </section>
+
+  <div class="roles">
+    <section class="card role" aria-labelledby="r-shop">
+      <span class="who">The shop</span>
+      <h2 id="r-shop">BizAble app</h2>
+      <p class="muted">Sell, keep stock, send invoices, accept dealers' bills. On the phone, signed in with Google.</p>
+    </section>
+    <section class="card role" aria-labelledby="r-dealer">
+      <span class="who">The dealer</span>
+      <h2 id="r-dealer">Dealer portal</h2>
+      <p class="muted">Get the shop's orders, send bills, see them accepted and paid.</p>
+      <a class="btn" href="/demo/dealer">Open the dealer portal</a>
+    </section>
+    <section class="card role" aria-labelledby="r-customer">
+      <span class="who">The customer</span>
+      <h2 id="r-customer">Customer messenger</h2>
+      <p class="muted">The customer's phone: invoices the shop sends, with a pay link.</p>
+      <a class="btn" href="/demo/messenger">Open the messenger</a>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="try">
+    <h2 id="try">Try this</h2>
+    <ol class="steps">
+      <li><b>Sell for cash.</b><span class="muted">In the app: Sell, add an item, Paid by Cash. A paid receipt is made and the stock goes down.</span></li>
+      <li><b>Sell with eSewa.</b><span class="muted">Sell, Paid by eSewa, the customer's name and mobile number. The invoice appears in the
+        <a href="/demo/messenger">messenger</a>: pay it there and the shop's phone is told.</span></li>
+      <li><b>Order from a dealer.</b><span class="muted">In Inventory, a low item, Order from a dealer. The order appears in the
+        <a href="/demo/dealer">dealer portal</a>: make a bill for it.</span></li>
+      <li><b>Accept the bill and pay it.</b><span class="muted">The app shows the new bill. Accept it: the items go into stock at their cost price. Pay with eSewa or cash; the portal sees it.</span></li>
+      <li><b>Credit.</b><span class="muted">An unpaid invoice is overdue a week after it is made. Who owes you lists it and sends a polite reminder.</span></li>
+    </ol>
+  </section>
 </main>
 {% endblock %}

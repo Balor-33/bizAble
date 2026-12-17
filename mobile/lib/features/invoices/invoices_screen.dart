@@ -17,6 +17,7 @@ import '../../ui/payment_amount.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
+import '../demo/demo_payments.dart';
 import 'invoice_paper.dart';
 import '../../l10n/l10n.dart';
 
@@ -1053,6 +1054,16 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               color: p.muted,
                               fontSize: BizType.readable,
                             ),
+                          ),
+                          DemoCustomerPays(
+                            appState: app,
+                            invoice: invoice,
+                            onPaid: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final text = tr('{name} paid with eSewa.', {'name': invoice.party.name});
+                              await _reload();
+                              messenger.showSnackBar(SnackBar(content: Text(text)));
+                            },
                           ),
                         ],
                       ),

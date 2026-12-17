@@ -23,13 +23,17 @@ class SignedInUser {
 
 /// Google sign-in, guest access and sign-out, on top of the API's tokens.
 class AuthService {
-  AuthService(this.api);
+  AuthService(this.api, {this.demo = false});
 
   final ApiClient api;
+
+  /// The demo build signs in as the sample shop's owner without Google.
+  final bool demo;
   bool _googleReady = false;
 
   /// Google sign-in needs the Android or iOS app; the web build uses dev sign-in.
   bool get googleAvailable {
+    if (demo) return true;
     try {
       return GoogleSignIn.instance.supportsAuthenticate();
     } catch (_) {
@@ -38,6 +42,7 @@ class AuthService {
   }
 
   Future<String> _googleIdToken() async {
+    if (demo) return 'demo-google-id-token';
     if (!_googleReady) {
       await GoogleSignIn.instance.initialize(serverClientId: ApiConfig.googleWebClientId);
       _googleReady = true;

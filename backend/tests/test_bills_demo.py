@@ -128,6 +128,16 @@ async def test_demo_pages_render(client, dealers):
     for path in ("/demo", "/demo/dealer", "/demo/messenger", "/"):
         r = await client.get(path)
         assert r.status_code == 200, path
+        assert 'href="#main"' in r.text, path
+    # The page you are on is marked for screen readers.
+    assert '<a href="/demo/dealer" aria-current="page">' in (await client.get("/demo/dealer")).text
+
+
+def test_amounts_in_words():
+    from app.services.money import in_words
+    assert in_words(560050) == "Rupees five thousand six hundred and fifty paisa only"
+    assert in_words(125000000) == "Rupees twelve lakh fifty thousand only"
+    assert in_words(10_000_000_00) == "Rupees one crore only"
 
 
 async def test_demo_routes_hidden_without_demo_mode(monkeypatch):

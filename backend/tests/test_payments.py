@@ -41,6 +41,9 @@ async def test_pay_page_and_form(client, owner):
     assert public["canPay"] is True and "phone" not in json.dumps(public).lower()
     page = await client.get(f"/pay/{token}")
     assert page.status_code == 200 and "Rs 990" in page.text and "9812345678" not in page.text
+    # Printed like a bill: number, the amount in words, a stamp the screen reader skips.
+    assert inv["number"] in page.text and "Rupees nine hundred ninety only" in page.text
+    assert '<div class="stamp unpaid" aria-hidden="true">UNPAID</div>' in page.text
     assert (await client.get("/pay/nope-not-a-token")).status_code == 404
 
 
