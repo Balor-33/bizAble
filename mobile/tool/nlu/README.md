@@ -2,9 +2,10 @@
 
 A small model of BizAble's own that reads what a shopkeeper says to the Sell screen and
 the Assistant, and marks each word: the item, its quantity and unit, the rate (each) or
-total, a discount in percent or rupees, cash or eSewa, the customer's name and mobile
-number, an item to take off, yes or no. It also says what a sentence is for (sell, buy,
-expense, stock, question or other).
+total, a discount in percent or rupees, cash, eSewa or on credit (उधारो), the customer's
+name and mobile number, an item to take off, yes or no. It also says what a sentence is
+for: sell, buy, expense, stock, question, money a customer paid back (collect), who owes
+(owing), a reminder to pay (remind), an order to a dealer (order), or other.
 
 - **Runs on the phone, in plain Dart** (`lib/features/invoices/form_tagger.dart`): offline,
   nothing sent anywhere, no native library. About 1 MB (`assets/nlu/form_tagger.bin`).
@@ -19,10 +20,15 @@ expense, stock, question or other).
 ## Retraining
 
 ```
-dart run tool/nlu/generate.dart train.jsonl 90000 1
-dart run tool/nlu/generate.dart dev.jsonl 5000 99
+dart run tool/nlu/generate.dart train.jsonl 110000 1
+dart run tool/nlu/generate.dart dev.jsonl 6000 2
 python tool/nlu/train.py train.jsonl dev.jsonl assets/nlu/form_tagger.bin
 ```
+
+`generate.dart` writes the list of marks and purposes beside the sentences
+(`train.jsonl.meta.json`), and `train.py` reads it from there, so a new mark or purpose is
+added only in `form_tagger.dart` (`formTags`, `formIntents`). Sets made in several runs
+can be joined with `cat` (keep one `.meta.json`).
 
 `train.py` needs PyTorch and NumPy (the CPU build is enough; a few minutes). Then run
 `flutter test`: the "BizAble’s own model" test checks it on real phrases.

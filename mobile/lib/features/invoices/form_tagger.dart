@@ -2,7 +2,8 @@
 /// [toBizAbleCommand] writes it ("2 pcs batuwa dar 600 esewa bata sold"), and marks each
 /// word: an item, its quantity, unit, rate (each) or total, a discount in percent or
 /// rupees, cash or eSewa, the customer's name or mobile number, taking an item off, yes,
-/// no. It also says what the sentence is for (sell, buy, expense, stock, question, other).
+/// no, on credit. It also says what the sentence is for (sell, buy, expense, stock, question,
+/// a customer paying back, who owes, a reminder, an order, other).
 ///
 /// The model is a bidirectional GRU of about 1.1 million numbers, trained by
 /// `tool/nlu/train.py` on sentences made by `tool/nlu/generate.dart`. It runs here, in
@@ -19,7 +20,7 @@ import 'dart:typed_data';
 
 /// What the app asked just before the sentence: it changes what an answer means ("Hari"
 /// after "What is the customer's name?").
-enum Asked { none, items, name, phone, payment, confirm, change, what }
+enum Asked { none, items, name, phone, payment, confirm, change, what, amount }
 
 /// The marks the model gives words. `B-` starts a span, `I-` continues it.
 const formTags = [
@@ -28,13 +29,15 @@ const formTags = [
   'B-QTY', 'B-UNIT',
   'B-RATE', 'B-TOTAL', 'B-MONEY',
   'B-DPCT', 'B-DRS',
-  'B-CASH', 'I-CASH', 'B-ESEWA', 'I-ESEWA',
+  'B-CASH', 'I-CASH', 'B-ESEWA', 'I-ESEWA', 'B-CREDIT', 'I-CREDIT',
   'B-NAME', 'I-NAME',
   'B-PHONE', 'I-PHONE',
   'B-REMOVE', 'B-YES', 'B-NO',
 ];
 
-const formIntents = ['sell', 'buy', 'expense', 'stock', 'question', 'other'];
+/// What a sentence is for. collect: a customer paid back what they owed; owing: who owes, or
+/// how much someone does; remind: ask a customer to pay; order: order stock from a dealer.
+const formIntents = ['sell', 'buy', 'expense', 'stock', 'question', 'other', 'collect', 'owing', 'remind', 'order'];
 
 /// One sentence, marked.
 class Tagged {

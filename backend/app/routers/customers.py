@@ -152,7 +152,8 @@ class Statement(OutModel):
 
 class AccountPaymentIn(CamelModel):
     amount_paisa: int = Field(gt=0)
-    method: Literal["cash"] = "cash"
+    # eSewa: sent straight to the shop's eSewa, not through a pay link.
+    method: Literal["cash", "esewa"] = "cash"
 
 
 class ReminderOut(OutModel):
@@ -220,7 +221,8 @@ async def pay_toward_account(customer_id: UUID, body: AccountPaymentIn, request:
             invoice = await invoices.load(session, biz.id, invoice_id, "sale", lock=True)
             part = min(left, invoice.amount_due_paisa)
             if part > 0:
-                await payments.pay_cash(session, invoice, user_id=biz.user.id, amount_paisa=part)
+                await payments.pay_cash(session, invoice, user_id=biz.user.id, amount_paisa=part,
+                                        method=body.method)
                 left -= part
         await session.flush()
         return await _statement(session, biz, customer_id)

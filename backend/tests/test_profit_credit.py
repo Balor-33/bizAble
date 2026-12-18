@@ -156,3 +156,30 @@ async def test_sign_in_is_rate_limited_and_errors_keep_their_shape(client):
     r = await client.post("/v1/auth/guest", json={"deviceId": "device-9999-abcdefgh"})
     assert r.status_code == 429 and r.json()["error"]["code"] == "rate_limited"
     assert (await client.get("/ping")).json() == {"status": "ok"}
+
+
+async def test_credit_by_name_and_paid_back_by_esewa(client, owner):
+    soap = await make_product(client, owner, name="Soap", pricePaisa=10000, costPricePaisa=6000, stock="20")
+    # "Hari" on credit twice, no phone either time: one customer who owes for both. An amount
+    # with no goods ("हरिलाई ५०० उधारो") is a line with only a description.
+    await invoice(client, owner, soap, "2")
+    r = await client.post("/v1/invoices", headers=owner, json={
+        "customer": {"name": "hari"}, "issue": True,
+        "lines": [{"description": "Credit", "quantity": "1", "ratePaisa": 50000}]})
+    assert r.status_code == 201, r.text
+    owing = (await client.get("/v1/customers?owing=true", headers=owner)).json()
+    assert [(c["name"], c["unpaidPaisa"]) for c in owing] == [("Hari", 70000)]
+
+    # Paid back straight into the shop's eSewa.
+    r = await client.post(f"/v1/customers/{owing[0]['id']}/payments", headers=owner,
+                          json={"amountPaisa": 30000, "method": "esewa"})
+    assert r.status_code == 200, r.text
+    st = r.json()
+    assert st["balancePaisa"] == 40000 and {p["method"] for p in st["payments"]} == {"eSewa"}
+
+    # Two customers of one name: a bill for that name makes a new one rather than guess.
+    await client.post("/v1/customers", headers=owner, json={"name": "Sita", "phone": "9801111111"})
+    await client.post("/v1/customers", headers=owner, json={"name": "Sita", "phone": "9802222222"})
+    await invoice(client, owner, soap, "1", customer="Sita")
+    sitas = (await client.get("/v1/customers?q=Sita", headers=owner)).json()
+    assert len(sitas) == 3

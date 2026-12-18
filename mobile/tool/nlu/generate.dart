@@ -247,15 +247,33 @@ List<Seg> phrase(String template, String label, num n, Style s) {
   ];
 }
 
-/// A phrase with `[...]` around the words that get [label].
+/// A phrase with `[...]` around the words that get [label]. An ending written on with no
+/// space ("[N]को लागि", "[N]ले") is part of that word, as it is said: "सीताले".
 List<Seg> marked(String template, String label) {
   final out = <Seg>[];
-  for (final m in RegExp(r'\[([^\]]+)\]|([^\[]+)').allMatches(template)) {
+  for (final m in RegExp(r'\[([^\]]+)\]([^\s\[]*)|([^\[]+)').allMatches(template)) {
     if (m.group(1) != null) {
-      out.add(Seg(m.group(1)!.trim(), label));
-    } else if (m.group(2)!.trim().isNotEmpty) {
-      out.add(Seg(m.group(2)!.trim()));
+      out.add(Seg('${m.group(1)!.trim()}${m.group(2)}', label));
+    } else if (m.group(3)!.trim().isNotEmpty) {
+      out.add(Seg(m.group(3)!.trim()));
     }
+  }
+  return out;
+}
+
+/// [parts] of a template, with an ending written on to a name with no space ("[N]ले") moved
+/// into the name's part: "[N]ले {n} तिरिन्" is ["[N]ले", "{n}", " तिरिन्"].
+List<String> glued(List<String> parts) {
+  final out = <String>[];
+  for (var i = 0; i < parts.length; i++) {
+    final p = parts[i];
+    if (p == '[N]' && i + 1 < parts.length && RegExp(r'^[^\s\[{]').hasMatch(parts[i + 1])) {
+      final m = RegExp(r'^\S+').firstMatch(parts[i + 1])!;
+      out.add('[N]${m.group(0)}');
+      parts[i + 1] = parts[i + 1].substring(m.end);
+      continue;
+    }
+    out.add(p);
   }
   return out;
 }
@@ -284,7 +302,18 @@ List<Seg> rate(num each, num qty, Style s) {
   return phrase(t, 'MONEY', chance(0.5) ? each : each * qty, s);
 }
 
+/// "उधारो", "on credit", "khata ma": the customer pays later.
+List<Seg> credit(Style s) => marked(
+    dev(s)
+        ? pick(['[उधारो]', '[उधारो] मा', '[उधारोमा]', '[उधार]', '[पछि दिने] गरी', '[खातामा] लेख्नुहोस्', '[बाँकी] राख्नुहोस्', '[क्रेडिट] मा',
+            '[उधारो] दिएँ', '[उधारो] लेख', '[उधारो] राख्नुहोस्'])
+        : s == Style.en
+            ? pick(['on [credit]', '[credit]', 'on [account]', 'pay [later]', 'put it on [credit]', 'on [udharo]', 'on [credit] please'])
+            : pick(['[udharo]', '[udharo] ma', '[credit] ma', '[khata] ma', '[pachhi dine]', '[udharo] lekha']),
+    'CREDIT');
+
 List<Seg> payment(Style s, {bool? esewa}) {
+  if (esewa == null && chance(0.2)) return credit(s);
   esewa ??= chance(0.6);
   if (esewa) {
     if (dev(s)) {
@@ -335,6 +364,19 @@ const namesEn = ['Hari Gurung', 'Sita Sharma', 'Ram Thapa', 'Gita KC', 'Mina Tam
   'John', 'Maya', 'Rojina', 'Sanjay', 'Nabin Karki', 'Asha', 'Krishna'];
 
 String personName(Style s) => dev(s) ? (chance(0.9) ? pick(namesNe) : pick(namesEn)) : pick(namesEn);
+
+/// First names alone, as a shopkeeper says a regular customer's: "सीताले ३०० तिरिन्".
+const firstNe = ['सीता', 'हरि', 'राम', 'गीता', 'मीना', 'श्याम', 'गोपाल', 'बिमला', 'राधा', 'शान्ति', 'कुमार', 'अर्जुन', 'सुमन',
+  'दुर्गा', 'गणेश', 'मोहन', 'पार्वती', 'सरस्वती', 'बिनोद', 'रबिन', 'निर्मला', 'अमृत', 'बसन्त', 'तारा', 'इन्द्र', 'गंगा', 'केशव',
+  'माया', 'रिता', 'सुशीला', 'कमला', 'प्रकाश', 'सुनिता', 'दीपक', 'अनिता', 'सुरेश', 'रमेश', 'पूजा', 'लक्ष्मी', 'नविन', 'सरिता',
+  'उषा', 'मनोज', 'आशा', 'सबिना', 'दिलिप', 'बिष्णु', 'कृष्ण', 'सन्तोष', 'राजेश', 'भीम', 'नारायण', 'सागर', 'अञ्जु'];
+const firstEn = ['Sita', 'Hari', 'Ram', 'Gita', 'Mina', 'Shyam', 'Gopal', 'Bimala', 'Radha', 'Shanti', 'Kumar', 'Arjun', 'Suman',
+  'Durga', 'Ganesh', 'Mohan', 'Parbati', 'Binod', 'Rabin', 'Nirmala', 'Amrit', 'Basanta', 'Tara', 'Indra', 'Ganga', 'Keshav',
+  'Maya', 'Rita', 'Sushila', 'Kamala', 'Prakash', 'Sunita', 'Deepak', 'Anita', 'Suresh', 'Ramesh', 'Puja', 'Laxmi', 'Nabin'];
+
+/// A customer, by full name or (half the time) the first name alone.
+String customerName(Style s) =>
+    chance(0.5) ? personName(s) : (dev(s) ? (chance(0.9) ? pick(firstNe) : pick(firstEn)) : pick(firstEn));
 
 List<Seg> nameInPassing(Style s) {
   final n = personName(s);
@@ -450,10 +492,12 @@ Example sale(Shop shop, Asked asked) {
   final s = style();
   final n = chance(0.7) ? 1 : chance(0.7) ? 2 : 3;
   final items = joinClauses([for (var i = 0; i < n; i++) itemClause(shop, s)], s);
+  final pay = chance(0.5) ? payment(s) : <Seg>[];
+  final onCredit = pay.any((x) => x.label == 'CREDIT');
   final extras = <List<Seg>>[
-    if (chance(0.45)) payment(s),
+    if (pay.isNotEmpty) pay,
     if (chance(0.15)) discount(s),
-    if (chance(0.15)) nameInPassing(s),
+    if (chance(onCredit ? 0.75 : 0.15)) nameInPassing(s),
     if (chance(0.08)) phone(s),
   ]..shuffle(rnd);
   final verbNe = pick(['बेचें', 'बेचेँ', 'बेचेको', 'बिक्री गरें', 'बेच्यो', 'बिक्री भयो', 'बिल बनाउनुहोस्', 'बिल काट्नुहोस्', 'बेचेको छ']);
@@ -481,7 +525,8 @@ Example buy(Shop shop) {
           ? pick(['bought', 'i bought', 'purchased', 'restocked', 'bought in'])
           : pick(['kineko', 'kine', 'lyaye', 'kharid gare']);
   final from = chance(0.2) ? [Seg(dev(s) ? '${pick(namesNe)} बाट' : 'from ${pick(namesEn)}')] : <Seg>[];
-  final segs = dev(s) || s == Style.rn ? [...items, ...from, Seg(verb)] : [Seg(verb), ...items, ...from];
+  final pay = chance(0.25) ? payment(s) : <Seg>[];
+  final segs = dev(s) || s == Style.rn ? [...items, ...from, ...pay, Seg(verb)] : [Seg(verb), ...items, ...from, ...pay];
   return Example(chance(0.8) ? Asked.none : Asked.what, segs, 'buy');
 }
 
@@ -515,6 +560,130 @@ Example stock(Shop shop) {
   return Example(chance(0.85) ? Asked.none : Asked.what, marked(t.replaceAll('I', mention(g, s)), 'ITEM'), 'stock');
 }
 
+/// Rupees on someone's credit, with no goods: "हरिलाई ५०० उधारो", "Hari took 500 on credit".
+Example creditAmount() {
+  final s = style();
+  final n = customerName(s);
+  final amount = price() * pick([1, 1, 2, 5]);
+  final t = dev(s)
+      ? pick(['[N]लाई {n} [उधारो]', '[N] लाई {n} रुपैयाँ [उधारो] दिएँ', '{n} रुपैयाँ [N]को नाममा [उधारो]', '[N]को खातामा {n} [उधारो] लेख्नुहोस्',
+          '[N]ले {n} रुपैयाँ [उधारो] लग्नुभयो', '[N] को {n} [उधारो]'])
+      : s == Style.en
+          ? pick(['[N] took {n} on [credit]', 'put {n} on [N] [credit]', 'give [N] {n} on [credit]', '{n} rupees [credit] to [N]',
+              '[N] {n} [udharo]'])
+          : pick(['[N] lai {n} [udharo]', '[N] ko {n} [udharo]', '[N] lai {n} rs [udharo] diye']);
+  final segs = <Seg>[];
+  for (final p in glued(t.split(RegExp(r'(?=\[N\])|(?<=\[N\])|(?=\[[^N\]][^\]]*\])|(?<=\])|(?=\{n\})|(?<=\{n\})')))) {
+    if (p.startsWith('[N]')) {
+      segs.add(Seg('$n${p.substring(3)}', 'NAME'));
+    } else if (p == '{n}') {
+      segs.add(Seg(number(amount, s), 'TOTAL'));
+    } else if (p.startsWith('[') && p.endsWith(']')) {
+      segs.add(Seg(p.substring(1, p.length - 1), 'CREDIT'));
+    } else if (p.trim().isNotEmpty) {
+      segs.add(Seg(p.trim()));
+    }
+  }
+  return Example(Asked.none, segs, 'sell');
+}
+
+/// The words between [N] (a name), {n} (an amount, as [label]) and the rest.
+List<Seg> fill(String t, String n, num amount, Style s, {String label = 'TOTAL', String? item}) {
+  final segs = <Seg>[];
+  for (final p in glued(t.split(RegExp(r'(?=\[N\])|(?<=\[N\])|(?=\[I\])|(?<=\[I\])|(?=\{n\})|(?<=\{n\})|(?=\[P\])|(?<=\[P\])')))) {
+    switch (p) {
+      case _ when p.startsWith('[N]'):
+        segs.add(Seg('$n${p.substring(3)}', 'NAME'));
+      case '[I]':
+        segs.add(Seg(item!, 'ITEM'));
+      case '{n}':
+        segs.add(Seg(number(amount, s), label));
+      case '[P]':
+        segs.addAll(payment(s, esewa: chance(0.5)));
+      default:
+        if (p.trim().isNotEmpty) segs.add(Seg(p.trim()));
+    }
+  }
+  return segs;
+}
+
+/// A customer paid back what they owed: "सीताले ३०० तिरिन", "got 500 from Hari by eSewa".
+Example collect() {
+  final s = style();
+  final n = customerName(s);
+  final t = dev(s)
+      ? pick(['[N]ले {n} तिरिन्', '[N]ले {n} रुपैयाँ तिर्नुभयो', '[N]ले {n} [P] तिर्यो', '[N]बाट {n} आयो', '[N] बाट {n} रुपैयाँ पाएँ',
+          '[N]ले उधारो {n} तिर्यो', '[N]ले {n} फिर्ता गरिन्', '[N]ले {n} [P] पठायो', '[N]ले सबै तिर्यो', '[N]ले बाँकी तिर्यो',
+          '[N] ले {n} रुपैयाँ बुझायो', '[N]ले {n} दियो'])
+      : s == Style.en
+          ? pick(['[N] paid {n}', '[N] paid me {n}', 'got {n} from [N]', '[N] paid back {n} [P]', 'received {n} from [N]',
+              '[N] paid {n} [P]', '[N] paid everything', '[N] cleared the credit', '[N] gave {n}'])
+          : pick(['[N] le {n} tiryo', '[N] bata {n} aayo', '[N] le {n} [P] pathayo', '[N] le sabai tiryo']);
+  return Example(chance(0.85) ? Asked.none : Asked.what, fill(t, n, price() * pick([1, 1, 2, 3]), s), 'collect');
+}
+
+/// Who owes, or how much one customer does.
+Example owing() {
+  final s = style();
+  final n = customerName(s);
+  final t = dev(s)
+      ? pick(['कसले कति तिर्न बाँकी छ', 'कसको उधारो बाँकी छ', 'उधारो कति छ', 'मलाई कसले पैसा दिन बाँकी छ', '[N]को कति बाँकी छ', '[N]को उधारो कति छ',
+          '[N]ले कति तिर्न बाँकी छ', '[N] को हिसाब', 'उधारो सूची'])
+      : s == Style.en
+          ? pick(['who owes me', 'who owes me money', 'how much credit is outstanding', 'how much does [N] owe', "[N]'s balance",
+              'what does [N] owe', 'show who owes'])
+          : pick(['kasle kati tirna baki cha', 'udharo kati cha', '[N] ko kati baki cha', '[N] ko udharo kati']);
+  return Example(chance(0.85) ? Asked.none : Asked.what, fill(t, n, 0, s), 'owing');
+}
+
+/// Ask a customer to pay.
+Example remind() {
+  final s = style();
+  final n = customerName(s);
+  final t = dev(s)
+      ? pick(['[N]लाई सम्झाउनुहोस्', '[N]लाई पैसा माग्नुहोस्', '[N]लाई तिर्न भन्नुहोस्', '[N]लाई सम्झना पठाउनुहोस्', '[N] लाई रिमाइन्डर पठाउ',
+          '[N]लाई उधारो तिर्न सम्झाउ'])
+      : s == Style.en
+          ? pick(['remind [N]', 'send [N] a reminder', 'ask [N] to pay', 'remind [N] to pay', 'send a reminder to [N]'])
+          : pick(['[N] lai samjhaunus', '[N] lai paisa magnus', '[N] lai reminder pathau']);
+  return Example(chance(0.85) ? Asked.none : Asked.what, fill(t, n, 0, s), 'remind');
+}
+
+/// Order stock from a dealer.
+Example order(Shop shop) {
+  final s = style();
+  final g = itemFrom(shop);
+  final q = pick([5, 10, 12, 20, 24, 25, 30, 50, 100]);
+  final u = unitWord(unitFor(q), s);
+  final t = dev(s)
+      ? pick(['[I] {n} [U] मगाउनुहोस्', '{n} [U] [I] अर्डर गर्नुहोस्', '[I] मगाउनु पर्यो {n} [U]', '[I] अर्डर गर', '{n} [U] [I] मगाउ',
+          '[I] सकियो {n} [U] मगाउनुहोस्'])
+      : s == Style.en
+          ? pick(['order {n} [U] [I]', 'order [I]', 'reorder [I]', 'order {n} more [I]', 'get {n} [U] of [I] from the dealer'])
+          : pick(['[I] {n} [U] magaunus', '[I] order garnu', '{n} [U] [I] magau']);
+  final segs = <Seg>[];
+  for (final p in t.split(RegExp(r'(?=\[I\])|(?<=\[I\])|(?=\[U\])|(?<=\[U\])|(?=\{n\})|(?<=\{n\})'))) {
+    switch (p) {
+      case '[I]':
+        segs.add(Seg(mention(g, s), 'ITEM'));
+      case '[U]':
+        segs.add(Seg(u, 'UNIT'));
+      case '{n}':
+        segs.add(Seg(number(q, s), 'QTY'));
+      default:
+        if (p.trim().isNotEmpty) segs.add(Seg(p.trim()));
+    }
+  }
+  return Example(chance(0.85) ? Asked.none : Asked.what, segs, 'order');
+}
+
+/// An amount asked for: "How much did Hari pay?"
+Example amountAnswer() {
+  final s = style();
+  final t = dev(s) ? pick(['{n}', '{n} रुपैयाँ', 'रु {n}', '{n} तिर्यो', 'सबै']) : pick(['{n}', '{n} rupees', 'rs {n}', 'all of it', '{n} only']);
+  return Example(Asked.amount, t.contains('{n}') ? phrase(t, 'TOTAL', price(), s) : [Seg(t)], 'other');
+}
+
 Example question() {
   final s = style();
   final t = dev(s)
@@ -541,11 +710,14 @@ Example whatFor() {
   final s = style();
   final (t, intent) = dev(s)
       ? pick([('बेच्ने', 'sell'), ('बिक्री', 'sell'), ('बेच्नु छ', 'sell'), ('बिल बनाउने', 'sell'), ('किन्ने', 'buy'), ('सामान किन्ने', 'buy'),
-          ('खर्च', 'expense'), ('पैसा तिर्ने', 'expense'), ('स्टक हेर्ने', 'stock'), ('मौज्दात', 'stock'), ('हिसाब हेर्ने', 'question')])
+          ('खर्च', 'expense'), ('पैसा तिर्ने', 'expense'), ('स्टक हेर्ने', 'stock'), ('मौज्दात', 'stock'), ('हिसाब हेर्ने', 'question'),
+          ('उधारो उठाउने', 'collect'), ('पैसा आयो', 'collect'), ('उधारो हेर्ने', 'owing'), ('सामान मगाउने', 'order'), ('अर्डर', 'order'),
+          ('उधारोमा बेच्ने', 'sell')])
       : s == Style.en
           ? pick([('sell', 'sell'), ('sale', 'sell'), ('i want to sell', 'sell'), ('make a bill', 'sell'), ('buy', 'buy'),
               ('purchase', 'buy'), ('expense', 'expense'), ('pay a bill', 'expense'), ('check stock', 'stock'), ('stock', 'stock'),
-              ('see my profit', 'question')])
+              ('see my profit', 'question'), ('collect credit', 'collect'), ('someone paid me', 'collect'), ('who owes me', 'owing'),
+              ('order stock', 'order'), ('sell on credit', 'sell')])
           : pick([('bechne', 'sell'), ('kinne', 'buy'), ('kharcha', 'expense'), ('stock herne', 'stock')]);
   return Example(Asked.what, [Seg(t)], intent);
 }
@@ -652,7 +824,9 @@ Example answer(Shop shop) {
   if (r < 0.2) return Example(Asked.name, [...nameAnswer(s), if (chance(0.1)) ...phone(s)], 'other');
   if (r < 0.35) return Example(Asked.phone, phone(s, bare: true), 'other');
   if (r < 0.45) {
-    return Example(Asked.payment, [...payment(s), if (chance(0.2)) Seg(dev(s) ? pick(['बाट तिर्नुभयो', 'हो']) : 'please')], 'other');
+    final pay = payment(s);
+    final onCredit = pay.any((x) => x.label == 'CREDIT');
+    return Example(Asked.payment, [...pay, if (!onCredit && chance(0.2)) Seg(dev(s) ? pick(['बाट तिर्नुभयो', 'हो']) : 'please')], 'other');
   }
   if (r < 0.62) return Example(pick([Asked.confirm, Asked.confirm, Asked.change]), chance(0.5) ? yes(s) : no(s), 'other');
   if (r < 0.75) return Example(Asked.confirm, [...no(s), ...change(shop, s)], 'other');
@@ -662,23 +836,35 @@ Example answer(Shop shop) {
 Example example() {
   final shop = Shop((goods.toList()..shuffle(rnd)).take(3 + rnd.nextInt(7)).toList());
   final r = rnd.nextDouble();
-  final e = r < 0.28
+  final e = r < 0.24
       ? sale(shop, Asked.none)
-      : r < 0.40
+      : r < 0.34
           ? sale(shop, Asked.items)
-          : r < 0.70
+          : r < 0.58
               ? answer(shop)
-              : r < 0.77
+              : r < 0.65
                   ? buy(shop)
-                  : r < 0.83
+                  : r < 0.70
                       ? expense()
-                      : r < 0.89
+                      : r < 0.75
                           ? stock(shop)
-                          : r < 0.93
+                          : r < 0.78
                               ? question()
-                              : r < 0.96
+                              : r < 0.80
                                   ? other()
-                                  : whatFor();
+                                  : r < 0.82
+                                      ? whatFor()
+                                      : r < 0.865
+                                          ? creditAmount()
+                                          : r < 0.91
+                                              ? collect()
+                                              : r < 0.93
+                                                  ? owing()
+                                                  : r < 0.95
+                                                      ? remind()
+                                                      : r < 0.98
+                                                          ? order(shop)
+                                                          : amountAnswer();
   return e..shop = shop;
 }
 
@@ -754,5 +940,6 @@ void main(List<String> args) {
     made++;
   }
   sink.close();
+  File('${args[0]}.meta.json').writeAsStringSync(jsonEncode({'tags': formTags, 'intents': formIntents}));
   stderr.writeln('made $made, dropped $dropped');
 }

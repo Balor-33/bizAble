@@ -10,10 +10,10 @@ import '../assistant/speech_bridge.dart';
 import 'form_tagger.dart';
 
 /// How the customer pays for a sale.
-enum PaidBy { cash, esewa }
+enum PaidBy { cash, esewa, credit }
 
 /// What a sentence is for.
-enum SpokenIntent { sell, buy, expense, stock, question, answer, other }
+enum SpokenIntent { sell, buy, expense, stock, question, answer, other, collect, owing, remind, order }
 
 /// One product as the owner said it: to add, to change, or to take off. A null [productId]
 /// with nothing [said] means the item being talked about ("make the rate 600").
@@ -52,6 +52,7 @@ class FormSaid {
     this.name,
     this.phone,
     this.answer,
+    this.amount,
   });
 
   final SpokenIntent intent;
@@ -70,6 +71,12 @@ class FormSaid {
 
   /// Yes (true), no (false) or neither.
   final bool? answer;
+
+  /// Rupees said about no item: "हरिलाई ५०० उधारो", "सीताले ३०० तिरिन्".
+  final num? amount;
+
+  /// Goods are named (not only rupees, or a change to the item being talked about).
+  bool get namesItems => items.any((i) => i.productId != null || i.said.isNotEmpty);
 
   /// It says something for the form, beyond yes or no.
   bool get fills =>
@@ -162,6 +169,8 @@ class SaleFromSpeech {
     final tagger = FormTagger.current;
     if (tagger == null || answering != null) return readByRules(heard, asked: asked, answering: answering);
     final byModel = readByModel(tagger, heard, asked: asked);
+    const aboutCredit = {SpokenIntent.collect, SpokenIntent.owing, SpokenIntent.remind, SpokenIntent.order};
+    if (aboutCredit.contains(byModel.intent) && asked == null) return byModel;
     if (byModel.fills || byModel.answer != null || byModel.choice != null || byModel.problems.isNotEmpty) return byModel;
     final byRules = readByRules(heard, asked: asked);
     return byRules.fills || byRules.answer != null ? byRules : byModel;
@@ -173,7 +182,9 @@ class SaleFromSpeech {
         _ when asked == tr('What did you sell? Say each item and how many.') => Asked.items,
         _ when asked == tr('What is the customer’s name?') => Asked.name,
         _ when asked == tr('What is the customer’s mobile number?') => Asked.phone,
-        _ when asked == tr('Is it paid in cash, or by eSewa?') => Asked.payment,
+        _ when asked == tr('Is it paid in cash, by eSewa, or on credit?') => Asked.payment,
+        _ when RegExp('^${tr('How much did {name} pay?').split('{name}').map(RegExp.escape).join('.+')}\$').hasMatch(asked) =>
+          Asked.amount,
         _ when asked.endsWith(tr('Say yes to save, or say what to change.')) => Asked.confirm,
         _ when asked == tr('What should I change? Say the item and the new quantity or rate, the discount, or the payment.') =>
           Asked.change,
@@ -324,6 +335,7 @@ class SaleFromSpeech {
     for (final s in spans) {
       if (s.$1 == 'CASH') paid = PaidBy.cash;
       if (s.$1 == 'ESEWA') paid = PaidBy.esewa;
+      if (s.$1 == 'CREDIT') paid = PaidBy.credit;
     }
     final pct = all('DPCT').map((s) => value(s.$2)).nonNulls.where((v) => v > 0 && v <= 100).lastOrNull;
     final rs = all('DRS').map((s) => value(s.$2)).nonNulls.where((v) => v > 0).lastOrNull;
@@ -352,6 +364,7 @@ class SaleFromSpeech {
       name: named,
       phone: mobile,
       answer: fills ? null : (no ? false : (yes ? true : null)),
+      amount: itemSpans.isEmpty ? money[-1]?.$1 : null,
     );
   }
 
@@ -482,7 +495,15 @@ class SaleFromSpeech {
       name: named,
       phone: mobile,
       answer: items.isEmpty && named == null ? answer : null,
+      amount: items.isEmpty ? _amountIn(command) : null,
     );
+  }
+
+  /// Rupees in [command] with no product: "500", "rs 500", "500 rupees".
+  static num? _amountIn(String command) {
+    final m = RegExp(r'(?<![\w.])(\d+(?:\.\d+)?)(?![\w.])').allMatches(command.replaceAll(RegExp(r'9[78]\d{8}'), ' '));
+    final v = m.isEmpty ? null : num.tryParse(m.last.group(1)!);
+    return v != null && v > 0 ? v : null;
   }
 
   /// Words left that could name a product (not only "sold", yes, no or filler).
@@ -530,10 +551,17 @@ class SaleFromSpeech {
   /// What a sentence is for, by its words.
   static SpokenIntent intentOf(String command) {
     bool has(String pattern) => RegExp(pattern).hasMatch(command);
+    if (has(r'\b(?:remind\w*|reminder|samjha\w*)\b')) return SpokenIntent.remind;
+    if (has(r'\b(?:who owes|owes?|udharo kati|kasle kati|kasko udharo|hisab)\b')) return SpokenIntent.owing;
     if (has(r'\b(?:sold|sell|bech\w*|bikri|bill|invoice)\b')) return SpokenIntent.sell;
     if (has(r'\b(?:bought|buy|kin\w*|purchase|kharid\w*)\b')) return SpokenIntent.buy;
+    if (has(r'\b(?:order|reorder|magau\w*|magaun\w*)\b')) return SpokenIntent.order;
+    // Someone else paid ("tiryo", "tirin", "paid back"): money in. "tiren", "I paid": an expense.
+    if (has(r'\b(?:tiryo|tirin|tirnubhayo|pathayo|pathain|bujhayo|paid back|paid me|received|got \d+ from)\b')) {
+      return SpokenIntent.collect;
+    }
     if (has(r'\b(?:paid|spent|kharcha|tir\w*|bhada|rent)\b')) return SpokenIntent.expense;
-    if (has(r'\b(?:stock|kati|baki|banki|how (?:much|many)|left|order)\b')) return SpokenIntent.stock;
+    if (has(r'\b(?:stock|kati|baki|banki|how (?:much|many)|left)\b')) return SpokenIntent.stock;
     if (has(r'\?|\b(?:what|which|ke|kun|profit|nafa)\b')) return SpokenIntent.question;
     return SpokenIntent.other;
   }
@@ -561,7 +589,7 @@ class SaleFromSpeech {
     return best;
   }
 
-  /// Cash or eSewa, if the answer says.
+  /// Cash, eSewa or on credit (उधारो), if the answer says.
   /// However the speech model wrote it: "ई सेवा", "इसेबा", "e-Sewa", "क्यास", "कैश", "नगदमा".
   PaidBy? paidBy(Heard heard) {
     final t = '${heard.command} ${heard.said}'.toLowerCase();
@@ -569,6 +597,9 @@ class SaleFromSpeech {
     final joined = t.replaceAll(RegExp(r'[\s\-‐–.]'), '');
     if (RegExp(r'esewa|isewa|esewaa|[इईएए]से[वब]ा|online|अनलाइन|अनलाईन|qr|क्यूआर|मोबाइलबाट|फोनबाट').hasMatch(joined)) {
       return PaidBy.esewa;
+    }
+    if (RegExp(r'udh?aro|udhar|उधार|credit|क्रेडिट|khatama|खातामा|pachhidine|पछिदिने|bakirakh|बाँकीराख|बाकीराख').hasMatch(joined)) {
+      return PaidBy.credit;
     }
     if (RegExp(r'cash|kash|nagad|नगद|क्यास|क्याश|कैश|कैस|केश|क्यास्|हातमा|हातैमा|पैसामा').hasMatch(joined)) {
       return PaidBy.cash;

@@ -236,7 +236,9 @@ class DemoServer extends http.BaseClient {
         if (at(2) == 'statement') return (200, _statement(_customer(at(1))));
       case 'POST customers':
         final c = _customer(at(1));
-        if (at(2) == 'payments') return (200, _payToward(c, b()['amountPaisa'] as int? ?? 0));
+        if (at(2) == 'payments') {
+          return (200, _payToward(c, b()['amountPaisa'] as int? ?? 0, method: b()['method'] == 'esewa' ? 'esewa' : 'cash'));
+        }
         if (at(2) == 'reminder') return (200, _reminder(c));
       case 'GET dealers':
         return (200, [for (final d in _parties.where((p) => p.dealer)) _dealerJson(d)]);
@@ -460,6 +462,9 @@ class DemoServer extends http.BaseClient {
     final name = (ref['name'] as String? ?? '').trim();
     if (name.isEmpty) throw _invalid('Enter the customer\'s name.', {'customer.name': 'Required'});
     final phone = ref['phone'] == null ? null : _phone(ref['phone'] as String);
+    // No phone: the one customer of that name, as the server does ("Hari" on credit twice is one Hari).
+    final named = _parties.where((p) => !p.dealer && p.name.toLowerCase() == name.toLowerCase()).toList();
+    if (phone == null && named.length == 1) return named.single;
     final found = _parties.where((p) => !p.dealer &&
         (phone != null ? p.phone == phone : p.phone == null && p.name.toLowerCase() == name.toLowerCase()));
     if (found.isNotEmpty) return found.first..name = name;
@@ -1003,7 +1008,7 @@ class DemoServer extends http.BaseClient {
     };
   }
 
-  Map<String, dynamic> _payToward(_Party c, int amount) {
+  Map<String, dynamic> _payToward(_Party c, int amount, {String method = 'cash'}) {
     final owed = _unpaidOf(c).fold<int>(0, (a, i) => a + i.amountDuePaisa);
     if (amount <= 0) throw _invalid('Enter the amount paid.', {'amountPaisa': 'Must be above zero'});
     if (amount > owed) {
@@ -1013,7 +1018,7 @@ class DemoServer extends http.BaseClient {
     for (final inv in _unpaidOf(c).toList()..sort((a, b) => a.date.compareTo(b.date))) {
       if (left <= 0) break;
       final part = min(left, inv.amountDuePaisa);
-      if (part > 0) _settle(inv, part, 'cash');
+      if (part > 0) _settle(inv, part, method);
       left -= part;
     }
     return _statement(c);

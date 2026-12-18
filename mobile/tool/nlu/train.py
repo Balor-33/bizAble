@@ -20,9 +20,9 @@ import numpy as np
 import torch
 from torch import nn
 
-TAGS = ['O', 'B-ITEM', 'I-ITEM', 'B-QTY', 'B-UNIT', 'B-RATE', 'B-TOTAL', 'B-MONEY', 'B-DPCT', 'B-DRS',
-        'B-CASH', 'I-CASH', 'B-ESEWA', 'I-ESEWA', 'B-NAME', 'I-NAME', 'B-PHONE', 'I-PHONE', 'B-REMOVE', 'B-YES', 'B-NO']
-INTENTS = ['sell', 'buy', 'expense', 'stock', 'question', 'other']
+# The marks and purposes, as form_tagger.dart lists them: written next to the sentences.
+TAGS: list[str] = []
+INTENTS: list[str] = []
 BUCKETS, DIM, HIDDEN = 1 << 15, 32, 64
 
 
@@ -122,6 +122,9 @@ def export(model, path):
 
 def main():
     train_path, dev_path, out = sys.argv[1:4]
+    meta = json.load(open(train_path + '.meta.json', encoding='utf-8'))
+    TAGS.extend(meta['tags'])
+    INTENTS.extend(meta['intents'])
     random.seed(1)
     torch.manual_seed(1)
     train, dev = load(train_path), load(dev_path)

@@ -70,8 +70,9 @@ def checkout_url(payment: Payment) -> str:
 
 
 async def pay_cash(session: AsyncSession, invoice: Invoice, *, user_id: UUID,
-                   amount_paisa: int | None = None) -> list[Notification]:
-    """Owner says it was paid in cash: all that is owed, or `amount_paisa` of it. Invoice must be locked."""
+                   amount_paisa: int | None = None, method: str = "cash") -> list[Notification]:
+    """Owner says it was paid in cash (or straight into their eSewa, `method="esewa"`): all that is
+    owed, or `amount_paisa` of it. Invoice must be locked."""
     if not invoices.payable(invoice):
         raise invoices.not_payable(invoice)
     due = invoice.amount_due_paisa
@@ -82,7 +83,7 @@ async def pay_cash(session: AsyncSession, invoice: Invoice, *, user_id: UUID,
     # An eSewa attempt still open is left alone: if it completes later, reconcile() flags it
     # for a refund, as it would be more than is now owed.
     now = datetime.now(UTC)
-    payment = Payment(invoice_id=invoice.id, provider="cash", amount_paisa=amount,
+    payment = Payment(invoice_id=invoice.id, provider=method, amount_paisa=amount,
                       status="complete", created_by=user_id, completed_at=now)
     session.add(payment)
     await session.flush()

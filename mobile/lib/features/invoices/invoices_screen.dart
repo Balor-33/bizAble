@@ -513,6 +513,10 @@ class _SellScreenState extends State<SellScreen> {
 
   bool get _cash => _paidBy == PaidBy.cash;
 
+  /// On credit (उधारो): the customer pays later, so their name is needed, and the bill goes
+  /// to Who owes you. Their number only if the owner has it.
+  bool get _credit => _paidBy == PaidBy.credit;
+
   List<InvoiceLineDraft> get _filled => [for (final l in _lines) if (l.productId != null) l];
 
   Product? _product(String? id) => app.products.where((p) => p.id == id).firstOrNull;
@@ -525,9 +529,10 @@ class _SellScreenState extends State<SellScreen> {
       return '${choice.text} ${choice.choices.map((p) => p.name).join(', ')}?';
     }
     if (_filled.isEmpty) return tr('What did you sell? Say each item and how many.');
-    if (!_paidSaid) return tr('Is it paid in cash, or by eSewa?');
+    if (!_paidSaid) return tr('Is it paid in cash, by eSewa, or on credit?');
     if (_cash) return null;
     if (_customer.text.trim().isEmpty) return tr('What is the customer’s name?');
+    if (_credit) return null;
     if (!_phoneOk) return tr('What is the customer’s mobile number?');
     return null;
   }
@@ -547,6 +552,8 @@ class _SellScreenState extends State<SellScreen> {
     final total = tr('{total} rupees', {'total': Fmt.grouped(((_subtotal - _discountPaisa) / 100).round())});
     final paid = _cash
         ? tr('paid in cash')
+        : _credit
+        ? tr('on credit to {name}', {'name': _customer.text.trim()})
         : tr('by eSewa, sent to {name} at {phone}', {
             'name': _customer.text.trim(),
             // Digit by digit, so the number is read as a phone number.
@@ -671,7 +678,7 @@ class _SellScreenState extends State<SellScreen> {
     if (!mounted || !_voiceRunning) return told;
     final paid = said.paidBy;
     if (paid != null) {
-      final words = {PaidBy.cash: tr('Cash'), PaidBy.esewa: 'eSewa'};
+      final words = {PaidBy.cash: tr('Cash'), PaidBy.esewa: 'eSewa', PaidBy.credit: tr('On credit')};
       if (_paidSaid && paid != _paidBy) {
         if (await _confirm(tr('Change the payment from {from} to {to}?', {'from': words[_paidBy]!, 'to': words[paid]!}))) {
           setState(() => _paidBy = paid);
@@ -801,7 +808,7 @@ class _SellScreenState extends State<SellScreen> {
         changing = false;
         if (told.isEmpty && !said.fills && choice == null) {
           before = switch (question) {
-            _ when question == tr('Is it paid in cash, or by eSewa?') => tr('Please say cash or eSewa.'),
+            _ when question == tr('Is it paid in cash, by eSewa, or on credit?') => tr('Please say cash, eSewa or credit.'),
             _ when question == tr('What is the customer’s name?') => tr('I didn’t get the name.'),
             _ when question == tr('What is the customer’s mobile number?') =>
               tr('I need the 10-digit mobile number, starting with 98 or 97.'),
@@ -843,7 +850,12 @@ class _SellScreenState extends State<SellScreen> {
       return false;
     }
     app.refresh();
-    if (!_cash) await _send(invoice);
+    if (_paidBy == PaidBy.esewa) await _send(invoice);
+    if (_credit && mounted) {
+      final owed = tr('Written as credit to {name}: {amount}.', {'name': invoice.party.name, 'amount': Fmt.paisa(invoice.amountDuePaisa)});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(owed)));
+      if (_voiceRunning) await _voice.say(owed);
+    }
     if (!mounted) return true;
     setState(() => _saving = false);
     Navigator.of(context).pop(invoice);
@@ -936,7 +948,7 @@ class _SellScreenState extends State<SellScreen> {
                   GroupLabel(tr('Paid by')),
                   Segmented<PaidBy>(
                     label: tr('Paid by'),
-                    options: [(PaidBy.cash, tr('Cash')), (PaidBy.esewa, 'eSewa')],
+                    options: [(PaidBy.cash, tr('Cash')), (PaidBy.esewa, 'eSewa'), (PaidBy.credit, tr('On credit'))],
                     selected: _paidBy,
                     onChanged: (v) => setState(() {
                       _paidBy = v;
@@ -947,6 +959,8 @@ class _SellScreenState extends State<SellScreen> {
                   Text(
                     _cash
                         ? tr('Paid now. You get a receipt to share.')
+                        : _credit
+                        ? tr('Paid later. It goes in Who owes you, and you can send a reminder with a pay link.')
                         : tr('The customer gets the invoice on their phone, with an eSewa pay link.'),
                     style: TextStyle(color: p.muted, fontSize: BizType.readable),
                   ),
@@ -968,11 +982,15 @@ class _SellScreenState extends State<SellScreen> {
                     keyboardType: TextInputType.phone,
                     inputFormatters: const [LatinDigits()],
                     decoration: InputDecoration(
-                      labelText: _cash ? tr('Mobile number (optional)') : tr('Mobile number'),
+                      labelText: _cash || _credit ? tr('Mobile number (optional)') : tr('Mobile number'),
                       hintText: '98XXXXXXXX',
                     ),
                     validator: _cash
                         ? null
+                        : _credit
+                        ? (v) => (v ?? '').trim().isNotEmpty && (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9
+                              ? tr('Enter the mobile number to send it to')
+                              : null
                         : (v) => (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9
                               ? tr('Enter the mobile number to send it to')
                               : null,
@@ -1055,8 +1073,10 @@ class _SellScreenState extends State<SellScreen> {
                         ? tr('Saving…')
                         : _cash
                         ? tr('Record sale and make receipt')
+                        : _credit
+                        ? tr('Save on credit')
                         : tr('Send invoice'),
-                    icon: _cash ? BizIcons.check : BizIcons.send,
+                    icon: _cash || _credit ? BizIcons.check : BizIcons.send,
                     expand: true,
                     onPressed: _saving || app.products.isEmpty ? null : _save,
                   ),

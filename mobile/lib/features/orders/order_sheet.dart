@@ -16,7 +16,9 @@ import '../../l10n/l10n.dart';
 /// Order more of [product] from a dealer. With a Google account the order
 /// goes to the dealer (a demo dealer sees it in the dealer portal); a guest
 /// can share it as a message.
-Future<void> openOrder(BuildContext context, AppState appState, Product product) async {
+///
+/// [quantity]: how much the owner said to order ("२५ केजी चामल मगाउनुहोस्"), in place of the suggestion.
+Future<void> openOrder(BuildContext context, AppState appState, Product product, {num? quantity}) async {
   final messenger = ScaffoldMessenger.of(context);
   final sent = await showModalBottomSheet<DealerOrder>(
     context: context,
@@ -24,7 +26,7 @@ Future<void> openOrder(BuildContext context, AppState appState, Product product)
     useSafeArea: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     constraints: const BoxConstraints(maxWidth: 480),
-    builder: (_) => _OrderSheet(appState: appState, product: product),
+    builder: (_) => _OrderSheet(appState: appState, product: product, quantity: quantity),
   );
   if (sent == null) return;
   await appState.refreshProducts();
@@ -54,10 +56,11 @@ num suggestedAmount(Product p) {
 }
 
 class _OrderSheet extends StatefulWidget {
-  const _OrderSheet({required this.appState, required this.product});
+  const _OrderSheet({required this.appState, required this.product, this.quantity});
 
   final AppState appState;
   final Product product;
+  final num? quantity;
 
   @override
   State<_OrderSheet> createState() => _OrderSheetState();
@@ -65,7 +68,7 @@ class _OrderSheet extends StatefulWidget {
 
 class _OrderSheetState extends State<_OrderSheet> {
   final _form = GlobalKey<FormState>();
-  late final _quantity = TextEditingController(text: qtyText(suggestedAmount(widget.product)));
+  late final _quantity = TextEditingController(text: qtyText(widget.quantity ?? suggestedAmount(widget.product)));
   final _note = TextEditingController();
   List<Dealer>? _dealers;
   String? _dealerId;

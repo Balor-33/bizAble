@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,10 +13,12 @@ import 'package:biz_able_mobile/data/demo/demo_server.dart';
 import 'package:biz_able_mobile/domain/business_transaction.dart';
 import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/domain/transaction_draft.dart';
+import 'package:biz_able_mobile/features/invoices/form_tagger.dart';
 
 /// The demo build answers the app on the phone. These walk it through a shop's day.
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  setUpAll(() => FormTagger.current = FormTagger.fromBytes(ByteData.sublistView(File('assets/nlu/form_tagger.bin').readAsBytesSync())));
   final at = DateTime(2026, 12, 17, 13);
 
   Future<(AppState, DemoServer)> signedIn() async {
@@ -180,6 +185,53 @@ void main() {
     expect(result.messageText, contains('Amount to pay is now'));
     await app.refresh();
     expect(app.products.firstWhere((p) => p.name == 'Woven coin purse').stock, 9 + 2);
+  });
+
+  testWidgets('Credit in the Assistant: written, paid back, who owes', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final server = DemoServer(clock: () => at);
+    addTearDown(server.close);
+    final appState = AppState(backend: Backend.demo(server));
+    await tester.pumpWidget(BizAbleApp(appState: appState));
+    await appState.start();
+    await appState.signInWithGoogle();
+    appState.selectTab(MainTab.assistant);
+    await tester.pumpAndSettle();
+
+    Future<void> type(String text) async {
+      await tester.enterText(find.byType(TextField).last, text);
+      await tester.tap(find.bySemanticsLabel(RegExp('Send message')).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapText(String text) async {
+      await tester.ensureVisible(find.text(text).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    final shop = appState.backend!.shop;
+    // "हरि" is Hari Gurung, the one Hari who owes: रु 500 more on his credit, after a yes.
+    await type('हरिलाई ५०० उधारो');
+    expect(find.text('Write रु 500 as credit to Hari Gurung?'), findsOneWidget);
+    await tapText('Save on credit');
+    expect(find.text('रु 500 written as credit to Hari Gurung. They owe रु 6,100 in all.'), findsOneWidget);
+    expect((await shop.owing()).first.owedPaisa, 610000);
+
+    // Maya pays back रु 205 in cash; then who owes, in all.
+    await type('मायाले २०५ तिरिन्');
+    expect(find.text('Maya Thapa owes रु 1,205. Record रु 205 received from them, in cash?'), findsOneWidget);
+    await tapText('Record payment');
+    expect(find.text('रु 205 received from Maya Thapa. They still owe रु 1,000.'), findsOneWidget);
+    await type('कसले कति तिर्न बाँकी छ');
+    expect(find.textContaining('2 customers owe you रु 7,100 in all.'), findsOneWidget);
+
+    // Not more than is owed.
+    await type('Maya paid 5000');
+    expect(find.text('Maya Thapa owes रु 1,000, less than रु 5,000. Say the amount again.'), findsOneWidget);
   });
 
   testWidgets('The demo app signs in without Google and opens on Home', (tester) async {

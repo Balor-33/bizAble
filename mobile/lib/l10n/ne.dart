@@ -1311,7 +1311,7 @@ const ne = <String, String>{
   '{what} saved.':
       '{what} सेभ भयो।',
   'Record payment':
-      'भुक्तानी दर्ता गर्नुहोस्',
+      'भुक्तानी लेख्नुहोस्',
   'Still owed: {v1}. Change the amount if only part was paid.':
       'तिर्न बाँकी: {v1}। केही मात्र तिरेको भए रकम बदल्नुहोस्।',
   'Amount paid (रु)':
@@ -2008,4 +2008,76 @@ const ne = <String, String>{
       'हुन्छ। स्क्रिनमा जाँच्नुहोस्, अनि सेभ गर्न तलको बटन थिच्नुहोस्।',
   'I didn’t get that.':
       'मैले बुझिनँ।',
+  'Customers’ credit needs Google sign-in and a connection.':
+      'ग्राहकको उधारोका लागि Google साइन इन र इन्टरनेट चाहिन्छ।',
+  'Nobody owes you anything.':
+      'तपाईंलाई कसैले पनि तिर्न बाँकी छैन।',
+  '{count} customers owe you {total} in all.':
+      '{count} जना ग्राहकले जम्मा {total} तिर्न बाँकी छ।',
+  'Most: {list}.':
+      'सबैभन्दा धेरै: {list}।',
+  '{amount} is past its due date.':
+      '{amount} तिर्ने मिति नाघिसक्यो।',
+  '{name} owes {amount}.':
+      '{name} ले {amount} तिर्न बाँकी छ।',
+  '{amount} of it is past its due date.':
+      'त्यसमध्ये {amount} तिर्ने मिति नाघिसक्यो।',
+  'Say who to remind, for example: remind Hari.':
+      'कसलाई सम्झाउने भन्नुहोस्, जस्तै: हरिलाई सम्झाउनुहोस्।',
+  '{name} doesn’t owe you anything.':
+      '{name} ले तपाईंलाई केही तिर्न बाँकी छैन।',
+  'More than one customer is called {name}: {list}. Say the full name.':
+      '{name} नामका एकभन्दा बढी ग्राहक छन्: {list}। पूरा नाम भन्नुहोस्।',
+  '{name} owes {amount}. Share a reminder with the eSewa pay link?':
+      '{name} ले {amount} तिर्न बाँकी छ। eSewa भुक्तानी लिंकसहित सम्झना पठाउने?',
+  'Share reminder':
+      'सम्झना पठाउनुहोस्',
+  'Reminder for {name} ready to send.':
+      '{name} लाई पठाउने सम्झना तयार छ।',
+  'How much did {name} pay?':
+      '{name} ले कति तिर्नुभयो?',
+  'How much did {name} pay? Say it with the amount, for example: {name} paid 500.':
+      '{name} ले कति तिर्नुभयो? रकमसहित भन्नुहोस्, जस्तै: {name} ले ५०० तिर्नुभयो।',
+  'I didn’t get the amount. Say it again, for example: {name} paid 500.':
+      'रकम बुझिनँ। फेरि भन्नुहोस्, जस्तै: {name} ले ५०० तिर्नुभयो।',
+  '{name} owes {owed}, less than {amount}. Say the amount again.':
+      '{name} ले {owed} मात्र तिर्न बाँकी छ, {amount} भन्दा कम। रकम फेरि भन्नुहोस्।',
+  '{name} owes {owed}. Record {amount} received from them, in {method}?':
+      '{name} ले {owed} तिर्न बाँकी छ। उहाँबाट {method} मा {amount} पाएको लेख्ने?',
+  'cash':
+      'नगद',
+  '{amount} received from {name}. They still owe {left}.':
+      '{name} बाट {amount} पाइयो। अझै {left} तिर्न बाँकी छ।',
+  '{amount} received from {name}. They owe nothing now.':
+      '{name} बाट {amount} पाइयो। अब केही तिर्न बाँकी छैन।',
+  'Say whose credit it is and how much, for example: Hari 500 on credit.':
+      'कसको उधारो र कति भन्नुहोस्, जस्तै: हरिलाई ५०० उधारो।',
+  'Write {amount} as credit to {name}?':
+      '{name} को नाममा {amount} उधारो लेख्ने?',
+  'Save on credit':
+      'उधारोमा राख्नुहोस्',
+  'Credit':
+      'उधारो',
+  '{amount} written as credit to {name}. They owe {total} in all.':
+      '{name} को नाममा {amount} उधारो लेखियो। जम्मा {total} तिर्न बाँकी छ।',
+  '{amount} written as credit to {name}.':
+      '{name} को नाममा {amount} उधारो लेखियो।',
+  'Opening the order for {name}. Choose the dealer, then send.':
+      '{name} को अर्डर खोल्दै। डिलर छानेर पठाउनुहोस्।',
+  'Done.':
+      'भयो।',
+  'Cancelled.':
+      'रद्द गरियो।',
+  'Is it paid in cash, by eSewa, or on credit?':
+      'नगदमा तिर्नुभयो, eSewa बाट, कि उधारोमा?',
+  'on credit to {name}':
+      '{name} को नाममा उधारो',
+  'On credit':
+      'उधारो',
+  'Please say cash, eSewa or credit.':
+      'कृपया नगद, eSewa वा उधारो भन्नुहोस्।',
+  'Written as credit to {name}: {amount}.':
+      '{name} को नाममा उधारो लेखियो: {amount}।',
+  'Paid later. It goes in Who owes you, and you can send a reminder with a pay link.':
+      'पछि तिर्ने। यो उधारो सूचीमा जान्छ, र भुक्तानी लिंकसहित सम्झना पठाउन सकिन्छ।',
 };

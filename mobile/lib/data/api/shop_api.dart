@@ -320,9 +320,11 @@ class ShopApi {
   Future<Statement> statement(String customerId) async =>
       Statement.fromJson((await api.get('/customers/$customerId/statement') as Map).cast());
 
-  /// Cash toward what the customer owes; pays their oldest bills first.
-  Future<Statement> payToward(String customerId, int amountPaisa) async => Statement.fromJson(
-    (await api.post('/customers/$customerId/payments', {'amountPaisa': amountPaisa, 'method': 'cash'}) as Map)
+  /// Cash (or eSewa sent straight to the shop) toward what the customer owes; pays their
+  /// oldest bills first.
+  Future<Statement> payToward(String customerId, int amountPaisa, {bool esewa = false}) async => Statement.fromJson(
+    (await api.post('/customers/$customerId/payments', {'amountPaisa': amountPaisa, 'method': esewa ? 'esewa' : 'cash'})
+            as Map)
         .cast(),
   );
 

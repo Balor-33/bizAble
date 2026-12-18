@@ -246,6 +246,31 @@ void main() {
     expect(tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text), contains('5'));
   });
 
+  testWidgets('Sell on credit by voice asks the name, not the number', (tester) async {
+    final speech = SpeechInput(
+      backend: _FakeSpeech('दुई वटा बटुवा उधारोमा बेचें', then: ['हरि गुरुङ', 'होइन', 'होइन']),
+    );
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => SellScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(tr('Fill by voice')));
+    for (var answer = 0; answer < 4; answer++) {
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tr('Done')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    final fields = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text).toList();
+    expect(fields, containsAll(['2', 'हरि गुरुङ']));
+    expect(fields, isNot(contains('9841234567')));
+    expect(find.text(tr('Paid later. It goes in Who owes you, and you can send a reminder with a pay link.')), findsOneWidget);
+    expect(find.text(tr('Mobile number (optional)')), findsOneWidget);
+  });
+
   testWidgets('Swiping changes the page and the bar follows', (tester) async {
     final appState = await pumpApp(tester, const Size(390, 844));
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
@@ -505,6 +530,31 @@ void main() {
     expect(appState.transactions.first.productId, 'coin-purse');
   });
 
+  testWidgets('A purchase said to the Assistant can be changed by voice before it is saved', (tester) async {
+    final speech = SpeechInput(backend: _FakeSpeech('२० वटा बटुवा ३००० मा किनें', then: ['होइन ३२०० मा', 'हो']));
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    appState.setVoice(true);
+    final stock = appState.productById('coin-purse')!.stock;
+    await tester.tap(navTooltip('Assistant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(tr('Speak to the assistant')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      final done = find.text(tr('Done'));
+      if (done.evaluate().isNotEmpty) {
+        await tester.tap(done.last);
+        await tester.pump();
+      }
+    }
+    await tester.pumpAndSettle();
+    // "No, for 3,200" was the new total: 20 at 160 each, saved on yes; the stock went up 20.
+    final bought = appState.transactions.firstWhere((t) => t.productId == 'coin-purse' && t.type != TransactionType.sale);
+    expect((bought.amount, bought.quantity), (3200, 20));
+    expect(appState.productById('coin-purse')!.stock, stock + 20);
+  });
+
   testWidgets('Assistant records a typed sale within stock', (tester) async {
     final appState = await pumpApp(tester, const Size(390, 844));
     final before = appState.transactions.length;
@@ -628,9 +678,9 @@ void main() {
       // Discounts, payment, name and number, yes and no.
       expect(model('५० रुपे छुट दिनुस्', change).discountRupees, 50);
       expect(model('५ प्रतिशत छुट', change).discountPercent, 5);
-      expect(model('ई-सेवा', tr('Is it paid in cash, or by eSewa?')).paidBy, PaidBy.esewa);
+      expect(model('ई-सेवा', tr('Is it paid in cash, by eSewa, or on credit?')).paidBy, PaidBy.esewa);
       expect(model('ई सेवा बाट').paidBy, PaidBy.esewa);
-      expect(model('नगद', tr('Is it paid in cash, or by eSewa?')).paidBy, PaidBy.cash);
+      expect(model('नगद', tr('Is it paid in cash, by eSewa, or on credit?')).paidBy, PaidBy.cash);
       expect(model('हरि गुरुङ', tr('What is the customer’s name?')).name, 'हरि गुरुङ');
       expect(model('९८४१२३४५६७', tr('What is the customer’s mobile number?')).phone, '9841234567');
       f = model('ग्राहक सीता शर्मा ९८०१२३४५६७', change);
@@ -643,6 +693,27 @@ void main() {
       expect(model('आज कति बिक्री भयो').intent, SpokenIntent.question);
       expect(model('दुई वटा बटुवा बेचें').intent, SpokenIntent.sell);
       expect(model('बिजुली बिल ५०० तिरें').intent, SpokenIntent.expense);
+      // Credit (उधारो): rupees with no goods, goods on credit, money paid back, who owes, reminders.
+      f = model('हरिलाई ५०० उधारो');
+      expect((f.intent, f.paidBy, f.name, f.amount), (SpokenIntent.sell, PaidBy.credit, 'हरि', 500));
+      f = model('दुई वटा बटुवा उधारोमा बेचें');
+      expect((f.intent, f.paidBy, items(f)), (SpokenIntent.sell, PaidBy.credit, 'coin-purse|2|pcs|null'));
+      expect(model('उधारो', tr('Is it paid in cash, by eSewa, or on credit?')).paidBy, PaidBy.credit);
+      f = model('सीताले ३०० तिरिन्');
+      expect((f.intent, f.name, f.amount), (SpokenIntent.collect, 'सीता', 300));
+      f = model('Hari paid 500 by esewa');
+      expect((f.intent, f.name, f.amount, f.paidBy), (SpokenIntent.collect, 'Hari', 500, PaidBy.esewa));
+      expect(model('कसले कति तिर्न बाँकी छ').intent, SpokenIntent.owing);
+      f = model('हरिको उधारो कति छ');
+      expect((f.intent, f.name), (SpokenIntent.owing, 'हरि'));
+      f = model('हरिलाई सम्झाउनुहोस्');
+      expect((f.intent, f.name), (SpokenIntent.remind, 'हरि'));
+      expect(model('३००', tr('How much did {name} pay?', {'name': 'Hari'})).amount, 300);
+      // Buying and ordering stock.
+      f = model('२० वटा बटुवा ३००० मा किनें');
+      expect((f.intent, items(f)), (SpokenIntent.buy, 'coin-purse|20|pcs|3000 total'));
+      f = model('बटुवा २० वटा मगाउनुहोस्');
+      expect((f.intent, items(f)), (SpokenIntent.order, 'coin-purse|20|pcs|null'));
     });
 
     test('any field from any answer, in Nepali or English', () {
