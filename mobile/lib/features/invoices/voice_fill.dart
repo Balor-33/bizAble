@@ -109,10 +109,17 @@ class SaleFromSpeech {
   }
 
   /// Cash or eSewa, if the answer says.
+  /// However the speech model wrote it: "ई सेवा", "इसेबा", "e-Sewa", "क्यास", "कैश", "नगदमा".
   PaidBy? paidBy(Heard heard) {
     final t = '${heard.command} ${heard.said}'.toLowerCase();
-    if (RegExp(r'e-?sewa|इसेवा|ईसेवा|ई-सेवा|इ-सेवा|online|अनलाइन').hasMatch(t)) return PaidBy.esewa;
-    if (RegExp(r'\bcash\b|nagad|नगद|क्यास|हातमा').hasMatch(t)) return PaidBy.cash;
+    // Spaces and hyphens out, so "ई सेवा" and "e - sewa" read as one word.
+    final joined = t.replaceAll(RegExp(r'[\s\-‐–.]'), '');
+    if (RegExp(r'esewa|isewa|esewaa|[इईएए]से[वब]ा|online|अनलाइन|अनलाईन|qr|क्यूआर|मोबाइलबाट|फोनबाट').hasMatch(joined)) {
+      return PaidBy.esewa;
+    }
+    if (RegExp(r'cash|kash|nagad|नगद|क्यास|क्याश|कैश|कैस|केश|क्यास्|हातमा|हातैमा|पैसामा').hasMatch(joined)) {
+      return PaidBy.cash;
+    }
     return null;
   }
 

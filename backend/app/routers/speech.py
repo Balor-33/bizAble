@@ -79,6 +79,9 @@ async def transcribe(
     session: Session,
     audio: UploadFile = File(...),
     language: Literal["ne", "en"] = Form("ne"),
+    # "auto": the owner may speak Nepali with the app in English, or English in Nepali.
+    detect: Literal["auto", "app"] = Form("app"),
+    keyterms: list[str] = Form(default_factory=list),
 ) -> Transcript:
     ratelimit.limit(request, "speech", 40)
     if not elevenlabs.configured():
@@ -89,7 +92,14 @@ async def transcribe(
         raise AppError(413, "audio_too_long", "That recording is too long. Say it in under 30 seconds.")
     _charge(biz.id, seconds=_seconds(data))
     try:
-        text = await elevenlabs.transcribe(data, audio.filename or "speech.wav", audio.content_type or "audio/wav", language)
+        text = await elevenlabs.transcribe(
+            data,
+            audio.filename or "speech.wav",
+            audio.content_type or "audio/wav",
+            None if detect == "auto" else language,
+            # One field per word, or one field of lines (as the app sends them).
+            [t for k in keyterms for t in k.splitlines() if t.strip()][: elevenlabs.MAX_KEYTERMS],
+        )
     except elevenlabs.SpeechUnavailable:
         raise _unavailable() from None
     return Transcript(text=text, engine="elevenlabs")

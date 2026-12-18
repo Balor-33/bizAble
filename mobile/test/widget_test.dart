@@ -534,6 +534,50 @@ void main() {
     });
   }
 
+  testWidgets('A new product with only a cost sells at cost + 25%', (tester) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    appState.selectTab(MainTab.inventory);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Add')).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, tr('Product name')), 'Thermos');
+    await tester.enterText(find.widgetWithText(TextFormField, tr('Cost price')), '410');
+    await tester.pumpAndSettle();
+    // Shown before saving: रु 410 + 25% = रु 512.50, so रु 513.
+    expect(find.text('513'), findsOneWidget);
+    expect(find.text(tr('Cost + 25%')), findsOneWidget);
+    await tester.ensureVisible(find.text(tr('Save product')));
+    await tester.tap(find.text(tr('Save product')));
+    await tester.pumpAndSettle();
+    final thermos = appState.products.firstWhere((p) => p.name == 'Thermos');
+    expect((thermos.price, thermos.costPrice), (513, 410));
+  });
+
+  test('Listening ends when the owner stops, measured against the room', () async {
+    Future<bool> endsWithin(List<double> sound) async {
+      final input = SpeechInput(backend: _Loudness(sound));
+      await input.prepare();
+      expect(await input.start(), isTrue);
+      var ended = false;
+      unawaited(input.quiet().then((_) => ended = true));
+      await Future<void>.delayed(Duration(milliseconds: sound.length * 50 + 200));
+      await input.cancel();
+      return ended;
+    }
+
+    List<double> of(double db, int ms) => List.filled(ms ~/ 50, db);
+    // A quiet room: speech, then a short pause mid-price, then more speech: still listening.
+    expect(await endsWithin([...of(-60, 300), ...of(-30, 800), ...of(-58, 900), ...of(-30, 500)]), isFalse);
+    // Then quiet for longer: it ends.
+    expect(await endsWithin([...of(-60, 300), ...of(-30, 800), ...of(-58, 1800)]), isTrue);
+    // A noisy shop (-35 dB around): the noise alone is not taken as speech or as quiet...
+    expect(await endsWithin(of(-35, 2500)), isFalse);
+    // ...and speech over it, then back to the noise, ends it.
+    expect(await endsWithin([...of(-35, 400), ...of(-18, 800), ...of(-35, 1800)]), isTrue);
+    // Speech getting softer (between speech and the room) is not taken as the end.
+    expect(await endsWithin([...of(-60, 300), ...of(-30, 600), ...of(-46, 2000)]), isFalse);
+  });
+
   group('Sale from speech', () {
     final repo = DemoBusinessRepository(now: now);
     final reader = SaleFromSpeech(products: repo.products, metrics: BusinessMetrics(repo.transactions, now: now));
@@ -583,6 +627,23 @@ void main() {
       products: repo.products,
       metrics: BusinessMetrics(repo.transactions, now: now),
     );
+
+    test('Nepali prices, however they are said', () {
+      TransactionDraft spoken(String words) =>
+          (brain.respond('sold ${toBizAbleCommand(words)}') as DraftReply).draft;
+      // A number after the product is its price, with or without "मा" / "रुपैयाँ".
+      expect(spoken('एक झोला नौ सय').unitPrice, 900);
+      expect(spoken('एउटा झोला आठ सय पचास रुपैयाँमा बेचें').unitPrice, 850);
+      expect(spoken('एउटा झोला ८,५०० मा बेचें').unitPrice, 8500);
+      expect(spoken('एउटा झोला डेढ हजारमा बेचें').unitPrice, 1500);
+      // "प्रति गोटा" and "दरले" are each; "जम्मा" is the total.
+      expect(spoken('दुई वटा बटुवा, प्रति गोटा ६०० रुपैयाँ बेचें').amount, 1200);
+      expect(spoken('दुईवटा बटुवा पाँच सय पचासका दरले बेचें').amount, 1100);
+      expect(spoken('दुई वटा बटुवा जम्मा बाह्र सय मा बेचें').unitPrice, 600);
+      // Otherwise the reading nearer the usual price (रु 550): 600 is each, 1000 is for both.
+      expect(spoken('दुई वटा बटुवा ६०० रुपैयाँमा बेचेँ').unitPrice, 600);
+      expect(spoken('दुई वटा बटुवा एक हजार मा बेचें').unitPrice, 500);
+    });
 
     String text(String message) => (brain.respond(message) as TextReply).text;
     TransactionDraft draft(String message) =>
@@ -740,6 +801,15 @@ void main() {
 
 /// Speech to text without a phone: set up at once, and "hears" [words], then each of [then]
 /// in turn (the answers to the app's questions).
+/// A microphone that reports [sound] as its loudness, a reading every 50 ms.
+class _Loudness extends _FakeSpeech {
+  _Loudness(this.sound) : super('');
+  final List<double> sound;
+
+  @override
+  Stream<double> levels() => Stream.periodic(const Duration(milliseconds: 50), (i) => i).take(sound.length).map((i) => sound[i]);
+}
+
 class _FakeSpeech implements SpeechBackend {
   _FakeSpeech(this.words, {List<String> then = const []}) : _then = [...then];
   final String words;
@@ -781,7 +851,7 @@ class _FakeSpeech implements SpeechBackend {
   Future<String?> keepAudio(Uint8List audio) async => null;
 
   @override
-  Future<String> recognize(String path, String language) async {
+  Future<String> recognize(String path, String language, {bool detect = false}) async {
     if (_first) {
       _first = false;
       return words;

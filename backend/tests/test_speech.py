@@ -4,10 +4,11 @@ app falls back on, and a shop's daily use is capped."""
 import io
 import wave
 
+import httpx
 import pytest
 
 from app.config import get_settings
-from app.services import elevenlabs
+from app.services import elevenlabs, http
 
 
 def wav(seconds: float) -> bytes:
@@ -26,8 +27,9 @@ def online(monkeypatch):
     monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "test-key")
     calls = {"transcribe": [], "speak": []}
 
-    async def transcribe(audio, filename, content_type, language):
+    async def transcribe(audio, filename, content_type, language, keyterms=None):
         calls["transcribe"].append(language)
+        calls.setdefault("keyterms", []).append(keyterms)
         return "दुई वटा बटुवा बेचें"
 
     async def speak(text):
@@ -65,6 +67,41 @@ async def test_transcribe_and_speak(client, owner, online):
         assert r.headers["content-type"] == "audio/mpeg"
     # The same question twice is made once.
     assert len(online["speak"]) == 1
+
+
+async def test_either_language_and_the_shops_words(client, owner, online):
+    # An owner may speak Nepali with the app in English: ElevenLabs is left to tell which.
+    r = await client.post(
+        "/v1/speech/transcribe",
+        headers=owner,
+        data={"language": "en", "detect": "auto", "keyterms": ["Dhaka tote bag", "Woven coin purse"]},
+        files={"audio": ("a.wav", wav(1), "audio/wav")},
+    )
+    assert r.status_code == 200, r.text
+    assert online["transcribe"] == [None]
+    assert online["keyterms"] == [["Dhaka tote bag", "Woven coin purse"]]
+
+
+async def test_key_terms_are_only_a_hint(monkeypatch):
+    """Sent as ElevenLabs allows them; if it refuses them, it is heard without them."""
+    monkeypatch.setattr(get_settings(), "elevenlabs_api_key", "test-key")
+    sent = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode("utf-8", "ignore")
+        sent.append(body.count('name="keyterms"'))
+        if 'name="keyterms"' in body:
+            return httpx.Response(400, json={"detail": "bad"})
+        assert 'name="language_code"' not in body
+        return httpx.Response(200, json={"text": " two bags sold ", "language_code": "eng"})
+
+    monkeypatch.setattr(http, "transport", httpx.MockTransport(answer))
+    words = ["Dhaka tote bag", "dhaka TOTE bag", "a [b] {c}", "x", "one two three four five six"]
+    text = await elevenlabs.transcribe(b"RIFF", "a.wav", "audio/wav", None, words)
+    assert text == "two bags sold"
+    # Repeats, one-letter words dropped; brackets out; at most five words each.
+    assert sent == [3, 0]
+    assert elevenlabs._keyterms(words) == ["Dhaka tote bag", "a b c", "one two three four five"]
 
 
 async def test_a_failure_is_unavailable_not_an_error(client, owner, online, monkeypatch):

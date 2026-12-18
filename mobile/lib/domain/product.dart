@@ -128,3 +128,7 @@ num? roundQty(num? n) {
   final r = (n * 1000).round() / 1000;
   return r == r.roundToDouble() ? r.toInt() : r;
 }
+
+/// The selling price when only what the shop pays is known: the cost plus 25%, to the
+/// rupee (half a rupee up). The server does the same.
+int markedUp(int cost) => (cost * 1.25).round();

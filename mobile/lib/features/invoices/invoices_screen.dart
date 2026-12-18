@@ -591,10 +591,22 @@ class _SellScreenState extends State<SellScreen> {
     var misses = 0;
     String? before;
     var answer = first;
+    // Each question at most twice: then it is left for the screen, never asked on and on.
+    final asked = <String, int>{};
     try {
       while (mounted) {
         final question = _nextQuestion(choice);
         if (question == null) break;
+        if (answer == null && (asked[question] = (asked[question] ?? 0) + 1) > 2) {
+          if (!_paidSaid && _filled.isNotEmpty) {
+            // Not understood twice: cash, the usual, and the owner can change it.
+            setState(() => _paidSaid = true);
+            before = tr('I’ll keep it as cash. Change it on screen if it was eSewa.');
+            continue;
+          }
+          await _voice.say(tr('Fill in the rest on screen.'));
+          return;
+        }
         if (answer == null) {
           answer = await _voice.ask(before == null ? question : '$before $question');
           before = null;
@@ -652,7 +664,9 @@ class _SellScreenState extends State<SellScreen> {
         }
       }
       if (!mounted) return;
-      final reply = await _voice.ask('${_readBack()} ${tr('Say yes to save, or no to change it on screen.')}');
+      final reply = await _voice.ask(
+        '${before ?? ''} ${_readBack()} ${tr('Say yes to save, or no to change it on screen.')}'.trim(),
+      );
       if (!mounted || !_voiceRunning) return;
       final yes = reply == null ? null : SaleFromSpeech.yesNo(reply);
       if (yes == true) {

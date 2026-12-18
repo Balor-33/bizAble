@@ -439,6 +439,14 @@ class _ProductSheetState extends State<_ProductSheet> {
 
   num? get _stockValue => roundQty(num.tryParse(_stock.text.trim()));
 
+  /// The selling price: as typed, or with only the cost typed, the cost plus 25%.
+  int? get _sellAt {
+    final typed = int.tryParse(_price.text.trim());
+    if (typed != null) return typed;
+    final cost = int.tryParse(_cost.text.trim());
+    return cost == null ? null : markedUp(cost);
+  }
+
   String get _unitWord => _unit == 'pcs' ? tr('items') : tr(_unit);
 
   void _step(int by) {
@@ -449,7 +457,7 @@ class _ProductSheetState extends State<_ProductSheet> {
   void _save() {
     if (!_form.currentState!.validate()) return;
     final existing = widget.product;
-    final price = int.parse(_price.text.trim());
+    final price = _sellAt!;
     final cost = int.tryParse(_cost.text.trim());
     final stock = _tracksStock ? _stockValue! : 0;
     final low = _tracksStock ? roundQty(num.tryParse(_low.text.trim())) ?? 0 : 0;
@@ -538,12 +546,20 @@ class _ProductSheetState extends State<_ProductSheet> {
                     decoration: InputDecoration(
                       labelText: _unit == 'pcs' ? tr('Selling price each') : tr('Selling price per {unit}', {'unit': tr(_unit)}),
                       prefixText: 'रु ',
+                      // Left empty with a cost: the cost plus 25%, shown as it will be.
+                      hintText: _price.text.trim().isEmpty && _sellAt != null ? '$_sellAt' : null,
+                      helperText: _price.text.trim().isEmpty && _sellAt != null
+                          ? tr('Cost + 25%')
+                          : tr('Or leave empty: cost + 25%'),
+                      helperMaxLines: 2,
                     ),
                     keyboardType: TextInputType.number,
                     inputFormatters: [const LatinDigits(), FilteringTextInputFormatter.digitsOnly],
                     onChanged: (_) => setState(() {}),
-                    validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) <= 0
-                        ? tr('Enter a price above zero.')
+                    validator: (v) => (_sellAt ?? 0) <= 0
+                        ? (int.tryParse(_cost.text.trim()) == null && (v ?? '').trim().isEmpty
+                            ? tr('Enter a selling price, or a cost price.')
+                            : tr('Enter a price above zero.'))
                         : null,
                   ),
                 ),
@@ -565,7 +581,7 @@ class _ProductSheetState extends State<_ProductSheet> {
             ),
             Builder(
               builder: (context) {
-                final price = int.tryParse(_price.text.trim());
+                final price = _sellAt;
                 final cost = int.tryParse(_cost.text.trim());
                 if (price == null || cost == null) return const SizedBox.shrink();
                 final margin = price - cost;

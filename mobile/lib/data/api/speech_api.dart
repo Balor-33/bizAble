@@ -21,13 +21,18 @@ class ServerSpeech implements OnlineSpeech {
   }
 
   @override
-  Future<String> transcribe(Uint8List wav, String language) async {
+  Future<String> transcribe(Uint8List wav, String language, {List<String> words = const []}) async {
     final data = await api.upload(
       '/speech/transcribe',
       bytes: wav,
       field: 'audio',
       filename: 'speech.wav',
-      fields: {'language': language},
+      fields: {
+        'language': language,
+        // Either language, whatever the app is set to.
+        'detect': 'auto',
+        if (words.isNotEmpty) 'keyterms': words.take(60).join('\n'),
+      },
       timeout: const Duration(seconds: 12),
     );
     return '${(data as Map)['text'] ?? ''}';

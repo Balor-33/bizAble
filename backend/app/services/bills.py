@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..errors import AppError, validation
 from ..models import Business, DemoEvent, Invoice, InvoiceLine, Notification, Product
+from ..schemas.catalog import marked_up
 from ..schemas.invoices import AcceptIn, MatchOut
 from . import profit, stock
 from .audit import audit
@@ -108,7 +109,8 @@ async def accept(session: AsyncSession, business: Business, bill: Invoice, body:
                                f"You already have a product called {name}. Add the stock to it instead.")
             product = Product(
                 business_id=business.id, name=name,
-                price_paisa=item.price_paisa if item.price_paisa is not None else line.rate_paisa,
+                # The bill's rate is what the shop paid: sold at 25% above it unless told.
+                price_paisa=item.price_paisa if item.price_paisa is not None else marked_up(line.rate_paisa),
                 unit=item.unit or line.unit, tracks_stock=True, stock=Decimal(0),
                 low_stock_threshold=item.low_stock_threshold,
             )

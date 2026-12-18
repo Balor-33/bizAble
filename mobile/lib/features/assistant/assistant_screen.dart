@@ -316,7 +316,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
   };
 
   /// An answer from the assistant that isn't about the message (the mic, mostly).
-  /// [aloud]: in a spoken conversation, said even without Voice Assisted.
+  /// [aloud]: in a spoken conversation (said only with Voice Assisted or TalkBack; the
+  /// app waits for it before listening again).
   void _say(String text, {bool aloud = false}) {
     setState(() => _turns.add(_ReplyTurn(text)));
     if (aloud) {
@@ -724,7 +725,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               ? Padding(
                   // Clear of the floating nav bar, as the composer is.
                   padding: EdgeInsets.only(bottom: 12 + MediaQuery.paddingOf(context).bottom),
-                  child: VoiceBar(session: _session, language: app.language.label),
+                  child: VoiceBar(session: _session, language: app.language.label, showPrompt: false),
                 )
               : composer!,
           child: _Composer(

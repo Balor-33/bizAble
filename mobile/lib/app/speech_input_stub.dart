@@ -37,7 +37,7 @@ class UnsupportedSpeechBackend implements SpeechBackend {
   Future<void> discard(String path) async {}
 
   @override
-  Future<String> recognize(String path, String language) async => '';
+  Future<String> recognize(String path, String language, {bool detect = false}) async => '';
 
   @override
   Future<String?> keepAudio(Uint8List audio) async => null;
