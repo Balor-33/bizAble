@@ -31,6 +31,10 @@ class VoiceSession extends ChangeNotifier {
   VoiceStep get step => _step;
   int get seconds => _seconds;
 
+  /// What the app last asked, shown while it waits for the answer (not everyone hears it).
+  String? get prompt => _prompt;
+  String? _prompt;
+
   /// Why the last [listen] gave nothing.
   VoiceProblem? get problem => _problem;
   bool get active => _step != VoiceStep.idle;
@@ -45,8 +49,10 @@ class VoiceSession extends ChangeNotifier {
   /// Says [text] and waits until it has been said.
   Future<void> say(String text) async {
     _stopped = false;
+    _prompt = text;
     _to(VoiceStep.speaking);
-    await app.talk(text);
+    // A moment after speaking, so the mic doesn't catch the end of the app's own voice.
+    if (await app.talk(text)) await Future<void>.delayed(const Duration(milliseconds: 350));
     if (_step == VoiceStep.speaking) _to(VoiceStep.idle);
   }
 
@@ -120,6 +126,7 @@ class VoiceSession extends ChangeNotifier {
   /// Stops speaking and listening; the conversation ends.
   Future<void> stop() async {
     _stopped = true;
+    _prompt = null;
     _tick?.cancel();
     done();
     _to(VoiceStep.idle);

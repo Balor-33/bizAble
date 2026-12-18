@@ -1958,4 +1958,12 @@ const ne = <String, String>{
       'बोल्न छोडेपछि आफैँ रोकिन्छ। {seconds} से',
   'Stop':
       'रोक्नुहोस्',
+  'Cost + 25%':
+      'लागत + २५%',
+  'Or leave empty: cost + 25%':
+      'वा खाली छोड्नुहोस्: लागत + २५%',
+  'Enter a selling price, or a cost price.':
+      'बिक्री मूल्य वा लागत मूल्य लेख्नुहोस्।',
+  'I’ll keep it as cash. Change it on screen if it was eSewa.':
+      'नगद राखेँ। इसेवाबाट भएको हो भने स्क्रिनमा बदल्नुहोस्।',
 };

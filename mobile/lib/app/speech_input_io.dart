@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -60,7 +61,17 @@ class AndroidSpeechBackend implements SpeechBackend {
     final dir = await getTemporaryDirectory();
     final path = '${dir.path}/bizable_speech_${DateTime.now().millisecondsSinceEpoch}.wav';
     await _recorder.start(
-      const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+      // The phone's speech-recognition microphone setting, with its noise and echo
+      // reduction and level control: a shop is rarely quiet.
+      const RecordConfig(
+        encoder: AudioEncoder.wav,
+        sampleRate: 16000,
+        numChannels: 1,
+        autoGain: true,
+        echoCancel: true,
+        noiseSuppress: true,
+        androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.voiceRecognition),
+      ),
       path: path,
     );
     return true;
@@ -100,8 +111,21 @@ class AndroidSpeechBackend implements SpeechBackend {
   }
 
   @override
-  Future<String> recognize(String path, String language) async {
+  Future<String> recognize(String path, String language, {bool detect = false}) async {
     try {
+      if (detect) {
+        // The owner may speak Nepali with the app in English, or the other way round:
+        // Whisper (multilingual) tells which, then the model for that language is used.
+        final paths = _paths ?? (await installed() ? _paths! : null);
+        if (paths != null) {
+          final encoder = paths['whisperEncoder']!, decoder = paths['whisperDecoder']!;
+          try {
+            language = _spokenAs(await Isolate.run(() => _spoken(path, encoder, decoder)), language);
+          } catch (e) {
+            debugPrint('Could not tell the language, using the app\'s: $e');
+          }
+        }
+      }
       if (language == 'ne') {
         return await _channel.invokeMethod<String>('recognizeNepali', {'wavPath': path}) ?? '';
       }
@@ -113,6 +137,39 @@ class AndroidSpeechBackend implements SpeechBackend {
       // The recording was only needed to read it once.
       await discard(path);
     }
+  }
+}
+
+/// 'en' or 'ne' for what Whisper heard as [lang]. Nepali is often heard as Hindi or
+/// Marathi (the same script and many words), so those count as Nepali; anything else it
+/// could not have been, and the app's [fallback] language is kept.
+String _spokenAs(String lang, String fallback) {
+  if (lang == 'en') return 'en';
+  if (const {'ne', 'hi', 'mr', 'sa', 'bn', 'pa', 'gu', 'ur', 'bh', 'mai'}.contains(lang)) return 'ne';
+  return fallback;
+}
+
+/// The language spoken in the recording at [wavPath], as Whisper's code ('en', 'ne', 'hi').
+String _spoken(String wavPath, String encoder, String decoder) {
+  sherpa.initBindings();
+  final id = sherpa.SpokenLanguageIdentification(
+    sherpa.SpokenLanguageIdentificationConfig(
+      whisper: sherpa.SpokenLanguageIdentificationWhisperConfig(encoder: encoder, decoder: decoder),
+      numThreads: 2,
+    ),
+  );
+  try {
+    final wave = sherpa.readWave(wavPath);
+    if (wave.samples.isEmpty || wave.sampleRate <= 0) return '';
+    final stream = id.createStream();
+    try {
+      stream.acceptWaveform(samples: wave.samples, sampleRate: wave.sampleRate);
+      return id.compute(stream).lang;
+    } finally {
+      stream.free();
+    }
+  } finally {
+    id.free();
   }
 }
 

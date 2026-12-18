@@ -9,12 +9,15 @@ import 'widgets.dart';
 /// Where a spoken conversation is: the app speaking, listening (with Done), or working out
 /// what was said. Stop ends it; what was filled in stays on screen.
 class VoiceBar extends StatelessWidget {
-  const VoiceBar({super.key, required this.session, required this.language});
+  const VoiceBar({super.key, required this.session, required this.language, this.showPrompt = true});
 
   final VoiceSession session;
 
   /// The app's language, as its own name ("नेपाली").
   final String language;
+
+  /// Shows what the app asked. Off where the question is already on screen (the chat).
+  final bool showPrompt;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +66,12 @@ class VoiceBar extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // The question, for those who read it rather than hear it.
+                    if (showPrompt && session.prompt != null && step != VoiceStep.working)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(session.prompt!, style: TextStyle(color: p.text, fontSize: BizType.readable)),
+                      ),
                     Text(text, style: TextStyle(fontWeight: BizType.bold, color: p.text)),
                     if (listening)
                       ExcludeSemantics(

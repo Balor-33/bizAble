@@ -210,7 +210,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         _ => _readyStep(context),
                       },
                       SpeechSetupNote(input: app.speechInput),
-                      OnlineVoiceSwitch(appState: app, padding: const EdgeInsets.only(top: 8)),
+                      // Chosen once, with the language; Profile has it later.
+                      if (_step == 0) OnlineVoiceSwitch(appState: app, padding: const EdgeInsets.only(top: 8)),
                     ],
                   ),
                   Column(

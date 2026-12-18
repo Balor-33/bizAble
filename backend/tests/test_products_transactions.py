@@ -28,6 +28,18 @@ async def test_product_with_decimal_stock_and_history(client, owner):
     assert [n["type"] for n in notes["items"]] == ["low_stock"] and notes["unreadCount"] == 1
 
 
+async def test_without_a_selling_price_it_is_cost_plus_a_quarter(client, owner):
+    r = await client.post("/v1/products", headers=owner, json={"name": "Thermos", "costPricePaisa": 41000})
+    assert r.status_code == 201, r.text
+    # रु 410 + 25% = रु 512.50, to the rupee.
+    assert r.json()["pricePaisa"] == 51300 and r.json()["costPricePaisa"] == 41000
+    # A price said is kept; neither is refused.
+    r = await client.post("/v1/products", headers=owner, json={"name": "Cup", "pricePaisa": 9000, "costPricePaisa": 8000})
+    assert r.json()["pricePaisa"] == 9000
+    r = await client.post("/v1/products", headers=owner, json={"name": "Plate"})
+    assert r.status_code == 422
+
+
 async def test_duplicate_product_name(client, owner):
     await make_product(client, owner)
     r = await client.post("/v1/products", json={"name": "dhaka TOTE bag", "pricePaisa": 1}, headers=owner)

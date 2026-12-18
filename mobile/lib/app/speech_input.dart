@@ -70,8 +70,9 @@ abstract class SpeechBackend {
   Future<void> discard(String path);
 
   /// The words in the recording at [path], in [language] ('ne' or 'en'), by the phone's
-  /// own models. Deletes the recording.
-  Future<String> recognize(String path, String language);
+  /// own models. With [detect], the phone first tells which of the two was spoken
+  /// ([language] is then only the fallback). Deletes the recording.
+  Future<String> recognize(String path, String language, {bool detect = false});
 
   /// Saves [audio] (an MP3 of the ElevenLabs voice) where the phone can play it; its path.
   Future<String?> keepAudio(Uint8List audio);
@@ -82,7 +83,9 @@ abstract class OnlineSpeech {
   /// The server has ElevenLabs set up.
   Future<bool> available();
 
-  Future<String> transcribe(Uint8List wav, String language);
+  /// The words in [wav]. [language] is the app's; the owner may speak the other one, so
+  /// it is worked out from the speech. [words]: the shop's product names, to hear right.
+  Future<String> transcribe(Uint8List wav, String language, {List<String> words = const []});
 
   /// An MP3 of [text] in the ElevenLabs voice.
   Future<Uint8List> speak(String text);
@@ -200,21 +203,33 @@ class SpeechInput extends ChangeNotifier {
 
   /// Completes when the owner has spoken and then stopped for a moment, or said nothing at
   /// all for [silence]. Never completes where loudness can't be measured.
+  ///
+  /// Measured against the room: a busy shop's background is louder than a quiet one's, so
+  /// speech is what rises well above that, and quiet is a return to it. Any sound in
+  /// between keeps listening, so a pause inside a price ("एक हजार ... पाँच सय") is not
+  /// taken as the end.
   Future<void> quiet({Duration silence = const Duration(seconds: 7)}) {
     final done = Completer<void>();
     final started = DateTime.now();
     var spoke = false;
     DateTime? hush;
+    double? room;
     late final StreamSubscription<double> sub;
     sub = _backend.levels().listen((db) {
       final now = DateTime.now();
-      if (db > -38) {
+      // The room's level: follows quieter sound at once, and louder sound that isn't
+      // speech only slowly (a fan switched on); never the owner's voice.
+      final loud = room != null && db > (room! + 12).clamp(-52.0, -20.0);
+      final r = room = room == null || db < room! ? db : (loud ? room! : room! + (db - room!) * 0.03);
+      if (loud) {
         spoke = true;
         hush = null;
-      } else if (db < -45) {
+      } else if (db < r + 6) {
         hush ??= now;
+      } else {
+        hush = null;
       }
-      final stopped = spoke && hush != null && now.difference(hush!) > const Duration(milliseconds: 1300);
+      final stopped = spoke && hush != null && now.difference(hush!) > const Duration(milliseconds: 1500);
       final nothing = !spoke && now.difference(started) > silence;
       if ((stopped || nothing || !_listening) && !done.isCompleted) {
         done.complete();
@@ -224,7 +239,11 @@ class SpeechInput extends ChangeNotifier {
     return done.future;
   }
 
-  /// Stops listening and works out what was said, in [language] ('ne' or 'en'): by
+  /// The shop's product names, sent to ElevenLabs so it hears them right.
+  List<String> Function()? words;
+
+  /// Stops listening and works out what was said, in Nepali or English whichever the app's
+  /// [language] ('ne' or 'en' is only the first guess): by
   /// ElevenLabs when online voice is on, else (or if that fails) by the phone's models.
   /// Null if nothing could be heard.
   Future<Heard?> finish(String language) async {
@@ -237,7 +256,7 @@ class SpeechInput extends ChangeNotifier {
       try {
         final wav = await _backend.read(path);
         if (wav != null) {
-          final said = (await online!.transcribe(wav, language)).trim();
+          final said = (await online!.transcribe(wav, language, words: words?.call() ?? const [])).trim();
           await _backend.discard(path);
           return Heard(said, toBizAbleCommand(said), online: true);
         }
@@ -250,7 +269,7 @@ class SpeechInput extends ChangeNotifier {
       await _backend.discard(path);
       throw StateError('Voice input is still being set up on this phone.');
     }
-    final said = (await _backend.recognize(path, language)).trim();
+    final said = (await _backend.recognize(path, language, detect: true)).trim();
     return Heard(said, toBizAbleCommand(said));
   }
 

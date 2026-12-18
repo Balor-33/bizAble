@@ -5,9 +5,16 @@ from pydantic import Field, model_validator
 from .common import CamelModel, NonNegativeQty, OutModel, Qty, Unit
 
 
+def marked_up(cost_paisa: int) -> int:
+    """The selling price when only the cost is known: cost plus 25%, to the rupee (half
+    a rupee up, as the app shows it)."""
+    return (cost_paisa * 125 + 5000) // 10000 * 100
+
+
 class ProductIn(CamelModel):
     name: str = Field(min_length=1, max_length=120)
-    price_paisa: int = Field(ge=0)               # selling price per unit
+    # Selling price per unit; left out with a cost price, it is the cost plus 25%.
+    price_paisa: int | None = Field(default=None, ge=0)
     cost_price_paisa: int | None = Field(default=None, ge=0)   # what the shop pays per unit
     unit: Unit = "pcs"
     tracks_stock: bool = True
@@ -19,6 +26,10 @@ class ProductIn(CamelModel):
     def _service(self):
         if not self.tracks_stock and (self.stock or self.low_stock_threshold):
             raise ValueError("A product that does not track stock has no stock or threshold")
+        if self.price_paisa is None:
+            if self.cost_price_paisa is None:
+                raise ValueError("Give a selling price, or a cost price to sell at 25% above it")
+            self.price_paisa = marked_up(self.cost_price_paisa)
         return self
 
 

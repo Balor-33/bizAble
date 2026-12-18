@@ -222,7 +222,7 @@ class AssistantBrain {
                   {'stock': p.stockLabel, 'name': p.name, 'amount': p.amountLabel(quantity)}),
         );
       }
-      final each = _unitPrice(money, quantity) ?? p.price;
+      final each = _unitPrice(money, quantity, p.price, text) ?? p.price;
       return DraftReply(TransactionDraft(
         type: TransactionType.sale,
         description: '${p.amountLabel(quantity)} × ${p.name}',
@@ -244,7 +244,7 @@ class AssistantBrain {
         return TextReply(tr('How much {name} did you buy? Say it in {unit}, such as “{example}”.',
             {'name': p.name, 'unit': tr(p.unit), 'example': 'bought 10 ${p.unit} ${p.name} for 1200'}), asks: true);
       }
-      final each = _unitPrice(money, quantity) ?? p.costPrice;
+      final each = _unitPrice(money, quantity, p.costPrice, text) ?? p.costPrice;
       if (each == null) {
         return TextReply(tr('What did you pay for the {amount} of {name}? Say it like “{example}”.', {
           'amount': p.amountLabel(quantity),
@@ -392,7 +392,7 @@ class AssistantBrain {
                 : tr('Only {stock} of {name} in stock.', {'stock': p.amountLabel(p.stock - already), 'name': p.name}));
       }
       selling[p.id] = already + quantity;
-      final each = _unitPrice(money, quantity) ?? p.price;
+      final each = _unitPrice(money, quantity, p.price, part) ?? p.price;
       return ItemCheck(part,
           draft: TransactionDraft(
             type: TransactionType.sale,
@@ -411,7 +411,7 @@ class AssistantBrain {
     if (quantity == null) {
       return ItemCheck(part, problem: tr('Say how much {name} you bought, in {unit}.', {'name': p.name, 'unit': tr(p.unit)}));
     }
-    final each = _unitPrice(money, quantity) ?? p.costPrice;
+    final each = _unitPrice(money, quantity, p.costPrice, part) ?? p.costPrice;
     if (each == null) {
       return ItemCheck(part, problem: tr('Say what you paid for the {name}.', {'name': p.name}));
     }
@@ -591,10 +591,7 @@ class AssistantBrain {
           if (pair.length >= 5 && (words.contains(pair) || stems.contains(_stem(pair)))) score += pair.length * 2;
         }
       }
-      if (score > 0) {
-        final at = text.indexOf(name.split(' ').first);
-        scored.add((p, at < 0 ? text.length : at, score));
-      }
+      if (score > 0) scored.add((p, _whereSaid(text, name), score));
     }
     if (scored.isEmpty) return const [];
     final top = scored.map((m) => m.$3).reduce((a, b) => a > b ? a : b);
@@ -649,6 +646,25 @@ class AssistantBrain {
   };
 
   /// "2.5 kg", "500 g", "3": the amount that is not a price.
+  /// Where in [text] the product [name] is said: its first word that matches, as said
+  /// ("jhola" for Dhaka tote bag), so numbers can be told apart as before or after it.
+  int _whereSaid(String text, String name) {
+    final exact = text.indexOf(name);
+    if (exact >= 0) return exact;
+    final compact = name.replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final parts = name.split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3).map(_stem).toSet();
+    for (final m in RegExp(r'[a-z0-9]+').allMatches(text)) {
+      final w = _stem(_nepali[m.group(0)!] ?? m.group(0)!);
+      if (RegExp(r'^\d').hasMatch(w)) continue;
+      if (parts.contains(w) ||
+          parts.any((x) => x.length >= 5 && _nearly(w, x)) ||
+          (w.length >= 4 && compact.startsWith(w))) {
+        return m.start;
+      }
+    }
+    return text.length;
+  }
+
   (num, String?)? _amount(String text, int? productAt) {
     final re = RegExp(r'(?<![\w.])(\d+(?:\.\d+)?)\s*([a-z]+\.?)?');
     (num, String?)? beforeName;
@@ -668,8 +684,8 @@ class AssistantBrain {
   static bool _isMoney(String text, int start, int end) {
     final before = text.substring(0, start);
     final after = text.substring(end);
-    return RegExp(r'(for|at|@|rs\.?|npr|रु|price|rate|of rs|on)\s*$').hasMatch(before) ||
-        RegExp(r'^\s*(rs|rupees?|rupaiy?a+|each|per|ko dar|ma\b|ko\b)').hasMatch(after);
+    return RegExp(r'(for|at|@|rs\.?|npr|रु|price|rate|of rs|on|per(\s+[a-z]+)?|jamma|total)\s*$').hasMatch(before) ||
+        RegExp(r'^\s*(rs|rupees?|rupaiy?a+|each|per|ko dar|dar\b|ma\b|ko\b|/-)').hasMatch(after);
   }
 
   /// The money in the message: the amount, and whether it is per unit.
@@ -679,16 +695,34 @@ class AssistantBrain {
       if (!_isMoney(text, m.start, m.end)) continue;
       final after = text.substring(m.end);
       final before = text.substring(0, m.start);
-      final each = RegExp(r'^\s*(rs|rupees?|rupaiy?a+)?\s*(each|per|a piece|ko dar)').hasMatch(after) ||
-          RegExp(r'(at|@|rate)\s*(rs\.?)?\s*$').hasMatch(before);
+      final each = RegExp(r'^\s*(rs|rupees?|rupaiy?a+)?\s*(each|per|a piece|ko dar|dar\b)').hasMatch(after) ||
+          RegExp(r'(at|@|rate|per(\s+[a-z]+)?|each)\s*(rs\.?)?\s*$').hasMatch(before);
       return (num.parse(m.group(1)!), each);
+    }
+    // "1 jhola 800": a number before the product is how many, and one after it the money.
+    if (productAt != null && productAt < text.length) {
+      final nums = re.allMatches(text).toList();
+      final after = [
+        for (final m in nums)
+          if (m.start > productAt && _unitWords[RegExp(r'^\s*([a-z]+)').firstMatch(text.substring(m.end))?.group(1) ?? ''] == null) m,
+      ];
+      if (nums.any((m) => m.start < productAt) && after.length == 1) return (num.parse(after.single.group(1)!), false);
     }
     return null;
   }
 
-  static int? _unitPrice((num, bool)? money, num quantity) {
+  /// The price of one, from [money] said for [quantity]. "2 purses 600" can mean 600 for
+  /// both or 600 each: it is the one nearer the product's usual price [usual], unless the
+  /// owner said it was the total ("jamma", "total").
+  int? _unitPrice((num, bool)? money, num quantity, num? usual, String text) {
     if (money == null) return null;
-    return money.$2 ? money.$1.round() : (money.$1 / quantity).round();
+    if (money.$2 || quantity <= 0) return money.$1.round();
+    final split = money.$1 / quantity;
+    final saidTotal = _has(text, ['jamma', 'total', 'altogether', 'in all', 'sabai', 'in total']);
+    if (!saidTotal && usual != null && usual > 0 && quantity > 1 && (money.$1 - usual).abs() < (split - usual).abs()) {
+      return money.$1.round();
+    }
+    return split.round();
   }
 
   /// [amount] in [unit]; grams become kilograms and so on. Null if it cannot be.

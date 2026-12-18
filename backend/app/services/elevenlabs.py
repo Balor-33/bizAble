@@ -3,6 +3,7 @@ API key never reaches a phone. Any failure is SpeechUnavailable: the app then us
 on-phone models, so a slow or missing ElevenLabs never stops the owner."""
 
 import logging
+import re
 from collections import OrderedDict
 
 import httpx
@@ -27,27 +28,61 @@ def configured() -> bool:
     return bool(get_settings().elevenlabs_api_key)
 
 
-async def transcribe(audio: bytes, filename: str, content_type: str, language: str) -> str:
+# Words the shop says that a speech model would not know (its product names), at most
+# this many; past 100 ElevenLabs bills each request as at least 20 seconds.
+MAX_KEYTERMS = 60
+
+
+async def transcribe(
+    audio: bytes, filename: str, content_type: str, language: str | None, keyterms: list[str] | None = None
+) -> str:
+    """The words in [audio]. [language] "ne" or "en", or None to let ElevenLabs tell which
+    (an owner may speak Nepali with the app in English, or the other way round)."""
     settings = get_settings()
     if not settings.elevenlabs_api_key:
         raise SpeechUnavailable("no key")
-    data = {"model_id": settings.elevenlabs_stt_model, "tag_audio_events": "false"}
+    data: dict[str, str | list[str]] = {"model_id": settings.elevenlabs_stt_model, "tag_audio_events": "false"}
     if language in LANGUAGES:
         data["language_code"] = LANGUAGES[language]
-    try:
+    terms = _keyterms(keyterms or [])
+    if terms:
+        data["keyterms"] = terms
+
+    async def send(fields: dict) -> httpx.Response:
         async with http.client(timeout=TIMEOUT) as client:
-            r = await client.post(
+            return await client.post(
                 f"{BASE}/speech-to-text",
                 headers={"xi-api-key": settings.elevenlabs_api_key},
-                data=data,
+                data=fields,
                 files={"file": (filename, audio, content_type)},
             )
+
+    try:
+        r = await send(data)
+        if r.status_code in (400, 422) and terms:
+            # The words are only a hint: if they are refused, hear it without them.
+            log.warning("ElevenLabs refused the key terms (%s); trying without them", r.status_code)
+            r = await send({k: v for k, v in data.items() if k != "keyterms"})
     except httpx.HTTPError as e:
         raise SpeechUnavailable(type(e).__name__) from e
     if r.status_code != 200:
         log.warning("ElevenLabs speech to text answered %s", r.status_code)
         raise SpeechUnavailable(f"status {r.status_code}")
     return str(r.json().get("text") or "").strip()
+
+
+def _keyterms(words: list[str]) -> list[str]:
+    """Product names fit to ElevenLabs' rules: up to 50 characters and 5 words, none of
+    < > { } [ ] \\, no repeats."""
+    out: list[str] = []
+    for w in words:
+        w = re.sub(r"[<>{}\[\]\\]", " ", w)
+        w = " ".join(w.split()[:5])[:50].strip()
+        if len(w) >= 2 and w.lower() not in (o.lower() for o in out):
+            out.append(w)
+        if len(out) >= MAX_KEYTERMS:
+            break
+    return out
 
 
 # The app's questions are a small fixed set ("What is the customer's mobile number?"), so

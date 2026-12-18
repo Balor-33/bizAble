@@ -46,6 +46,7 @@ async def test_demo_run(client, owner, dealers, fake_esewa):
         {"description": "Jeera masino rice", "quantity": "2", "unit": "dozen", "ratePaisa": 50000},
         {"description": "Mustard oil", "quantity": "5", "unit": "l", "ratePaisa": 32000},
         {"description": "Delivery", "quantity": "1", "unit": "job", "ratePaisa": 10000},
+        {"description": "Soap", "quantity": "10", "unit": "pcs", "ratePaisa": 4500},
     ])
     assert bill["number"] == "RT-0002"
     lines = (await client.get(f"/v1/bills/{bill['id']}", headers=owner)).json()["lines"]
@@ -54,6 +55,8 @@ async def test_demo_run(client, owner, dealers, fake_esewa):
         {"lineId": lines[1]["id"], "action": "create_product", "name": "Mustard oil", "pricePaisa": 35000,
          "lowStockThreshold": "2"},
         {"lineId": lines[2]["id"], "action": "no_stock"},
+        # No selling price given: रु 45 paid, sold at रु 56 (25% above, to the rupee).
+        {"lineId": lines[3]["id"], "action": "create_product", "name": "Soap"},
     ], "payNow": False}
     r = await client.post(f"/v1/bills/{bill['id']}/accept", json=accept, headers=owner)
     assert r.status_code == 200, r.text
@@ -61,6 +64,8 @@ async def test_demo_run(client, owner, dealers, fake_esewa):
     assert (await client.get(f"/v1/products/{rice['id']}", headers=owner)).json()["stock"] == "26"
     oil = next(p for p in (await client.get("/v1/products", headers=owner)).json() if p["name"] == "Mustard oil")
     assert oil["stock"] == "5" and oil["unit"] == "l" and oil["pricePaisa"] == 35000
+    soap = next(p for p in (await client.get("/v1/products", headers=owner)).json() if p["name"] == "Soap")
+    assert soap["pricePaisa"] == 5600 and soap["stock"] == "10"
     assert (await client.post(f"/v1/bills/{bill['id']}/accept", json=accept, headers=owner)).status_code == 409
 
     # 4. Pay later: Home shows it under "To pay". Then pay by the dealer's QR.

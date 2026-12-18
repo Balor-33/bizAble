@@ -76,7 +76,8 @@ class AppState extends ChangeNotifier {
     if (b != null && b.demo == null) {
       this.speechInput
         ..online = ServerSpeech(b.api)
-        ..allowOnline = () => _onlineVoice && _user != null && !_needsBusiness && !_offline;
+        ..allowOnline = (() => _onlineVoice && _user != null && !_needsBusiness && !_offline)
+        ..words = () => [for (final p in products) p.name];
     }
   }
 
@@ -304,8 +305,10 @@ class AppState extends ChangeNotifier {
   /// Says [text] to the owner and waits until it has been said, before the app listens
   /// for the answer: in the ElevenLabs voice when online voice is on, else in the phone's
   /// voice. With TalkBack on, TalkBack says it instead (a second voice would talk over it),
-  /// and this waits about as long as that takes.
-  Future<void> talk(String text) async {
+  /// and this waits about as long as that takes. Only for owners who chose Voice Assisted
+  /// (or use TalkBack): for everyone else the words are on screen and nothing is said.
+  /// True if something was said.
+  Future<bool> talk(String text) async {
     await speech.stop();
     final screenReader =
         WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
@@ -313,11 +316,14 @@ class AppState extends ChangeNotifier {
       await announceToScreenReader(text, language: _language.code);
       final ms = (900 + text.length * (_language == AppLanguage.nepali ? 95 : 70) / _speechRate).round();
       await Future<void>.delayed(Duration(milliseconds: ms.clamp(1200, 15000)));
-      return;
+      return true;
     }
+    if (!_voice) return false;
     final file = await speechInput.voiceFile(text);
-    if (file != null && await speech.playAndWait(file)) return;
-    await speech.speakAndWait(text, rate: _speechRate, language: _language.code);
+    if (file == null || !await speech.playAndWait(file)) {
+      await speech.speakAndWait(text, rate: _speechRate, language: _language.code);
+    }
+    return true;
   }
 
   // ---- Account ----
