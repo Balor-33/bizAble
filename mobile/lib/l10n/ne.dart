@@ -1760,4 +1760,202 @@ const ne = <String, String>{
       'थप सेटिङहरू',
   'Changes apply straight away':
       'परिवर्तन तुरुन्तै लागू हुन्छ',
+  'To match your phone\'s settings, BizAble turned on {names}. You can change this in the next step.':
+      'तपाईंको फोनको सेटिङअनुसार BizAble ले {names} खोलेको छ। अर्को चरणमा यो बदल्न सक्नुहुन्छ।',
+  'Turned on to match your phone\'s settings: {names}.':
+      'तपाईंको फोनको सेटिङअनुसार खोलिएको: {names}।',
+  'Your phone\'s speech engine':
+      'तपाईंको फोनको बोल्ने इन्जिन',
+  'Add the Nepali voice':
+      'नेपाली आवाज थप्नुहोस्',
+  'Your phone can speak Nepali, but its Nepali voice isn\'t downloaded yet. Until it is, TalkBack and read-aloud will mispronounce Nepali.':
+      'तपाईंको फोनले नेपाली बोल्न सक्छ, तर यसको नेपाली आवाज अझै डाउनलोड भएको छैन। नभएसम्म TalkBack र पढेर सुनाउने सुविधाले नेपाली गलत उच्चारण गर्छन्।',
+  'Download the Nepali voice':
+      'नेपाली आवाज डाउनलोड गर्नुहोस्',
+  'Choose a speech engine with Nepali':
+      'नेपाली भएको बोल्ने इन्जिन छान्नुहोस्',
+  '{engine} has no Nepali voice. In speech settings, choose Speech Services by Google as the preferred engine, then come back here.':
+      '{engine} मा नेपाली आवाज छैन। बोल्ने सेटिङमा Speech Services by Google लाई मुख्य इन्जिन छान्नुहोस्, अनि यहाँ फर्कनुहोस्।',
+  'Open speech settings':
+      'बोल्ने सेटिङ खोल्नुहोस्',
+  'Get a speech engine with Nepali':
+      'नेपाली भएको बोल्ने इन्जिन लिनुहोस्',
+  '{engine} has no Nepali voice. Install Google\'s speech engine, which has one, then choose it in speech settings.':
+      '{engine} मा नेपाली आवाज छैन। नेपाली भएको Google को बोल्ने इन्जिन इन्स्टल गर्नुहोस्, अनि बोल्ने सेटिङमा त्यसलाई छान्नुहोस्।',
+  'Get Google\'s speech engine':
+      'Google को बोल्ने इन्जिन लिनुहोस्',
+  'The Nepali voice is ready':
+      'नेपाली आवाज तयार छ',
+  'TalkBack and read-aloud will now speak Nepali.':
+      'अब TalkBack र पढेर सुनाउने सुविधाले नेपाली बोल्छन्।',
+  'That screen could not be opened. Open Android Settings, then Accessibility, then Text-to-speech output.':
+      'त्यो स्क्रिन खुल्न सकेन। Android को Settings, अनि Accessibility, अनि Text-to-speech output खोल्नुहोस्।',
+  'Voice input could not be set up on this phone. Trying again now; you can type meanwhile.':
+      'यो फोनमा बोलेर लेख्ने सुविधा तयार हुन सकेन। फेरि प्रयास गर्दैछु; त्यतिन्जेल टाइप गर्न सक्नुहुन्छ।',
+  'Voice input is still being set up on this phone ({percent}%). Try again in a moment, or type.':
+      'यो फोनमा बोलेर लेख्ने सुविधा अझै तयार हुँदैछ ({percent}%)। केही बेरमा फेरि प्रयास गर्नुहोस्, वा टाइप गर्नुहोस्।',
+  'Listening in {language}. Speak, then double-tap Done.':
+      '{language}मा सुन्दैछु। बोल्नुहोस्, अनि सकियोमा दुई पटक ट्याप गर्नुहोस्।',
+  'BizAble needs the microphone to hear you. Allow it in your phone’s settings, or type instead.':
+      'तपाईंलाई सुन्न BizAble लाई माइक्रोफोन चाहिन्छ। फोनको सेटिङमा अनुमति दिनुहोस्, वा टाइप गर्नुहोस्।',
+  'Voice input stopped working on this phone. Please type instead.':
+      'यो फोनमा बोलेर लेख्ने सुविधाले काम गर्न छोड्यो। कृपया टाइप गर्नुहोस्।',
+  'I didn’t catch that. Try again a little closer to the phone, or type it.':
+      'मैले बुझिनँ। फोनको अलि नजिकबाट फेरि भन्नुहोस्, वा टाइप गर्नुहोस्।',
+  '{count} records saved.':
+      '{count} वटा विवरण सेभ भयो।',
+  'Please check these {count} items: {list}. Total {total} rupees.':
+      'कृपया यी {count} वटा सामान जाँच्नुहोस्: {list}। जम्मा {total} रुपैयाँ।',
+  'Not added: {what}':
+      'थपिएन: {what}',
+  '{count} of the items were saved. The rest were not; try them again.':
+      '{count} वटा सामान सेभ भयो। बाँकी भएन; फेरि प्रयास गर्नुहोस्।',
+  '{count} records saved on this phone. They will be sent when you are back online.':
+      '{count} वटा विवरण यो फोनमा सेभ भयो। इन्टरनेट फर्केपछि पठाइनेछ।',
+  'Speak to the assistant':
+      'सहायकसँग बोल्नुहोस्',
+  'Working out what you said…':
+      'तपाईंले भनेको बुझ्दैछु…',
+  'Listening in {language}…':
+      '{language}मा सुन्दैछु…',
+  'Say what you sold or bought, then tap Done. {seconds} s':
+      'के बेच्नुभयो वा किन्नुभयो भन्नुहोस्, अनि सकियो थिच्नुहोस्। {seconds} सेकेन्ड',
+  'I couldn’t record any of these. Fix them and say it again:':
+      'यीमध्ये कुनै पनि राख्न सकिनँ। मिलाएर फेरि भन्नुहोस्:',
+  'Please check these {count} items.':
+      'कृपया यी {count} वटा सामान जाँच्नुहोस्।',
+  'I can record {count} of these. The others need fixing first.':
+      'यीमध्ये {count} वटा राख्न सक्छु। अरूलाई पहिले मिलाउनुपर्छ।',
+  'Read these items aloud':
+      'यी सामान पढेर सुनाउनुहोस्',
+  '{count} records saved':
+      '{count} वटा विवरण सेभ भयो',
+  'Sale of {count} items':
+      '{count} वटा सामानको बिक्री',
+  '{count} purchases and expenses':
+      '{count} वटा खरिद र खर्च',
+  'Edit {what}':
+      '{what} सच्याउनुहोस्',
+  'Paid by {method}':
+      '{method} बाट भुक्तानी',
+  'Record 1 item':
+      '१ वटा सामान राख्नुहोस्',
+  'Record {count} items':
+      '{count} वटा सामान राख्नुहोस्',
+  'I can’t help with that.':
+      'म त्यसमा मद्दत गर्न सक्दिनँ।',
+  'I can’t delete or undo records. Open Sales & Purchases, tap the record, and change it there.':
+      'म विवरण मेटाउन वा फिर्ता गर्न सक्दिनँ। बिक्री र खरिद खोल्नुहोस्, विवरणमा ट्याप गर्नुहोस्, र त्यहीँ बदल्नुहोस्।',
+  'I can’t change saved records or prices. Change a record in Sales & Purchases, and a price in Inventory.':
+      'म सेभ भएका विवरण वा मूल्य बदल्न सक्दिनँ। विवरण बिक्री र खरिदमा, मूल्य सामानमा बदल्नुहोस्।',
+  'I can’t add products. Add them in Inventory with the Add button.':
+      'म सामान थप्न सक्दिनँ। सामानमा थप्नुहोस् बटनबाट थप्नुहोस्।',
+  'I can’t send messages. Send invoices from Invoices, and reminders from Who owes you.':
+      'म सन्देश पठाउन सक्दिनँ। बिल बिजकहरूबाट, र सम्झना उधारोबाट पठाउनुहोस्।',
+  'I can’t record a sale on credit. Use Sell on Home and choose eSewa: the customer gets an invoice to pay later.':
+      'म उधारो बिक्री राख्न सक्दिनँ। गृहपृष्ठको बेच्नुहोस् प्रयोग गरी eSewa छान्नुहोस्: ग्राहकले पछि तिर्न बिल पाउँछन्।',
+  'I can’t look up who owes you yet. Open Profile, then Who owes you.':
+      'कसले तिर्न बाँकी छ भनेर म अझै हेर्न सक्दिनँ। प्रोफाइल, अनि उधारो खोल्नुहोस्।',
+  'To pay a dealer, open Profile, then Bills from dealers, so their bill is marked paid.':
+      'डिलरलाई तिर्न प्रोफाइल, अनि डिलरका बिलहरू खोल्नुहोस्, ताकि उनको बिल तिरिएको देखियोस्।',
+  'I can’t make invoices for a customer. Use Sell on Home, and choose eSewa to send them one.':
+      'म ग्राहकका लागि बिल बनाउन सक्दिनँ। गृहपृष्ठको बेच्नुहोस् प्रयोग गर्नुहोस्, र बिल पठाउन eSewa छान्नुहोस्।',
+  'I can’t help with taxes, loans or bank transfers. I only record sales, purchases and expenses, and answer questions about your stock and money.':
+      'म कर, ऋण वा बैंक ट्रान्सफरमा मद्दत गर्न सक्दिनँ। म बिक्री, खरिद र खर्च मात्र राख्छु, र तपाईंको सामान र पैसाबारे प्रश्नको जवाफ दिन्छु।',
+  'You said {said} for everything, but the prices add up to {sum}. If a price was different, change it with Edit.':
+      'तपाईंले सबैको {said} भन्नुभयो, तर मूल्य जोड्दा {sum} हुन्छ। कुनै मूल्य फरक थियो भने सच्याउनुहोस् थिचेर मिलाउनुहोस्।',
+  'Say sales and purchases separately.':
+      'बिक्री र खरिद छुट्टाछुट्टै भन्नुहोस्।',
+  '“{name}” could be {list}. Say which one.':
+      '“{name}” {list} हुन सक्छ। कुन हो भन्नुहोस्।',
+  ' or ':
+      ' वा ',
+  'Say how much was spent on {what}.':
+      '{what} मा कति खर्च भयो भन्नुहोस्।',
+  'Say what the {amount} was for.':
+      '{amount} केका लागि थियो भन्नुहोस्।',
+  '“{name}” is not in your inventory.':
+      '“{name}” तपाईंको सामानमा छैन।',
+  '{name} is counted in {unit}.':
+      '{name} {unit} मा गनिन्छ।',
+  'No {name} left in stock.':
+      '{name} स्टकमा बाँकी छैन।',
+  'Only {stock} of {name} in stock.':
+      '{name} स्टकमा {stock} मात्र छ।',
+  'Say how much {name} you bought, in {unit}.':
+      'कति {name} किन्नुभयो, {unit} मा भन्नुहोस्।',
+  'Say what you paid for the {name}.':
+      '{name} का लागि कति तिर्नुभयो भन्नुहोस्।',
+  'Voice input is ready. In the Assistant, tap the mic and speak in the app’s language.':
+      'बोलेर लेख्ने सुविधा तयार छ। सहायकमा माइकमा ट्याप गरी एपको भाषामा बोल्नुहोस्।',
+  'Voice input could not be set up on this phone. You can still type.':
+      'यो फोनमा बोलेर लेख्ने सुविधा तयार हुन सकेन। तपाईं अझै टाइप गर्न सक्नुहुन्छ।',
+  'Setting up voice input on this phone: {percent}%. You can keep going.':
+      'यो फोनमा बोलेर लेख्ने सुविधा तयार हुँदैछ: {percent}%। तपाईं अगाडि बढ्न सक्नुहुन्छ।',
+  'Invoices need Google sign-in and a connection. You can record the sale here instead.':
+      'बिजकका लागि Google साइन-इन र इन्टरनेट चाहिन्छ। यहाँ बिक्री मात्र दर्ता गर्न सक्नुहुन्छ।',
+  'Opening Sell to make the bill. I’ll ask for anything missing.':
+      'बिल बनाउन बेच्नुहोस् खोल्दैछु। नपुगेको कुरा म सोध्छु।',
+  'I didn’t get which one. Tap it above.':
+      'कुन हो बुझिनँ। माथि त्यसमा ट्याप गर्नुहोस्।',
+  'Say yes to save, or no.':
+      'सेभ गर्न “हो” भन्नुहोस्, नत्र “होइन”।',
+  'Okay, not saved. You can edit it or cancel it above.':
+      'ठीक छ, सेभ गरिएन। माथि सच्याउन वा रद्द गर्न सक्नुहुन्छ।',
+  'I didn’t hear yes or no. Tap Confirm above to save it.':
+      '“हो” वा “होइन” सुनिनँ। सेभ गर्न माथि पक्का गर्नुहोस् थिच्नुहोस्।',
+  'What did you sell? Say each item and how many.':
+      'के बेच्नुभयो? हरेक सामान र कति वटा भन्नुहोस्।',
+  'Is it paid in cash, or by eSewa?':
+      'नगदमा तिर्नुभयो कि eSewa बाट?',
+  'What is the customer’s name?':
+      'ग्राहकको नाम के हो?',
+  'What is the customer’s mobile number?':
+      'ग्राहकको मोबाइल नम्बर कति हो?',
+  '{total} rupees':
+      '{total} रुपैयाँ',
+  'paid in cash':
+      'नगदमा तिरिएको',
+  'by eSewa, sent to {name} at {phone}':
+      'eSewa बाट, {name} लाई {phone} मा पठाइने',
+  'Fill in the rest on screen.':
+      'बाँकी स्क्रिनमा भर्नुहोस्।',
+  'Please say cash or eSewa.':
+      'कृपया नगद वा eSewa भन्नुहोस्।',
+  'I didn’t get the name.':
+      'नाम बुझिनँ।',
+  'I need the 10-digit mobile number, starting with 98 or 97.':
+      '९८ वा ९७ बाट सुरु हुने १० अङ्कको मोबाइल नम्बर चाहिन्छ।',
+  'Say yes to save, or no to change it on screen.':
+      'सेभ गर्न “हो” भन्नुहोस्, स्क्रिनमा बदल्न “होइन”।',
+  'Something needs fixing first. It is marked on screen.':
+      'पहिले केही मिलाउनुपर्छ। स्क्रिनमा देखाइएको छ।',
+  'Okay. Change it on screen, then tap the button below to save.':
+      'ठीक छ। स्क्रिनमा मिलाउनुहोस्, अनि सेभ गर्न तलको बटन थिच्नुहोस्।',
+  'I’ll leave it on screen. Check it, then tap the button below to save.':
+      'स्क्रिनमै राखिदिएँ। जाँचेर सेभ गर्न तलको बटन थिच्नुहोस्।',
+  'Stop voice':
+      'आवाज रोक्नुहोस्',
+  'Fill by voice':
+      'बोलेर भर्नुहोस्',
+  'Say what you sold. BizAble asks for anything missing, reads it back, and saves when you say yes.':
+      'के बेच्नुभयो भन्नुहोस्। नपुगेको कुरा BizAble ले सोध्छ, पढेर सुनाउँछ, र “हो” भनेपछि सेभ गर्छ।',
+  'Say what you sold, from your inventory.':
+      'सामानमा भएको के बेच्नुभयो भन्नुहोस्।',
+  'Voice':
+      'आवाज',
+  'App language, calendar and online voice':
+      'एपको भाषा, पात्रो र अनलाइन आवाज',
+  'Online voice (ElevenLabs)':
+      'अनलाइन आवाज (ElevenLabs)',
+  'Clearer listening and a natural voice. What you say to BizAble goes to ElevenLabs through BizAble’s server; BizAble doesn’t keep it. Without internet, the phone does it.':
+      'अझ प्रस्ट सुन्ने र स्वाभाविक आवाज। तपाईंले BizAble लाई भनेको कुरा BizAble को सर्भर हुँदै ElevenLabs मा जान्छ; BizAble ले राख्दैन। इन्टरनेट नहुँदा फोन आफैँले गर्छ।',
+  'Off: everything you say stays on this phone, and the phone’s own voice asks the questions.':
+      'बन्द: तपाईंले भनेको सबै यही फोनमा रहन्छ, र फोनकै आवाजले प्रश्न सोध्छ।',
+  'Asking…':
+      'सोध्दैछु…',
+  'Stops when you stop talking. {seconds} s':
+      'बोल्न छोडेपछि आफैँ रोकिन्छ। {seconds} से',
+  'Stop':
+      'रोक्नुहोस्',
 };

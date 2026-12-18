@@ -21,3 +21,7 @@ docs/
 mobile/android/app/google-services.json
 mobile/ios/Runner/GoogleService-Info.plist
 mobile/macos/Runner/GoogleService-Info.plist
+
+# Speech models (about 240 MB; one file is over GitHub's 100 MB limit). They ship inside
+# the APK: fetch them with `dart run tool/fetch_speech_models.dart` in mobile/.
+mobile/assets/models/

@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The mic in the Assistant and on Sell. Speech is turned into text by ElevenLabs (through
+         the BizAble server) when online voice is on, else on the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The BizAble API, Google sign-in and push notifications. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application

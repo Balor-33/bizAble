@@ -33,3 +33,8 @@ services:
       # Optional: a Sentry DSN, to be told about errors.
       - key: SENTRY_DSN
         sync: false
+      # Optional: ElevenLabs for the app's speech (speech_to_text and text_to_speech permissions).
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false

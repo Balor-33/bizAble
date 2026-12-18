@@ -51,6 +51,18 @@ class Settings(BaseSettings):
 
     firebase_credentials_file: str | None = None
 
+    # ElevenLabs: the main speech to text and voice for the app, called only from this server.
+    # Without a key the app uses its own on-phone models. The key needs the speech_to_text and
+    # text_to_speech permissions.
+    elevenlabs_api_key: str = ""
+    elevenlabs_stt_model: str = "scribe_v3"
+    elevenlabs_tts_model: str = "eleven_v3"
+    # A voice from your ElevenLabs Voice Library that speaks Nepali well.
+    elevenlabs_voice_id: str = "21m00Tcm4TlvDq8ikWAM"
+    # What one shop may use a day (to keep the bill down); past it the app uses the phone.
+    speech_daily_seconds: int = 900
+    speech_daily_characters: int = 20000
+
     demo_mode: bool = False
     jobs_enabled: bool = True
     log_level: str = "info"

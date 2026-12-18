@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
+import '../../app/phone_settings.dart';
+import '../../ui/nepali_voice_note.dart';
+import '../../ui/online_voice_switch.dart';
+import '../../ui/speech_setup_note.dart';
 import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
@@ -32,6 +36,40 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       text: widget.appState.user?.isGuest ?? true ? '' : widget.appState.user!.name);
   final _location = TextEditingController();
 
+  /// What was turned on to match the phone's own accessibility settings.
+  List<String> _fromPhone = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (_step == 0) _matchPhone();
+    // The speech models are copied out of the app now, while setup goes on.
+    app.speechInput.prepare();
+  }
+
+  /// Starts the way the phone is already set up (TalkBack, high contrast text, no
+  /// animations), and tells a screen reader what was turned on.
+  Future<void> _matchPhone() async {
+    final phone = await PhoneSettings.read();
+    if (!mounted) return;
+    final turnedOn = app.applyPhoneSettings(phone);
+    if (turnedOn.isEmpty) return;
+    setState(() => _fromPhone = turnedOn);
+    final message = tr(
+      "To match your phone's settings, BizAble turned on {names}. You can change this in the next step.",
+      {'names': _names(turnedOn)},
+    );
+    // Let the screen reader finish the first screen's title before speaking.
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    if (!mounted) return;
+    announceToScreenReader(message, language: app.language.code);
+  }
+
+  /// "High Contrast", "High Contrast and Reduced motion", "A, B and C".
+  static String _names(List<String> names) => names.length < 2
+      ? names.join()
+      : '${names.sublist(0, names.length - 1).join(', ')}${tr(' and ')}${names.last}';
+
   @override
   void dispose() {
     _devEmail.dispose();
@@ -50,7 +88,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   String get _stepSpeech => [
     tr('Welcome to BizAble. Choose a language and continue.'),
-    tr('Choose your accessibility presets. You can combine High Contrast, Voice Assisted, and Simplified.'),
+    [
+      if (_fromPhone.isNotEmpty)
+        tr("Turned on to match your phone's settings: {names}.", {'names': _names(_fromPhone)}),
+      tr('Choose your accessibility presets. You can combine High Contrast, Voice Assisted, and Simplified.'),
+    ].join(' '),
     app.needsBusiness
         ? tr('Tell us about your business: its name, your name, and where it is.')
         : app.connected
@@ -167,6 +209,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         _ when app.connected => _signInStep(context),
                         _ => _readyStep(context),
                       },
+                      SpeechSetupNote(input: app.speechInput),
+                      OnlineVoiceSwitch(appState: app, padding: const EdgeInsets.only(top: 8)),
                     ],
                   ),
                   Column(
@@ -258,6 +302,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ],
       ),
     ),
+    // Nepali chosen: make sure the phone can say it, while setup is still going on.
+    if (app.language == AppLanguage.nepali) const NepaliVoiceNote(padding: EdgeInsets.only(top: 4)),
   ];
 
   List<Widget> _presetStep(BuildContext context) => [
@@ -266,8 +312,42 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       tr('How would you like to use the app?'),
       tr('Combine optional presets or keep the Standard experience. Changes apply as you choose.'),
     ),
+    if (_fromPhone.isNotEmpty) _phoneNote(context),
     PresetOptions(appState: app),
   ];
+
+  /// Says what was turned on from the phone's settings. A live region, so a screen
+  /// reader also reads it when it appears.
+  Widget _phoneNote(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: p.tealLight,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              BizIcon(BizIcons.check, color: p.teal),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr("Turned on to match your phone's settings: {names}.", {'names': _names(_fromPhone)}),
+                  style: TextStyle(color: p.text, fontSize: BizType.readable),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _signIn(Future<void> Function() signIn) async {
     app.speech.stop();

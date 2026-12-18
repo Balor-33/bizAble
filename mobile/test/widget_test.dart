@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:biz_able_mobile/app/app_state.dart';
+import 'package:biz_able_mobile/app/speech_input.dart';
+import 'package:biz_able_mobile/features/assistant/speech_bridge.dart';
+import 'package:biz_able_mobile/l10n/l10n.dart';
 import 'package:biz_able_mobile/app/biz_able_app.dart';
 import 'package:biz_able_mobile/app/biz_scaffold.dart';
 import 'package:biz_able_mobile/app/floating_nav_bar.dart';
@@ -18,6 +23,8 @@ import 'package:biz_able_mobile/app/main_shell.dart';
 import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/features/assistant/demo_entry_interpreter.dart';
 import 'package:biz_able_mobile/features/invoices/invoice_paper.dart';
+import 'package:biz_able_mobile/features/invoices/invoices_screen.dart' show SellScreen;
+import 'package:biz_able_mobile/features/invoices/voice_fill.dart';
 
 void main() {
   // A fixed afternoon, so the seeded "today" records are all in the past.
@@ -27,14 +34,30 @@ void main() {
     WidgetTester tester,
     Size size, {
     bool onboarded = true,
+    SpeechInput? speechInput,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
+    // The phone's voice: says anything at once, and tells the app it is done.
+    const voice = MethodChannel('bizable/speech');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(voice, (call) async {
+      if (call.method == 'speak' || call.method == 'play') {
+        scheduleMicrotask(() => messenger.handlePlatformMessage(
+              voice.name,
+              voice.codec.encodeMethodCall(const MethodCall('done')),
+              (_) {},
+            ));
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(voice, null));
     final appState = AppState(
       repository: DemoBusinessRepository(now: now),
       onboarded: onboarded,
       clock: () => now,
+      speechInput: speechInput,
     );
     await tester.pumpWidget(BizAbleApp(appState: appState));
     await tester.pumpAndSettle();
@@ -69,6 +92,156 @@ void main() {
     await tapText('Continue as guest');
 
     expect(find.text('Quick actions'), findsOneWidget);
+  });
+
+  testWidgets('First setup matches the phone and says so; Simplified stays the person\'s choice', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('bizable/accessibility'),
+      (call) async => {'screenReader': false, 'highContrast': true, 'reduceMotion': true},
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('bizable/accessibility'),
+          null,
+        ));
+    final appState = await pumpApp(tester, const Size(390, 844), onboarded: false);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(appState.highContrast, isTrue);
+    expect(appState.reduceMotion, isTrue);
+    expect(appState.voice, isFalse);
+    expect(appState.simple, isFalse);
+
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text("Turned on to match your phone's settings: High Contrast and Reduced motion."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Nepali text is marked Nepali for TalkBack, and setup offers the Nepali voice', (tester) async {
+    var voiceStatus = 'download';
+    var opened = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('bizable/accessibility'),
+      (call) async => switch (call.method) {
+        'nepaliVoice' => {'status': voiceStatus, 'engine': 'Speech Services by Google', 'googleInstalled': true},
+        'getNepaliVoice' => () {
+            opened++;
+            return 'install';
+          }(),
+        _ => null,
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('bizable/accessibility'),
+          null,
+        ));
+    final handle = tester.ensureSemantics();
+    final appState = await pumpApp(tester, const Size(390, 844), onboarded: false);
+
+    Locale? localeOf(String label) =>
+        tester.getSemantics(find.bySemanticsLabel(RegExp(label)).first).getSemanticsData().locale;
+    expect(localeOf('Choose language'), const Locale('en'));
+    expect(find.text('Add the Nepali voice'), findsNothing);
+
+    await tester.tap(find.text('नेपाली'));
+    await tester.pumpAndSettle();
+    expect(appState.language, AppLanguage.nepali);
+    expect(localeOf(tr('Choose language')), const Locale('ne', 'NP'));
+
+    final add = find.text(tr('Download the Nepali voice'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+
+    // Back from the download: it checks again and says the voice is ready.
+    voiceStatus = 'ready';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('The Nepali voice is ready')), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('Speaking several items: heard words shown, each item checked, all recorded', (tester) async {
+    final speech = SpeechInput(backend: _FakeSpeech('दुई वटा बटुवा र एउटा झोला बेचें', then: ['हो']));
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    expect(speech.ready, isTrue);
+    appState.setLanguage(AppLanguage.nepali);
+    appState.selectTab(MainTab.assistant);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel(tr('Speak to the assistant')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Listening in {language}…', {'language': 'नेपाली'})), findsOneWidget);
+    await tester.tap(find.text(tr('Done')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // The owner sees what they said; the assistant reads the converted sentence.
+    expect(find.text('दुई वटा बटुवा र एउटा झोला बेचें'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Record {count} items', {'count': '2'})), findsOneWidget);
+    // Then it asks out loud and listens: "हो" (yes) saves them.
+    expect(find.text(tr('Listening in {language}…', {'language': 'नेपाली'})), findsOneWidget);
+    await tester.tap(find.text(tr('Done')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text(tr('{count} records saved.', {'count': '2'})), findsOneWidget);
+    expect(appState.transactions.where((t) => t.productId == 'coin-purse' && t.quantity == 2), isNotEmpty);
+    appState.setLanguage(AppLanguage.english);
+  });
+
+  testWidgets('Sell fills itself by voice, asking only for what is missing', (tester) async {
+    final speech = SpeechInput(
+      backend: _FakeSpeech('दुई वटा बटुवा इसेवाबाट बेचें', then: ['हरि गुरुङ', '९८४१२३४५६७', 'होइन']),
+    );
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => SellScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(tr('Fill by voice')));
+    for (var answer = 0; answer < 4; answer++) {
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tr('Done')));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    // Items and eSewa from the first answer; then the name and number it asked for; "no" leaves it.
+    expect(find.textContaining('Woven coin purse'), findsWidgets);
+    expect(find.widgetWithText(TextFormField, 'हरि गुरुङ'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '9841234567'), findsOneWidget);
+    expect(find.text(tr('The customer gets the invoice on their phone, with an eSewa pay link.')), findsOneWidget);
+    expect(find.text(tr('Fill by voice')), findsOneWidget);
+  });
+
+  testWidgets('Swiping changes the page and the bar follows', (tester) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(appState.tab, MainTab.transactions);
+
+    // Choosing in the bar moves the pages too.
+    await tester.tap(navTooltip('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accessibility & display'), findsOneWidget);
+  });
+
+  testWidgets('Simplified is black and white with fewer words', (tester) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    expect(find.byType(ColorFiltered), findsNothing);
+    appState.setSimple(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(ColorFiltered), findsOneWidget);
+    expect(find.textContaining('than this time last month'), findsNothing);
   });
 
   testWidgets('Home shows today from the sample business', (tester) async {
@@ -361,6 +534,49 @@ void main() {
     });
   }
 
+  group('Sale from speech', () {
+    final repo = DemoBusinessRepository(now: now);
+    final reader = SaleFromSpeech(products: repo.products, metrics: BusinessMetrics(repo.transactions, now: now));
+    Heard said(String words) => Heard(words, toBizAbleCommand(words));
+
+    test('several items, each checked, with the payment', () {
+      final got = reader.items(said('दुई वटा बटुवा र एउटा झोला इसेवाबाट बेचें'));
+      expect([for (final l in got.lines) '${l.productId}×${l.quantity}'], ['coin-purse×2', 'dhaka-tote×1']);
+      expect(got.paidBy, PaidBy.esewa);
+      expect(got.problems, isEmpty);
+
+      final over = reader.items(said('sold 5 dhaka tote and 1 coin purse'));
+      expect([for (final l in over.lines) l.productId], ['coin-purse']);
+      expect(over.problems.single, contains('Dhaka tote bag'));
+
+      // Not a product's name: the owner is asked which product it was, never guessed.
+      final unknown = reader.items(said('sold 2 umbrellas'));
+      expect(unknown.lines, isEmpty);
+      expect(unknown.choice, isNotNull);
+    });
+
+    test('a phone number however it is said', () {
+      expect(reader.phone(said('९८४१२३४५६७')), '9841234567');
+      expect(reader.phone(said('98 41 23 45 67')), '9841234567');
+      expect(reader.phone(said('+977 9812345678')), '9812345678');
+      expect(reader.phone(said('1234')), isNull);
+    });
+
+    test('a name, cash or eSewa, and yes or no', () {
+      expect(reader.name(said('his name is hari gurung')), 'Hari Gurung');
+      expect(reader.name(said('हरि गुरुङ हो')), 'हरि गुरुङ');
+      expect(reader.name(said('98412')), isNull);
+      expect(reader.paidBy(said('नगद')), PaidBy.cash);
+      expect(reader.paidBy(said('by esewa')), PaidBy.esewa);
+      expect(reader.paidBy(said('हरि')), isNull);
+      expect(SaleFromSpeech.yesNo(said('हो')), isTrue);
+      expect(SaleFromSpeech.yesNo(said('होइन')), isFalse);
+      expect(SaleFromSpeech.yesNo(said('yes save it')), isTrue);
+      expect(SaleFromSpeech.yesNo(said('no')), isFalse);
+      expect(SaleFromSpeech.yesNo(said('हरि')), isNull);
+    });
+  });
+
   group('Assistant', () {
     final repo = DemoBusinessRepository(now: now);
     final brain = AssistantBrain(
@@ -457,6 +673,60 @@ void main() {
       expect(d.category, 'Transport');
     });
 
+    ItemsReply items(String message) => brain.respond(message) as ItemsReply;
+
+    test('several items in one sentence are each checked', () {
+      final r = items('sold 2 coin purses and 1 dhaka tote by esewa');
+      expect(r.drafts.map((d) => d.productId), ['coin-purse', 'dhaka-tote']);
+      expect(r.drafts.map((d) => d.amount), [1100, 800]);
+      expect(r.drafts.every((d) => d.paymentMethod == 'eSewa'), isTrue);
+      expect(r.problems, isEmpty);
+    });
+
+    test('items that can\'t be sold are listed with the reason, the rest kept', () {
+      final r = items('sold 2 coin purses, 5 dhaka totes and 1 soap');
+      expect(r.drafts.single.productId, 'coin-purse');
+      expect(r.problems.map((p) => p.problem), [
+        'Only 3 of Dhaka tote bag in stock.',
+        '“soap” is not in your inventory.',
+      ]);
+      // Two mentions of one product together can't go over its stock.
+      expect(items('sold 2 dhaka totes and 2 dhaka totes').problems.single.problem, contains('Only 1'));
+      expect(items('sold 2 coin purses and bought 3 journals').problems.single.problem, contains('separately'));
+    });
+
+    test('a total said for several items is checked against their prices', () {
+      final r = items('sold 1 coin purse and 1 dhaka tote for 500');
+      expect(r.drafts.map((d) => d.amount), [550, 800]);
+      expect(r.note, contains('add up to'));
+      expect(items('sold 1 coin purse for 500 and 1 dhaka tote for 800').drafts.map((d) => d.amount), [500, 800]);
+    });
+
+    test('several expenses and purchases in one sentence', () {
+      expect(items('spent 500 on transport and 200 on tea').drafts.map((d) => (d.category, d.amount)),
+          [('Transport', 500), ('Other expenses', 200)]);
+      final bought = items('bought 10 lokta journals for 4000 and 5 coin purses for 1500').drafts;
+      expect(bought.map((d) => (d.productId, d.unitPrice)), [('lokta-journal', 400), ('coin-purse', 300)]);
+    });
+
+    test('spoken Nepali with several items, through the speech bridge', () {
+      final r = items(toBizAbleCommand('दुई वटा बटुवा र एउटा झोला इसेवाबाट बेचें'));
+      expect(r.drafts.map((d) => (d.productId, d.quantity, d.paymentMethod)),
+          [('coin-purse', 2, 'eSewa'), ('dhaka-tote', 1, 'eSewa')]);
+      final paid = items(toBizAbleCommand('भाडा पन्ध्र हजार र बिजुली पाँच सय तिरें')).drafts;
+      expect(paid.map((d) => (d.category, d.amount)), [('Rent', 15000), ('Bills', 500)]);
+    });
+
+    test('says what it can\'t do instead of guessing', () {
+      expect(text("delete yesterday's sale"), contains('can’t delete'));
+      expect(text('change the price of coin purse to 600'), contains('can’t change'));
+      expect(text('send a reminder to Hari'), contains('can’t send'));
+      expect(text('sold 2 coin purses on credit'), contains('on credit'));
+      expect(text('what is the weather'), startsWith('I can’t help with that.'));
+      // A question about sales is answered, not recorded as a sale.
+      expect(text('how much did I sell today'), startsWith('Today you sold'));
+    });
+
     test('answers stock questions', () {
       expect(
         text('how many lokta journals do I have'),
@@ -466,4 +736,56 @@ void main() {
       expect(text('what is running low'), contains('Dhaka tote bag'));
     });
   });
+}
+
+/// Speech to text without a phone: set up at once, and "hears" [words], then each of [then]
+/// in turn (the answers to the app's questions).
+class _FakeSpeech implements SpeechBackend {
+  _FakeSpeech(this.words, {List<String> then = const []}) : _then = [...then];
+  final String words;
+  final List<String> _then;
+  bool _first = true;
+  bool _installed = false;
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<bool> installed() async => _installed;
+
+  @override
+  Future<void> install(void Function(double progress) progress) async {
+    progress(1);
+    _installed = true;
+  }
+
+  @override
+  Future<bool> startRecording() async => true;
+
+  @override
+  Future<String?> stopRecording() async => 'fake.wav';
+
+  @override
+  Future<void> cancelRecording() async {}
+
+  @override
+  Stream<double> levels() => const Stream.empty();
+
+  @override
+  Future<Uint8List?> read(String path) async => null;
+
+  @override
+  Future<void> discard(String path) async {}
+
+  @override
+  Future<String?> keepAudio(Uint8List audio) async => null;
+
+  @override
+  Future<String> recognize(String path, String language) async {
+    if (_first) {
+      _first = false;
+      return words;
+    }
+    return _then.isEmpty ? '' : _then.removeAt(0);
+  }
 }

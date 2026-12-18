@@ -46,10 +46,18 @@ dependencies:
   firebase_messaging: ^17.2.0
   file_picker: ^13.6.3
   nepali_utils: ^4.0.0
+  # Speech to text, on the phone: recording, and Whisper (English) through sherpa-onnx.
+  # IndicConformer (Nepali) runs in Kotlin (android/app/.../speech). Keep sherpa_onnx at the
+  # version whose ONNX Runtime build.gradle.kts retags (see there).
+  record: ^7.2.0
+  sherpa_onnx: 2.0.4
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # tool/fetch_speech_models.dart checks the models' SHA-256.
+  crypto: ^3.0.6
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -71,6 +79,12 @@ flutter:
 
   assets:
     - assets/images/bizable_logo.png
+    # Speech models (about 240 MB), Android only. Not in git: run
+    # `dart run tool/fetch_speech_models.dart` once before building.
+    - path: assets/models/indicconformer-ne/
+      platforms: [android]
+    - path: assets/models/whisper/
+      platforms: [android]
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

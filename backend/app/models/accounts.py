@@ -64,6 +64,7 @@ class Preferences(Base):
     speech_rate: Mapped[Decimal] = mapped_column(Numeric(3, 2), default=Decimal("1.00"))
     onboarding_completed: Mapped[bool] = mapped_column(default=False)
     calendar: Mapped[str] = mapped_column(default="bs")
+    online_voice: Mapped[bool] = mapped_column(default=True)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
 

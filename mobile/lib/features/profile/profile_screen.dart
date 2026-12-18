@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
-import '../../data/api/api_config.dart';
+import '../../app/phone_settings.dart';
+import '../../ui/nepali_voice_note.dart';
+import '../../ui/online_voice_switch.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
@@ -21,9 +23,11 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _chooseLanguage(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (sheet) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
@@ -32,9 +36,11 @@ class ProfileScreen extends StatelessWidget {
             ),
             RadioGroup<AppLanguage>(
               groupValue: appState.language,
-              onChanged: (value) {
+              onChanged: (value) async {
                 if (value != null) appState.setLanguage(value);
-                Navigator.of(sheet).pop();
+                // If the phone can't say Nepali yet, keep the sheet open to show how to fix it.
+                if (value == AppLanguage.nepali && (await NepaliVoice.check()).needsAction) return;
+                if (sheet.mounted) Navigator.of(sheet).pop();
               },
               child: Column(
                 children: [
@@ -46,6 +52,12 @@ class ProfileScreen extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+            ListenableBuilder(
+              listenable: appState,
+              builder: (context, _) => appState.language == AppLanguage.nepali
+                  ? const NepaliVoiceNote(padding: EdgeInsets.fromLTRB(20, 4, 20, 4))
+                  : const SizedBox.shrink(),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
@@ -72,8 +84,16 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (appState.onlineVoiceOffered) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Align(alignment: Alignment.centerLeft, child: Eyebrow(tr('Voice'))),
+              ),
+              OnlineVoiceSwitch(appState: appState, padding: const EdgeInsets.symmetric(horizontal: 20)),
+            ],
             const SizedBox(height: 12),
           ],
+          ),
         ),
       ),
     );
@@ -167,6 +187,8 @@ class ProfileScreen extends StatelessWidget {
       bool danger = false,
     }) {
       final color = danger ? p.error : p.text;
+      // Simplified shows the row's name only; the value is still read out.
+      final shown = p.simple ? null : value;
       // With large text the value goes under the title, so the title is never broken mid-word.
       final stacked = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
       final titleText = Text(
@@ -191,20 +213,23 @@ class ProfileScreen extends StatelessWidget {
                   BizIcon(icon, size: 21, color: danger ? p.error : p.teal),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: stacked && value != null
+                    flex: 3,
+                    child: stacked && shown != null
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               titleText,
-                              Text(value, style: valueStyle),
+                              Text(shown, style: valueStyle),
                             ],
                           )
                         : titleText,
                   ),
-                  if (value != null && !stacked) ...[
+                  if (shown != null && !stacked) ...[
                     const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(value, textAlign: TextAlign.right, style: valueStyle),
+                    // Fills its share of the row, so the value and the arrow line up at the right.
+                    Expanded(
+                      flex: 2,
+                      child: Text(shown, textAlign: TextAlign.right, style: valueStyle),
                     ),
                   ],
                   if (!danger) ...[
@@ -351,7 +376,7 @@ class ProfileScreen extends StatelessWidget {
                 item(
                   BizIcons.language,
                   tr('Language and dates'),
-                  tr('App language and calendar'),
+                  appState.onlineVoiceOffered ? tr('App language, calendar and online voice') : tr('App language and calendar'),
                   () => _chooseLanguage(context),
                   value: '${appState.language.label} · ${appState.bikramSambat ? tr('BS') : tr('AD')}',
                 ),
@@ -375,13 +400,6 @@ class ProfileScreen extends StatelessWidget {
                     tr('Import and export'),
                     tr('Inventory and records as CSV files'),
                     () => openData(context, appState),
-                  ),
-                if (ApiConfig.demo)
-                  item(
-                    BizIcons.check,
-                    tr('Accessibility review'),
-                    tr('WCAG checks and annotations'),
-                    () => openAccessibility(context, appState),
                   ),
               ]),
               if (appState.connected) ...[

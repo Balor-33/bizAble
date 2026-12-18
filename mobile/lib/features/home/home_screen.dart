@@ -216,8 +216,10 @@ class _MoneyCards extends StatelessWidget {
                     Fmt.paisa(paisa),
                     style: TextStyle(color: p.text, fontSize: 19, fontWeight: BizType.bold),
                   ),
-                  const SizedBox(height: 2),
-                  Text(note, style: TextStyle(color: p.muted, fontSize: 13)),
+                  if (!p.simple) ...[
+                    const SizedBox(height: 2),
+                    Text(note, style: TextStyle(color: p.muted, fontSize: 13)),
+                  ],
                   if (alert != null)
                     Text(alert, style: TextStyle(color: p.error, fontWeight: BizType.bold, fontSize: 13)),
                 ],
@@ -413,7 +415,8 @@ class _Profit extends StatelessWidget {
                               letterSpacing: -0.6,
                             ),
                           ),
-                          if (change != null) ...[
+                          // Simplified: the figure alone.
+                          if (change != null && !p.simple) ...[
                           const SizedBox(height: 5),
                           Row(
                             children: [
@@ -441,6 +444,7 @@ class _Profit extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (!p.simple)
                   ExcludeSemantics(
                     child: SizedBox(
                       height: 65,

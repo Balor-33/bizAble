@@ -7,6 +7,8 @@ import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
+import '../../app/speech_input.dart';
+import '../../app/voice_session.dart';
 import '../../data/api/api_client.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
@@ -15,10 +17,13 @@ import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/payment_amount.dart';
 import '../../ui/transaction_form_sheet.dart';
+import '../../ui/voice_bar.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
 import '../demo/demo_payments.dart';
+import '../assistant/demo_entry_interpreter.dart' show ChoiceReply;
 import 'invoice_paper.dart';
+import 'voice_fill.dart';
 import '../../l10n/l10n.dart';
 
 Future<void> openInvoices(BuildContext context, AppState appState) {
@@ -31,18 +36,21 @@ Future<void> openInvoices(BuildContext context, AppState appState) {
 /// Every "Sell" button. Signed in with Google and online, the Sell screen always makes an
 /// invoice: a receipt for cash, or one sent to the customer for eSewa. A guest, or a phone
 /// without signal, records a plain sale instead (invoices need both).
-Future<void> openSell(BuildContext context, AppState app) async {
-  if (app.canInvoice && !app.offline) return _sellThenShow(context, app);
+///
+/// [heard]: what the owner already said in the Assistant ("bill Hari for 2 coin purses");
+/// the Sell screen starts filling itself from it and asks by voice for what is missing.
+Future<void> openSell(BuildContext context, AppState app, {Heard? heard}) async {
+  if (app.canInvoice && !app.offline) return _sellThenShow(context, app, heard: heard);
   final draft = await showTransactionForm(context, appState: app, type: TransactionType.sale);
   if (draft == null || !context.mounted) return;
   await saveRecord(context, app, draft);
 }
 
 /// The Sell screen, then the invoice or receipt it made.
-Future<void> _sellThenShow(BuildContext context, AppState appState) async {
+Future<void> _sellThenShow(BuildContext context, AppState appState, {Heard? heard}) async {
   appState.speech.stop();
   final created = await Navigator.of(context).push<Invoice>(
-    MaterialPageRoute(builder: (_) => SellScreen(appState: appState)),
+    MaterialPageRoute(builder: (_) => SellScreen(appState: appState, startWith: heard)),
   );
   if (created == null || !context.mounted) return;
   await Navigator.of(context).push(
@@ -423,15 +431,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
 // ------------------------------------------------------------------ Form --
 
-/// How the customer pays for a sale.
-enum PaidBy { cash, esewa }
-
 /// Selling: the items, a discount, and how it is paid. Cash makes a paid receipt at once.
 /// eSewa makes an invoice and sends it, with the pay link, to the customer's phone.
 class SellScreen extends StatefulWidget {
-  const SellScreen({super.key, required this.appState});
+  const SellScreen({super.key, required this.appState, this.startWith});
 
   final AppState appState;
+
+  /// Starts filling by voice from this, said in the Assistant.
+  final Heard? startWith;
 
   @override
   State<SellScreen> createState() => _SellScreenState();
@@ -451,14 +459,32 @@ class _SellScreenState extends State<SellScreen> {
 
   AppState get app => widget.appState;
 
+  // ---- Filling by voice ----
+  late final _voice = VoiceSession(app);
+  bool _voiceRunning = false;
+
+  /// The owner said how it is paid (else the app asks, for eSewa needs a customer).
+  bool _paidSaid = false;
+
+  /// Speech can be used here at all (not the web demo).
+  bool get _canSpeak => app.speechInput.available || app.speechInput.onlineOn;
+
   @override
   void initState() {
     super.initState();
     _addLine();
+    final heard = widget.startWith;
+    if (heard != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fillByVoice(first: heard);
+      });
+    }
   }
 
   @override
   void dispose() {
+    _voice.stop();
+    _voice.dispose();
     _customer.dispose();
     _phone.dispose();
     _discount.dispose();
@@ -487,8 +513,169 @@ class _SellScreenState extends State<SellScreen> {
 
   bool get _cash => _paidBy == PaidBy.cash;
 
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
+  List<InvoiceLineDraft> get _filled => [for (final l in _lines) if (l.productId != null) l];
+
+  Product? _product(String? id) => app.products.where((p) => p.id == id).firstOrNull;
+
+  /// Adds what was heard to the items, a product said twice as one line. Returns what
+  /// could not be added, with the reason.
+  List<String> _addHeard(List<InvoiceLineDraft> heard) {
+    final problems = <String>[];
+    setState(() {
+      _lines.removeWhere((l) => l.productId == null);
+      for (final line in heard) {
+        final i = _lines.indexWhere((l) => l.productId == line.productId);
+        if (i < 0) {
+          _lines.add(line);
+          continue;
+        }
+        final p = _product(line.productId)!;
+        final sum = (num.tryParse(_lines[i].quantity) ?? 0) + (num.tryParse(line.quantity) ?? 0);
+        if (p.tracksStock && sum > p.stock) {
+          problems.add(tr('Only {stock} of {name} in stock.', {'stock': p.stockLabel, 'name': p.name}));
+          continue;
+        }
+        // A new line object, so its fields show the new quantity.
+        _lines[i] = InvoiceLineDraft(
+          productId: line.productId,
+          quantity: sum == sum.roundToDouble() ? '${sum.round()}' : '$sum',
+          unit: line.unit,
+          ratePaisa: _lines[i].ratePaisa,
+        );
+      }
+      if (_lines.isEmpty) _lines.add(InvoiceLineDraft());
+    });
+    return problems;
+  }
+
+  bool get _phoneOk => RegExp(r'^9[78]\d{8}$').hasMatch(_phone.text.replaceAll(RegExp(r'\D'), ''));
+
+  /// The next thing to ask, or null when the sale is complete.
+  String? _nextQuestion(ChoiceReply? choice) {
+    if (choice != null) {
+      return '${choice.text} ${choice.choices.map((p) => p.name).join(', ')}?';
+    }
+    if (_filled.isEmpty) return tr('What did you sell? Say each item and how many.');
+    if (!_paidSaid) return tr('Is it paid in cash, or by eSewa?');
+    if (_cash) return null;
+    if (_customer.text.trim().isEmpty) return tr('What is the customer’s name?');
+    if (!_phoneOk) return tr('What is the customer’s mobile number?');
+    return null;
+  }
+
+  /// "2 Woven coin purse and 1 Dhaka tote bag, 1,900 rupees, paid in cash."
+  String _readBack() {
+    final items = [
+      for (final l in _filled)
+        '${_product(l.productId)!.amountLabel(num.tryParse(l.quantity) ?? 0)} ${_product(l.productId)!.name}',
+    ].join(', ');
+    final total = tr('{total} rupees', {'total': Fmt.grouped(((_subtotal - _discountPaisa) / 100).round())});
+    final paid = _cash
+        ? tr('paid in cash')
+        : tr('by eSewa, sent to {name} at {phone}', {
+            'name': _customer.text.trim(),
+            // Digit by digit, so the number is read as a phone number.
+            'phone': _phone.text.replaceAll(RegExp(r'\D'), '').split('').join(' '),
+          });
+    return '$items. $total, $paid.';
+  }
+
+  /// Asks for what the sale still needs, one question at a time, fills the form from each
+  /// answer, reads it all back, and saves it when the owner says yes. Everything heard is
+  /// worked out on the phone; only the finished form is sent, as when typed.
+  Future<void> _fillByVoice({Heard? first}) async {
+    if (_voiceRunning) return;
+    setState(() => _voiceRunning = true);
+    final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
+    ChoiceReply? choice;
+    var misses = 0;
+    String? before;
+    var answer = first;
+    try {
+      while (mounted) {
+        final question = _nextQuestion(choice);
+        if (question == null) break;
+        if (answer == null) {
+          answer = await _voice.ask(before == null ? question : '$before $question');
+          before = null;
+          if (!mounted || !_voiceRunning) return;
+          if (answer == null) {
+            final problem = _voice.problem;
+            if (problem == null) return; // Stopped.
+            if (problem == VoiceProblem.nothingHeard && ++misses < 2) continue;
+            await _voice.say('${VoiceSession.explain(problem, app.speechInput)} ${tr('Fill in the rest on screen.')}');
+            return;
+          }
+        }
+        final heard = answer;
+        answer = null;
+        misses = 0;
+        // Any answer may also say how it is paid, or the mobile number.
+        final paidBy = reader.paidBy(heard);
+        final phone = reader.phone(heard);
+        setState(() {
+          if (paidBy != null) {
+            _paidBy = paidBy;
+            _paidSaid = true;
+          }
+          if (phone != null) _phone.text = phone;
+        });
+
+        if (choice != null || _filled.isEmpty) {
+          final got = reader.items(heard, answering: choice);
+          choice = got.choice;
+          final problems = [...got.problems, ..._addHeard(got.lines)];
+          if (got.paidBy != null && paidBy == null) {
+            setState(() {
+              _paidBy = got.paidBy!;
+              _paidSaid = true;
+            });
+          }
+          if (problems.isNotEmpty) before = problems.map((p) => tr('Not added: {what}', {'what': p})).join(' ');
+          continue;
+        }
+        if (!_paidSaid) {
+          if (paidBy == null) before = tr('Please say cash or eSewa.');
+          continue;
+        }
+        if (_customer.text.trim().isEmpty) {
+          final name = reader.name(heard);
+          if (name == null) {
+            before = tr('I didn’t get the name.');
+          } else {
+            setState(() => _customer.text = name);
+          }
+          continue;
+        }
+        if (!_phoneOk && phone == null) {
+          before = tr('I need the 10-digit mobile number, starting with 98 or 97.');
+        }
+      }
+      if (!mounted) return;
+      final reply = await _voice.ask('${_readBack()} ${tr('Say yes to save, or no to change it on screen.')}');
+      if (!mounted || !_voiceRunning) return;
+      final yes = reply == null ? null : SaleFromSpeech.yesNo(reply);
+      if (yes == true) {
+        if (!await _save()) {
+          await _voice.say(tr('Something needs fixing first. It is marked on screen.'));
+        }
+      } else {
+        await _voice.say(yes == false
+            ? tr('Okay. Change it on screen, then tap the button below to save.')
+            : tr('I’ll leave it on screen. Check it, then tap the button below to save.'));
+      }
+    } finally {
+      if (mounted) setState(() => _voiceRunning = false);
+    }
+  }
+
+  Future<void> _stopVoice() async {
+    setState(() => _voiceRunning = false);
+    await _voice.stop();
+  }
+
+  Future<bool> _save() async {
+    if (!_form.currentState!.validate()) return false;
     setState(() => _saving = true);
     final api = app.backend!.invoices;
     final invoice = await attempt(
@@ -502,16 +689,17 @@ class _SellScreenState extends State<SellScreen> {
         note: _note.text,
       ),
     );
-    if (!mounted) return;
+    if (!mounted) return false;
     if (invoice == null) {
       setState(() => _saving = false);
-      return;
+      return false;
     }
     app.refresh();
     if (!_cash) await _send(invoice);
-    if (!mounted) return;
+    if (!mounted) return true;
     setState(() => _saving = false);
     Navigator.of(context).pop(invoice);
+    return true;
   }
 
   /// Sends a new eSewa invoice to the customer's phone in the demo messenger. Where there is
@@ -542,6 +730,7 @@ class _SellScreenState extends State<SellScreen> {
             title: tr('Sell'),
             onBack: () => Navigator.of(context).pop(),
           ),
+          VoiceBar(session: _voice, language: app.language.label),
           Expanded(
             child: Form(
               key: _form,
@@ -560,6 +749,20 @@ class _SellScreenState extends State<SellScreen> {
                         style: TextStyle(color: p.muted, fontSize: BizType.readable),
                       ),
                     ),
+                  if (_canSpeak && app.products.isNotEmpty) ...[
+                    BizButton(
+                      label: _voiceRunning ? tr('Stop voice') : tr('Fill by voice'),
+                      icon: _voiceRunning ? BizIcons.close : BizIcons.mic,
+                      style: BizButtonStyle.secondary,
+                      expand: true,
+                      onPressed: _voiceRunning ? _stopVoice : () => _fillByVoice(),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      tr('Say what you sold. BizAble asks for anything missing, reads it back, and saves when you say yes.'),
+                      style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                    ),
+                  ],
                   GroupLabel(tr('Items')),
                   for (final (i, line) in _lines.indexed) ...[
                     if (i > 0) Divider(height: 22, color: p.border),
@@ -587,7 +790,10 @@ class _SellScreenState extends State<SellScreen> {
                     label: tr('Paid by'),
                     options: [(PaidBy.cash, tr('Cash')), (PaidBy.esewa, 'eSewa')],
                     selected: _paidBy,
-                    onChanged: (v) => setState(() => _paidBy = v),
+                    onChanged: (v) => setState(() {
+                      _paidBy = v;
+                      _paidSaid = true;
+                    }),
                   ),
                   const SizedBox(height: 6),
                   Text(

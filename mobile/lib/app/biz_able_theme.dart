@@ -16,6 +16,7 @@ class BizPalette extends ThemeExtension<BizPalette> {
     required this.border,
     required this.background,
     required this.highContrast,
+    this.simple = false,
   });
 
   static const standard = BizPalette(
@@ -48,6 +49,22 @@ class BizPalette extends ThemeExtension<BizPalette> {
   final Color border;
   final Color background;
   final bool highContrast;
+
+  /// Simplified: the app is shown in black and white, buttons are bigger and
+  /// secondary lines (notes, subtitles, explanations) are left out.
+  final bool simple;
+
+  BizPalette withSimple(bool simple) => BizPalette(
+    teal: teal,
+    tealDark: tealDark,
+    tealLight: tealLight,
+    text: text,
+    muted: muted,
+    border: border,
+    background: background,
+    highContrast: highContrast,
+    simple: simple,
+  );
 
   // Colours the design keeps the same in both modes.
   Color get surface => Colors.white;
@@ -109,8 +126,8 @@ abstract final class BizType {
 }
 
 abstract final class BizAbleTheme {
-  static ThemeData light({bool highContrast = false}) {
-    final p = highContrast ? BizPalette.contrast : BizPalette.standard;
+  static ThemeData light({bool highContrast = false, bool simple = false}) {
+    final p = (highContrast ? BizPalette.contrast : BizPalette.standard).withSimple(simple);
     final scheme =
         ColorScheme.fromSeed(
           seedColor: p.teal,
