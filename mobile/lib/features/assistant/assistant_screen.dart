@@ -10,6 +10,7 @@ import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../app/phone_settings.dart';
 import '../../app/speech_input.dart';
+import '../../app/voice_session.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
 import '../../domain/product.dart';
@@ -17,8 +18,10 @@ import '../../domain/transaction_draft.dart';
 import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
+import '../../ui/voice_bar.dart';
 import '../../ui/widgets.dart';
-import '../invoices/invoices_screen.dart' show InvoiceDetailScreen;
+import '../invoices/invoices_screen.dart' show InvoiceDetailScreen, openSell;
+import '../invoices/voice_fill.dart' show SaleFromSpeech;
 import 'demo_entry_interpreter.dart';
 import '../../l10n/l10n.dart';
 
@@ -32,8 +35,11 @@ class _UserTurn extends _Turn {
 }
 
 class _ReplyTurn extends _Turn {
-  _ReplyTurn(this.text);
+  _ReplyTurn(this.text, {this.asks = false});
   final String text;
+
+  /// It asks for something the record still needs.
+  final bool asks;
 }
 
 /// "Which product was it?" with a button for each.
@@ -95,6 +101,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
   int _seconds = 0;
   Timer? _tick;
 
+  /// After the owner speaks, the assistant answers aloud and asks by voice for what is
+  /// missing, and for yes or no before saving.
+  late final _session = VoiceSession(app);
+  int _followUps = 0;
+
   AppState get app => widget.appState;
 
   String get _greeting => app.simple
@@ -118,6 +129,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _timer?.cancel();
     _tick?.cancel();
     if (_voice == _Voice.listening) app.speechInput.cancel();
+    _session.stop();
+    _session.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -165,10 +178,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   /// Answers [text]. [shown] is what goes in the owner's bubble when it differs: for
   /// speech, the words as they were said, while the assistant reads [text].
-  void _send(String text, {String? shown}) {
+  ///
+  /// [heard]: it was spoken. The answer is then said aloud, and the assistant goes on by
+  /// voice (asks what is missing, or yes or no to save).
+  void _send(String text, {String? shown, Heard? heard}) {
     final message = text.trim();
     if (message.isEmpty || _processing) return;
+    if (heard == null) _session.stop();
     _input.clear();
+    if (heard != null && _billFor('$message ${heard.said}')) return _toSell(heard);
     setState(() {
       _listening = false;
       _processing = true;
@@ -183,11 +201,97 @@ class _AssistantScreenState extends State<AssistantScreen> {
         _turns.add(_respond(message));
       });
       final last = _turns.last;
-      if (app.voice) {
+      if (heard != null) {
+        _continueByVoice(last, message);
+      } else if (app.voice) {
         app.speak(_speechOf(last));
       }
       _scrollToEnd();
     });
+  }
+
+  /// "Bill Hari for 2 coin purses", "make an invoice", "हरिलाई बिल बनाउनुहोस्": a bill
+  /// for a customer.
+  static bool _billFor(String message) =>
+      // "paid the phone bill for 500" is an expense.
+      !RegExp(r'\b(paid|spent|pay|tiryo|tireko)\b|तिर|खर्च', caseSensitive: false).hasMatch(message) &&
+      (RegExp(r'\b(invoice|bill to|bill for|make (?:a |the )?bill|send (?:a |the )?bill)\b', caseSensitive: false)
+          .hasMatch(message) ||
+          RegExp(r'बिल बनाउ|बिल पठाउ|बिल काट|इनभ्वाइस|बिजक').hasMatch(message));
+
+  /// A spoken bill goes to the Sell screen, which fills itself from what was said and
+  /// asks for the rest (the customer, their number) by voice.
+  void _toSell(Heard heard) {
+    setState(() => _turns.add(_UserTurn(heard.said)));
+    if (!app.canInvoice || app.offline) {
+      _say(tr('Invoices need Google sign-in and a connection. You can record the sale here instead.'), aloud: true);
+      return;
+    }
+    _say(tr('Opening Sell to make the bill. I’ll ask for anything missing.'), aloud: true);
+    openSell(context, app, heard: heard);
+  }
+
+  /// After a spoken message: says the answer, and asks for what is missing or for yes or
+  /// no, listening for the reply. A few rounds at most, then the owner taps or types.
+  Future<void> _continueByVoice(_Turn turn, String message) async {
+    if (!mounted) return;
+    if (++_followUps > 4) {
+      await app.talk(_speechOf(turn));
+      return;
+    }
+    switch (turn) {
+      case _ReplyTurn(asks: true):
+        final heard = await _session.ask(turn.text);
+        if (!mounted) return;
+        if (heard == null) return _voiceProblem();
+        // The answer completes the message: "bought rice" + "10 kg for 1200".
+        _send('$message ${heard.command}', shown: heard.said, heard: heard);
+      case _ChoiceTurn():
+        final heard = await _session.ask(turn.speech);
+        if (!mounted) return;
+        if (heard == null) return _voiceProblem();
+        final product = SaleFromSpeech(products: app.products, metrics: app.metrics).pick(turn.reply.choices, heard);
+        if (product == null) {
+          _say(tr('I didn’t get which one. Tap it above.'), aloud: true);
+          return;
+        }
+        _pick(turn, product, byVoice: true);
+      case _DraftTurn(status: _DraftStatus.pending):
+        final yes = await _askYes(_draftSpeech(turn));
+        if (yes == true) {
+          await _confirm(turn);
+          if (mounted && turn.status == _DraftStatus.confirmed) await app.talk(_draftSpeech(turn));
+        }
+      case _ItemsTurn(status: _DraftStatus.pending) when turn.drafts.isNotEmpty:
+        final yes = await _askYes(_itemsSpeech(turn));
+        if (yes == true) {
+          await _confirmItems(turn);
+          if (mounted && turn.status == _DraftStatus.confirmed) await app.talk(_itemsSpeech(turn));
+        }
+      default:
+        await app.talk(_speechOf(turn));
+    }
+  }
+
+  /// Says [text] and asks for yes or no. Null when no clear answer came.
+  Future<bool?> _askYes(String text) async {
+    final heard = await _session.ask('$text ${tr('Say yes to save, or no.')}');
+    if (!mounted) return null;
+    if (heard == null) {
+      _voiceProblem();
+      return null;
+    }
+    setState(() => _turns.add(_UserTurn(heard.said)));
+    final yes = SaleFromSpeech.yesNo(heard);
+    if (yes == false) _say(tr('Okay, not saved. You can edit it or cancel it above.'), aloud: true);
+    if (yes == null) _say(tr('I didn’t hear yes or no. Tap Confirm above to save it.'), aloud: true);
+    _scrollToEnd();
+    return yes;
+  }
+
+  void _voiceProblem() {
+    final problem = _session.problem;
+    if (problem != null) _say(VoiceSession.explain(problem, app.speechInput), aloud: true);
   }
 
   _Turn _respond(String message, {Product? product}) {
@@ -198,7 +302,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return switch (reply) {
       DraftReply(:final draft) => _DraftTurn(draft),
       ItemsReply() => _ItemsTurn(reply),
-      TextReply(:final text) => _ReplyTurn(text),
+      TextReply(:final text, :final asks) => _ReplyTurn(text, asks: asks),
       ChoiceReply() => _ChoiceTurn(reply),
     };
   }
@@ -212,9 +316,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
   };
 
   /// An answer from the assistant that isn't about the message (the mic, mostly).
-  void _say(String text) {
+  /// [aloud]: in a spoken conversation, said even without Voice Assisted.
+  void _say(String text, {bool aloud = false}) {
     setState(() => _turns.add(_ReplyTurn(text)));
-    if (app.voice) app.speak(text);
+    if (aloud) {
+      app.talk(text);
+    } else if (app.voice) {
+      app.speak(text);
+    }
     _scrollToEnd();
   }
 
@@ -227,7 +336,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
       setState(() => _listening = true);
       return;
     }
-    if (!input.ready) {
+    _followUps = 0;
+    await _session.stop();
+    if (!mounted) return;
+    if (!input.canListen) {
       if (input.setup == SpeechSetup.failed) {
         _say(tr('Voice input could not be set up on this phone. Trying again now; you can type meanwhile.'));
       } else {
@@ -262,6 +374,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
       setState(() => _seconds++);
       if (_seconds >= 30) _finishVoice();
     });
+    // Stops by itself when the owner stops talking.
+    input.quiet().then((_) {
+      if (mounted && _voice == _Voice.listening) _finishVoice();
+    });
   }
 
   Future<void> _finishVoice() async {
@@ -282,7 +398,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     } else if (heard == null || heard.isEmpty) {
       _say(tr('I didn’t catch that. Try again a little closer to the phone, or type it.'));
     } else {
-      _send(heard.command, shown: heard.said);
+      _send(heard.command, shown: heard.said, heard: heard);
     }
   }
 
@@ -378,7 +494,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   /// The owner picked a product: answer their message again with it.
-  void _pick(_ChoiceTurn turn, Product product) {
+  void _pick(_ChoiceTurn turn, Product product, {bool byVoice = false}) {
     if (turn.picked != null || _processing) return;
     setState(() {
       turn.picked = product;
@@ -386,7 +502,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ..add(_UserTurn(product.name))
         ..add(_respond(turn.reply.message, product: product));
     });
-    if (app.voice) app.speak(_speechOf(_turns.last));
+    if (byVoice) {
+      _continueByVoice(_turns.last, turn.reply.message);
+    } else if (app.voice) {
+      app.speak(_speechOf(_turns.last));
+    }
     _scrollToEnd();
   }
 
@@ -597,11 +717,21 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ),
           ),
         ),
-        _Composer(
+        // While the assistant is asking or listening, its bar takes the composer's place.
+        ListenableBuilder(
+          listenable: _session,
+          builder: (context, composer) => _session.active
+              ? Padding(
+                  // Clear of the floating nav bar, as the composer is.
+                  padding: EdgeInsets.only(bottom: 12 + MediaQuery.paddingOf(context).bottom),
+                  child: VoiceBar(session: _session, language: app.language.label),
+                )
+              : composer!,
+          child: _Composer(
           listening: _listening,
           voice: _voice,
           seconds: _seconds,
-          realVoice: app.speechInput.available,
+          realVoice: app.speechInput.available || app.speechInput.onlineOn,
           language: app.language.label,
           onDone: _finishVoice,
           onStop: _cancelVoice,
@@ -611,6 +741,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
           sample: AssistantBrain.sampleFor(app.products),
           onUseSample: () => _send(AssistantBrain.sampleFor(app.products)),
           onSend: () => _send(_input.text),
+          ),
         ),
       ],
     );

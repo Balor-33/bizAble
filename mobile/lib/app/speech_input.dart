@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../features/assistant/speech_bridge.dart';
 import 'speech_input_stub.dart' if (dart.library.ffi) 'speech_input_io.dart' as platform;
 
-/// What the phone needs to turn speech into text, and how far along it is.
+/// What the phone needs to turn speech into text on its own, and how far along it is.
 enum SpeechSetup {
   /// This device can't do it (web, iOS, desktop, tests).
   unavailable,
@@ -24,13 +26,16 @@ enum SpeechSetup {
 /// What was heard: the words as said, and the same sentence rewritten for the assistant
 /// (numbers as digits, Nepali shop words as the words it matches).
 class Heard {
-  const Heard(this.said, this.command);
+  const Heard(this.said, this.command, {this.online = false});
 
   /// The transcript, as the speech model wrote it (Devanagari for Nepali).
   final String said;
 
   /// What the assistant reads: "दुई केजी चामल बेचें" → "2 kg chamal sold".
   final String command;
+
+  /// Heard by ElevenLabs rather than the phone's own model.
+  final bool online;
 
   bool get isEmpty => command.trim().isEmpty;
 }
@@ -54,14 +59,43 @@ abstract class SpeechBackend {
 
   Future<void> cancelRecording();
 
-  /// The words in the recording at [path], in [language] ('ne' or 'en').
+  /// How loud the microphone is while recording, in dBFS (0 is loudest), a few times a
+  /// second. Empty where it can't be measured.
+  Stream<double> levels();
+
+  /// The recording at [path], to send to ElevenLabs.
+  Future<Uint8List?> read(String path);
+
+  /// Deletes the recording at [path].
+  Future<void> discard(String path);
+
+  /// The words in the recording at [path], in [language] ('ne' or 'en'), by the phone's
+  /// own models. Deletes the recording.
   Future<String> recognize(String path, String language);
+
+  /// Saves [audio] (an MP3 of the ElevenLabs voice) where the phone can play it; its path.
+  Future<String?> keepAudio(Uint8List audio);
 }
 
-/// Speech to text that runs entirely on the phone: Nepali with AI4Bharat IndicConformer,
-/// English with Whisper Tiny, both shipped inside the APK. No sound and no transcript
-/// leave the phone: the assistant reads the words here, and only the record the owner
-/// confirms (product, quantity, price, payment) is sent to the BizAble server.
+/// ElevenLabs, through the BizAble server.
+abstract class OnlineSpeech {
+  /// The server has ElevenLabs set up.
+  Future<bool> available();
+
+  Future<String> transcribe(Uint8List wav, String language);
+
+  /// An MP3 of [text] in the ElevenLabs voice.
+  Future<Uint8List> speak(String text);
+}
+
+/// Speech to text and the app's spoken questions.
+///
+/// ElevenLabs (Scribe for the words, its voice for the questions) is the main engine when
+/// the owner has online voice on, which setup says. The phone's own models, shipped in the
+/// APK (Nepali: AI4Bharat IndicConformer; English: Whisper Tiny), take over whenever it
+/// can't be used: offline, the server without a key, a slow or failed answer, today's limit
+/// used, or online voice off. Either way the words are worked out on the phone: only the
+/// record the owner confirms (product, quantity, price, payment) is saved to the server.
 class SpeechInput extends ChangeNotifier {
   SpeechInput({SpeechBackend? backend}) : _backend = backend ?? platform.createSpeechBackend() {
     if (!_backend.supported) _setup = SpeechSetup.unavailable;
@@ -69,11 +103,26 @@ class SpeechInput extends ChangeNotifier {
 
   final SpeechBackend _backend;
 
+  /// Set by the app when it has a BizAble server (not in the offline demo).
+  OnlineSpeech? online;
+
+  /// Whether the owner allows online voice now (signed in, the switch on, not offline).
+  bool Function() allowOnline = () => false;
+
   SpeechSetup _setup = SpeechSetup.unknown;
   double _progress = 0;
   String? _error;
   bool _listening = false;
   Future<void>? _preparing;
+  bool? _serverHasVoice;
+
+  // After a failure, ElevenLabs is left alone for a while, so the owner doesn't wait on it.
+  DateTime _hearFailed = DateTime(0);
+  DateTime _speakFailed = DateTime(0);
+  static const _rest = Duration(minutes: 2);
+
+  // The app asks the same few questions again and again: each voice file is fetched once.
+  final _voiceFiles = <String, String>{};
 
   SpeechSetup get setup => _setup;
 
@@ -81,12 +130,28 @@ class SpeechInput extends ChangeNotifier {
   double get progress => _progress;
   String? get error => _error;
 
-  /// The phone can do speech to text at all.
+  /// The phone's own speech to text exists here at all.
   bool get available => _setup != SpeechSetup.unavailable;
 
-  /// Set up and able to listen now.
+  /// The phone's own models are set up.
   bool get ready => _setup == SpeechSetup.done;
   bool get listening => _listening;
+
+  /// ElevenLabs can be tried now.
+  bool get onlineOn => online != null && _serverHasVoice != false && allowOnline();
+
+  bool _fresh(DateTime failed) => DateTime.now().difference(failed) > _rest;
+
+  /// Something can turn speech into text right now.
+  bool get canListen => available && (ready || (onlineOn && _fresh(_hearFailed)));
+
+  /// Asks the server whether ElevenLabs is set up. Called after sign-in.
+  Future<void> checkOnline() async {
+    final o = online;
+    if (o == null) return;
+    _serverHasVoice = await o.available();
+    notifyListeners();
+  }
 
   /// Sets the models up if they aren't yet. Called during onboarding (and when an
   /// updated app opens), never in the middle of the owner's work. Safe to call often.
@@ -124,16 +189,43 @@ class SpeechInput extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts listening. False if not ready or the microphone was refused.
+  /// Starts listening. False if nothing can listen now or the microphone was refused.
   Future<bool> start() async {
-    if (!ready || _listening) return false;
+    if (!canListen || _listening) return false;
     final started = await _backend.startRecording();
     _listening = started;
     notifyListeners();
     return started;
   }
 
-  /// Stops listening and works out what was said, in [language] ('ne' or 'en').
+  /// Completes when the owner has spoken and then stopped for a moment, or said nothing at
+  /// all for [silence]. Never completes where loudness can't be measured.
+  Future<void> quiet({Duration silence = const Duration(seconds: 7)}) {
+    final done = Completer<void>();
+    final started = DateTime.now();
+    var spoke = false;
+    DateTime? hush;
+    late final StreamSubscription<double> sub;
+    sub = _backend.levels().listen((db) {
+      final now = DateTime.now();
+      if (db > -38) {
+        spoke = true;
+        hush = null;
+      } else if (db < -45) {
+        hush ??= now;
+      }
+      final stopped = spoke && hush != null && now.difference(hush!) > const Duration(milliseconds: 1300);
+      final nothing = !spoke && now.difference(started) > silence;
+      if ((stopped || nothing || !_listening) && !done.isCompleted) {
+        done.complete();
+        sub.cancel();
+      }
+    });
+    return done.future;
+  }
+
+  /// Stops listening and works out what was said, in [language] ('ne' or 'en'): by
+  /// ElevenLabs when online voice is on, else (or if that fails) by the phone's models.
   /// Null if nothing could be heard.
   Future<Heard?> finish(String language) async {
     if (!_listening) return null;
@@ -141,6 +233,23 @@ class SpeechInput extends ChangeNotifier {
     notifyListeners();
     final path = await _backend.stopRecording();
     if (path == null) return null;
+    if (onlineOn && _fresh(_hearFailed)) {
+      try {
+        final wav = await _backend.read(path);
+        if (wav != null) {
+          final said = (await online!.transcribe(wav, language)).trim();
+          await _backend.discard(path);
+          return Heard(said, toBizAbleCommand(said), online: true);
+        }
+      } catch (e) {
+        debugPrint('Online speech to text failed, using the phone: $e');
+        _hearFailed = DateTime.now();
+      }
+    }
+    if (!ready) {
+      await _backend.discard(path);
+      throw StateError('Voice input is still being set up on this phone.');
+    }
     final said = (await _backend.recognize(path, language)).trim();
     return Heard(said, toBizAbleCommand(said));
   }
@@ -150,5 +259,24 @@ class SpeechInput extends ChangeNotifier {
     _listening = false;
     notifyListeners();
     await _backend.cancelRecording();
+  }
+
+  /// A playable file of [text] in the ElevenLabs voice, or null to use the phone's voice.
+  Future<String?> voiceFile(String text) async {
+    if (!onlineOn || !_fresh(_speakFailed)) return null;
+    final kept = _voiceFiles[text];
+    if (kept != null) return kept;
+    try {
+      final path = await _backend.keepAudio(await online!.speak(text));
+      if (path != null) {
+        if (_voiceFiles.length >= 60) _voiceFiles.remove(_voiceFiles.keys.first);
+        _voiceFiles[text] = path;
+      }
+      return path;
+    } catch (e) {
+      debugPrint('Online voice failed, using the phone: $e');
+      _speakFailed = DateTime.now();
+      return null;
+    }
   }
 }

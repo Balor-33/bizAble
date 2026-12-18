@@ -18,6 +18,8 @@ os.environ.update({
     "GOOGLE_CLIENT_IDS": "test-client",
     "FIREBASE_CREDENTIALS_FILE": "",
     "LOG_LEVEL": "warning",
+    # Never call the real ElevenLabs from tests (backend/.env may hold a key).
+    "ELEVENLABS_API_KEY": "",
 })
 os.environ.pop("DATABASE_URL_DIRECT")
 
@@ -30,7 +32,8 @@ from sqlalchemy import text  # noqa: E402
 from app.db import get_engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import TABLES, seed  # noqa: E402
-from app.services import auth, esewa, http, ratelimit  # noqa: E402
+from app.routers import speech  # noqa: E402
+from app.services import auth, elevenlabs, esewa, http, ratelimit  # noqa: E402
 
 from .fakes import FakeEsewa, fake_google  # noqa: E402
 
@@ -53,6 +56,8 @@ async def clean(database):
     async with get_engine().begin() as conn:
         await conn.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
     ratelimit.reset()
+    speech.reset()
+    elevenlabs.reset()
     auth.google_verifier = fake_google
     yield
 

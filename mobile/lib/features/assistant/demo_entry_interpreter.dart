@@ -11,8 +11,12 @@ sealed class AssistantReply {
 }
 
 class TextReply extends AssistantReply {
-  const TextReply(this.text);
+  const TextReply(this.text, {this.asks = false});
   final String text;
+
+  /// A question for something the record still needs ("How much rice did you buy?"): the
+  /// answer, added to the message, completes it.
+  final bool asks;
 }
 
 class DraftReply extends AssistantReply {
@@ -61,8 +65,9 @@ class ItemsReply extends AssistantReply {
 /// money. A sale is only ever of a product in the inventory, and never more
 /// than is in stock. What it can't do (delete or change records, change prices,
 /// send messages...) it says so and points to the screen that can, instead of
-/// guessing. Typed or spoken words stay on the phone: only a record the owner
-/// confirms (its type, product, quantity, price and payment) goes to the server.
+/// guessing. It reads the words on the phone: only a record the owner confirms (its
+/// type, product, quantity, price and payment) goes to the BizAble server. (With online
+/// voice on, a recording goes to ElevenLabs first, only to be turned into text.)
 class AssistantBrain {
   AssistantBrain({required this.products, required this.metrics});
 
@@ -207,7 +212,7 @@ class AssistantBrain {
       final quantity = amount == null ? 1 : _toUnit(amount, p.unit);
       if (quantity == null) {
         return TextReply(tr('{name} is counted in {unit}. Say the amount in {unit}, such as “{example}”.',
-            {'name': p.name, 'unit': tr(p.unit), 'example': '2 ${p.unit}'}));
+            {'name': p.name, 'unit': tr(p.unit), 'example': '2 ${p.unit}'}), asks: true);
       }
       if (p.tracksStock && quantity > p.stock) {
         return TextReply(
@@ -237,7 +242,7 @@ class AssistantBrain {
       final quantity = amount == null ? null : _toUnit(amount, p.unit);
       if (quantity == null) {
         return TextReply(tr('How much {name} did you buy? Say it in {unit}, such as “{example}”.',
-            {'name': p.name, 'unit': tr(p.unit), 'example': 'bought 10 ${p.unit} ${p.name} for 1200'}));
+            {'name': p.name, 'unit': tr(p.unit), 'example': 'bought 10 ${p.unit} ${p.name} for 1200'}), asks: true);
       }
       final each = _unitPrice(money, quantity) ?? p.costPrice;
       if (each == null) {
@@ -245,7 +250,7 @@ class AssistantBrain {
           'amount': p.amountLabel(quantity),
           'name': p.name,
           'example': 'bought ${Fmt.trimZeros('$quantity')} ${p.unit} ${p.name} for 1200',
-        }));
+        }), asks: true);
       }
       return DraftReply(TransactionDraft(
         type: TransactionType.expense,
@@ -263,10 +268,10 @@ class AssistantBrain {
     // Anything else is an expense: "spent 500 on transport".
     final total = money?.$1 ?? num.tryParse(RegExp(r'\d+(?:\.\d+)?').firstMatch(text)?.group(0) ?? '');
     if (total == null) {
-      return TextReply(tr('How much was it? Say it like “spent 500 on transport” or “paid 15000 for rent”.'));
+      return TextReply(tr('How much was it? Say it like “spent 500 on transport” or “paid 15000 for rent”.'), asks: true);
     }
     final what = _expenseWhat(text);
-    if (what.isEmpty) return TextReply(tr('What was it for? Say it like “spent 500 on transport”.'));
+    if (what.isEmpty) return TextReply(tr('What was it for? Say it like “spent 500 on transport”.'), asks: true);
     return DraftReply(TransactionDraft(
       type: TransactionType.expense,
       description: _sentence(what),

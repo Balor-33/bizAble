@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'speech_input.dart';
 
 /// Web: no on-phone speech models.
@@ -26,5 +28,17 @@ class UnsupportedSpeechBackend implements SpeechBackend {
   Future<void> cancelRecording() async {}
 
   @override
+  Stream<double> levels() => const Stream.empty();
+
+  @override
+  Future<Uint8List?> read(String path) async => null;
+
+  @override
+  Future<void> discard(String path) async {}
+
+  @override
   Future<String> recognize(String path, String language) async => '';
+
+  @override
+  Future<String?> keepAudio(Uint8List audio) async => null;
 }

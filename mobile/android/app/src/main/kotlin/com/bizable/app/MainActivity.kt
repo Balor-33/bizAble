@@ -2,6 +2,8 @@ package com.bizable.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -20,13 +22,13 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Hosts the Flutter UI, the "bizable/speech" channel used by the Voice Assisted
- * preset (see lib/app/speech.dart) and "bizable/accessibility", which reads the
+ * Hosts the Flutter UI, the "bizable/speech" channel (the phone's voice, and playback of
+ * the ElevenLabs voice the app fetched; see lib/app/speech.dart) and "bizable/accessibility", which reads the
  * phone's accessibility settings for the first-run setup, says announcements through
  * TalkBack in the app's language and checks the phone has a Nepali voice
  * (lib/app/phone_settings.dart), and "bizable/speech_input", the on-phone speech to text
  * (lib/app/speech_input.dart): it sets the models up during onboarding and runs the Nepali
- * model. Nothing the person says leaves the phone.
+ * model, the fallback when ElevenLabs (through the BizAble server) can't be reached.
  */
 class MainActivity : FlutterActivity() {
     private var tts: TextToSpeech? = null
@@ -37,6 +39,8 @@ class MainActivity : FlutterActivity() {
     /** Model copying and Nepali recognition, one at a time, off the main thread. */
     private val speechWork = Executors.newSingleThreadExecutor()
     private var nepali: IndicConformerEngine? = null
+    /** Plays the ElevenLabs voice (an MP3 the app fetched from the BizAble server). */
+    private var player: MediaPlayer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -98,13 +102,61 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                "play" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "An audio file path is required.", null)
+                    } else {
+                        tts?.stop()
+                        play(path, result)
+                    }
+                }
                 "stop" -> {
                     tts?.stop()
+                    stopPlayer()
                     result.success(null)
                 }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Plays [path]; "done" (or "error") goes to Dart when it ends, as for the phone's voice. */
+    private fun play(path: String, result: MethodChannel.Result) {
+        stopPlayer()
+        val mp = MediaPlayer()
+        player = mp
+        try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setDataSource(path)
+            mp.setOnCompletionListener {
+                if (player === it) stopPlayer()
+                channel?.invokeMethod("done", null)
+            }
+            mp.setOnErrorListener { it, _, _ ->
+                if (player === it) stopPlayer()
+                channel?.invokeMethod("error", null)
+                true
+            }
+            mp.setOnPreparedListener { it.start() }
+            mp.prepareAsync()
+            result.success(null)
+        } catch (e: Exception) {
+            stopPlayer()
+            result.error("unavailable", e.message, null)
+        }
+    }
+
+    private fun stopPlayer() {
+        val mp = player ?: return
+        player = null
+        try { mp.stop() } catch (_: IllegalStateException) {}
+        mp.release()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -256,6 +308,7 @@ class MainActivity : FlutterActivity() {
             nepali = null
         }
         speechWork.shutdown()
+        stopPlayer()
         tts?.shutdown()
         tts = null
         super.onDestroy()

@@ -73,6 +73,33 @@ class AndroidSpeechBackend implements SpeechBackend {
   Future<void> cancelRecording() => _recorder.cancel();
 
   @override
+  Stream<double> levels() =>
+      _recorder.onAmplitudeChanged(const Duration(milliseconds: 150)).map((a) => a.current);
+
+  @override
+  Future<Uint8List?> read(String path) async {
+    final file = File(path);
+    return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  @override
+  Future<void> discard(String path) async {
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // Already gone.
+    }
+  }
+
+  @override
+  Future<String?> keepAudio(Uint8List audio) async {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/bizable_voice_${DateTime.now().microsecondsSinceEpoch}.mp3');
+    await file.writeAsBytes(audio, flush: true);
+    return file.path;
+  }
+
+  @override
   Future<String> recognize(String path, String language) async {
     try {
       if (language == 'ne') {
@@ -84,11 +111,7 @@ class AndroidSpeechBackend implements SpeechBackend {
       return await Isolate.run(() => _whisper(path, encoder, decoder, tokens));
     } finally {
       // The recording was only needed to read it once.
-      try {
-        await File(path).delete();
-      } on FileSystemException {
-        // Already gone.
-      }
+      await discard(path);
     }
   }
 }

@@ -5,6 +5,7 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/phone_settings.dart';
 import '../../ui/nepali_voice_note.dart';
+import '../../ui/online_voice_switch.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
@@ -22,9 +23,11 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _chooseLanguage(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (sheet) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
@@ -81,8 +84,16 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (appState.onlineVoiceOffered) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: Align(alignment: Alignment.centerLeft, child: Eyebrow(tr('Voice'))),
+              ),
+              OnlineVoiceSwitch(appState: appState, padding: const EdgeInsets.symmetric(horizontal: 20)),
+            ],
             const SizedBox(height: 12),
           ],
+          ),
         ),
       ),
     );
@@ -365,7 +376,7 @@ class ProfileScreen extends StatelessWidget {
                 item(
                   BizIcons.language,
                   tr('Language and dates'),
-                  tr('App language and calendar'),
+                  appState.onlineVoiceOffered ? tr('App language, calendar and online voice') : tr('App language and calendar'),
                   () => _chooseLanguage(context),
                   value: '${appState.language.label} · ${appState.bikramSambat ? tr('BS') : tr('AD')}',
                 ),

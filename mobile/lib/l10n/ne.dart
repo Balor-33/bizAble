@@ -1892,4 +1892,70 @@ const ne = <String, String>{
       'यो फोनमा बोलेर लेख्ने सुविधा तयार हुन सकेन। तपाईं अझै टाइप गर्न सक्नुहुन्छ।',
   'Setting up voice input on this phone: {percent}%. You can keep going.':
       'यो फोनमा बोलेर लेख्ने सुविधा तयार हुँदैछ: {percent}%। तपाईं अगाडि बढ्न सक्नुहुन्छ।',
+  'Invoices need Google sign-in and a connection. You can record the sale here instead.':
+      'बिजकका लागि Google साइन-इन र इन्टरनेट चाहिन्छ। यहाँ बिक्री मात्र दर्ता गर्न सक्नुहुन्छ।',
+  'Opening Sell to make the bill. I’ll ask for anything missing.':
+      'बिल बनाउन बेच्नुहोस् खोल्दैछु। नपुगेको कुरा म सोध्छु।',
+  'I didn’t get which one. Tap it above.':
+      'कुन हो बुझिनँ। माथि त्यसमा ट्याप गर्नुहोस्।',
+  'Say yes to save, or no.':
+      'सेभ गर्न “हो” भन्नुहोस्, नत्र “होइन”।',
+  'Okay, not saved. You can edit it or cancel it above.':
+      'ठीक छ, सेभ गरिएन। माथि सच्याउन वा रद्द गर्न सक्नुहुन्छ।',
+  'I didn’t hear yes or no. Tap Confirm above to save it.':
+      '“हो” वा “होइन” सुनिनँ। सेभ गर्न माथि पक्का गर्नुहोस् थिच्नुहोस्।',
+  'What did you sell? Say each item and how many.':
+      'के बेच्नुभयो? हरेक सामान र कति वटा भन्नुहोस्।',
+  'Is it paid in cash, or by eSewa?':
+      'नगदमा तिर्नुभयो कि eSewa बाट?',
+  'What is the customer’s name?':
+      'ग्राहकको नाम के हो?',
+  'What is the customer’s mobile number?':
+      'ग्राहकको मोबाइल नम्बर कति हो?',
+  '{total} rupees':
+      '{total} रुपैयाँ',
+  'paid in cash':
+      'नगदमा तिरिएको',
+  'by eSewa, sent to {name} at {phone}':
+      'eSewa बाट, {name} लाई {phone} मा पठाइने',
+  'Fill in the rest on screen.':
+      'बाँकी स्क्रिनमा भर्नुहोस्।',
+  'Please say cash or eSewa.':
+      'कृपया नगद वा eSewa भन्नुहोस्।',
+  'I didn’t get the name.':
+      'नाम बुझिनँ।',
+  'I need the 10-digit mobile number, starting with 98 or 97.':
+      '९८ वा ९७ बाट सुरु हुने १० अङ्कको मोबाइल नम्बर चाहिन्छ।',
+  'Say yes to save, or no to change it on screen.':
+      'सेभ गर्न “हो” भन्नुहोस्, स्क्रिनमा बदल्न “होइन”।',
+  'Something needs fixing first. It is marked on screen.':
+      'पहिले केही मिलाउनुपर्छ। स्क्रिनमा देखाइएको छ।',
+  'Okay. Change it on screen, then tap the button below to save.':
+      'ठीक छ। स्क्रिनमा मिलाउनुहोस्, अनि सेभ गर्न तलको बटन थिच्नुहोस्।',
+  'I’ll leave it on screen. Check it, then tap the button below to save.':
+      'स्क्रिनमै राखिदिएँ। जाँचेर सेभ गर्न तलको बटन थिच्नुहोस्।',
+  'Stop voice':
+      'आवाज रोक्नुहोस्',
+  'Fill by voice':
+      'बोलेर भर्नुहोस्',
+  'Say what you sold. BizAble asks for anything missing, reads it back, and saves when you say yes.':
+      'के बेच्नुभयो भन्नुहोस्। नपुगेको कुरा BizAble ले सोध्छ, पढेर सुनाउँछ, र “हो” भनेपछि सेभ गर्छ।',
+  'Say what you sold, from your inventory.':
+      'सामानमा भएको के बेच्नुभयो भन्नुहोस्।',
+  'Voice':
+      'आवाज',
+  'App language, calendar and online voice':
+      'एपको भाषा, पात्रो र अनलाइन आवाज',
+  'Online voice (ElevenLabs)':
+      'अनलाइन आवाज (ElevenLabs)',
+  'Clearer listening and a natural voice. What you say to BizAble goes to ElevenLabs through BizAble’s server; BizAble doesn’t keep it. Without internet, the phone does it.':
+      'अझ प्रस्ट सुन्ने र स्वाभाविक आवाज। तपाईंले BizAble लाई भनेको कुरा BizAble को सर्भर हुँदै ElevenLabs मा जान्छ; BizAble ले राख्दैन। इन्टरनेट नहुँदा फोन आफैँले गर्छ।',
+  'Off: everything you say stays on this phone, and the phone’s own voice asks the questions.':
+      'बन्द: तपाईंले भनेको सबै यही फोनमा रहन्छ, र फोनकै आवाजले प्रश्न सोध्छ।',
+  'Asking…':
+      'सोध्दैछु…',
+  'Stops when you stop talking. {seconds} s':
+      'बोल्न छोडेपछि आफैँ रोकिन्छ। {seconds} से',
+  'Stop':
+      'रोक्नुहोस्',
 };

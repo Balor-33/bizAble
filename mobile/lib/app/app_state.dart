@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import '../data/api/api_client.dart';
 import '../data/api/auth_service.dart';
 import '../data/api/backend.dart';
+import '../data/api/speech_api.dart';
 import '../data/business_repository.dart';
 import '../domain/business_metrics.dart';
 import '../domain/business_profile.dart';
@@ -69,6 +71,13 @@ class AppState extends ChangeNotifier {
     backend?.api.onSignedOut = _signedOutByServer;
     backend?.api.slow.addListener(notifyListeners);
     _syncLocale();
+    // ElevenLabs through the BizAble server; the offline demo has only the phone's models.
+    final b = backend;
+    if (b != null && b.demo == null) {
+      this.speechInput
+        ..online = ServerSpeech(b.api)
+        ..allowOnline = () => _onlineVoice && _user != null && !_needsBusiness && !_offline;
+    }
   }
 
   final BusinessRepository repository;
@@ -227,6 +236,16 @@ class AppState extends ChangeNotifier {
 
   void setSpeechRate(double rate) => _set(() => _speechRate = rate);
 
+  /// ElevenLabs hears the owner and asks the questions, when the BizAble server has it.
+  /// On by default, which setup says; off keeps every recording on the phone.
+  bool get onlineVoice => _onlineVoice;
+  bool _onlineVoice = true;
+
+  /// This build can use online voice at all (not the offline demo).
+  bool get onlineVoiceOffered => speechInput.online != null;
+
+  void setOnlineVoice(bool value) => _set(() => _onlineVoice = value);
+
   /// "High Contrast + Simplified", "Standard" or "Custom text size".
   String get presetSummary {
     final names = [
@@ -253,6 +272,7 @@ class AppState extends ChangeNotifier {
     'speechRate': _speechRate,
     'onboardingCompleted': _onboarded,
     'calendar': _bikramSambat ? 'bs' : 'ad',
+    'onlineVoice': _onlineVoice,
   };
 
   void _applyPreferences(Map<String, dynamic> p) {
@@ -264,6 +284,7 @@ class AppState extends ChangeNotifier {
     _textSize = ((p['textSize'] as num?)?.toInt() ?? minTextSize).clamp(minTextSize, maxTextSize);
     _speechRate = (p['speechRate'] as num?)?.toDouble() ?? 1.0;
     _bikramSambat = p['calendar'] != 'ad';
+    _onlineVoice = p['onlineVoice'] as bool? ?? true;
     _syncLocale();
   }
 
@@ -279,6 +300,25 @@ class AppState extends ChangeNotifier {
 
   void speak(String text) =>
       speech.speak(text, rate: _speechRate, language: _language.code);
+
+  /// Says [text] to the owner and waits until it has been said, before the app listens
+  /// for the answer: in the ElevenLabs voice when online voice is on, else in the phone's
+  /// voice. With TalkBack on, TalkBack says it instead (a second voice would talk over it),
+  /// and this waits about as long as that takes.
+  Future<void> talk(String text) async {
+    await speech.stop();
+    final screenReader =
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
+    if (screenReader) {
+      await announceToScreenReader(text, language: _language.code);
+      final ms = (900 + text.length * (_language == AppLanguage.nepali ? 95 : 70) / _speechRate).round();
+      await Future<void>.delayed(Duration(milliseconds: ms.clamp(1200, 15000)));
+      return;
+    }
+    final file = await speechInput.voiceFile(text);
+    if (file != null && await speech.playAndWait(file)) return;
+    await speech.speakAndWait(text, rate: _speechRate, language: _language.code);
+  }
 
   // ---- Account ----
 
@@ -429,6 +469,7 @@ class AppState extends ChangeNotifier {
     _onboarded = true;
     _tab = MainTab.home;
     if (fromOnboarding) _savePreferences();
+    unawaited(speechInput.checkOnline());
     unawaited(_startPush());
     unawaited(refreshNotifications());
   }

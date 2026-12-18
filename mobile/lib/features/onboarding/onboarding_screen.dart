@@ -7,6 +7,7 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/phone_settings.dart';
 import '../../ui/nepali_voice_note.dart';
+import '../../ui/online_voice_switch.dart';
 import '../../ui/speech_setup_note.dart';
 import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
@@ -209,6 +210,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         _ => _readyStep(context),
                       },
                       SpeechSetupNote(input: app.speechInput),
+                      OnlineVoiceSwitch(appState: app, padding: const EdgeInsets.only(top: 8)),
                     ],
                   ),
                   Column(

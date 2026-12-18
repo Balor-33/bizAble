@@ -72,6 +72,56 @@ class ApiClient {
   Future<dynamic> postPublic(String path, Object body) =>
       _send('POST', path, body: body, auth: false);
 
+  /// Sends [bytes] as the file field [field] of a multipart form, with [fields] beside it.
+  /// Speech goes this way. Short [timeout]s: the caller has a fallback on the phone.
+  Future<dynamic> upload(
+    String path, {
+    required Uint8List bytes,
+    required String field,
+    required String filename,
+    Map<String, String> fields = const {},
+    required Duration timeout,
+  }) async {
+    http.BaseRequest build() => http.MultipartRequest('POST', uri(path))
+      ..fields.addAll(fields)
+      ..files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
+    return _decode(await _sendWithRenew(build, timeout));
+  }
+
+  /// POSTs JSON and returns the answer's bytes (the voice, as MP3).
+  Future<Uint8List> postForBytes(String path, Object body, {required Duration timeout}) async {
+    http.BaseRequest build() => http.Request('POST', uri(path))
+      ..headers['Content-Type'] = 'application/json'
+      ..body = jsonEncode(body);
+    final response = await _sendWithRenew(build, timeout);
+    if (response.statusCode >= 400) _decode(response);
+    return response.bodyBytes;
+  }
+
+  Future<http.Response> _sendWithRenew(http.BaseRequest Function() build, Duration timeout) async {
+    var response = await _raw(build(), timeout);
+    if (response.statusCode == 401 && tokens.refreshToken != null) {
+      await renew();
+      response = await _raw(build(), timeout);
+    }
+    return response;
+  }
+
+  /// One request with the sign-in token; no "server waking" notice, as these are quick.
+  Future<http.Response> _raw(http.BaseRequest request, Duration timeout) async {
+    request.headers['Accept'] = 'application/json';
+    final token = tokens.accessToken;
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    try {
+      final streamed = await _http.send(request).timeout(timeout);
+      return await http.Response.fromStream(streamed).timeout(timeout);
+    } on TimeoutException {
+      throw ApiException(0, 'timeout', 'The server took too long to answer. Please try again.');
+    } catch (_) {
+      throw ApiException(0, 'offline', 'No connection.');
+    }
+  }
+
   Future<dynamic> _send(
     String method,
     String path, {

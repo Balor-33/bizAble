@@ -90,3 +90,5 @@ class PreferencesIO(CamelModel):
     onboarding_completed: bool = False
     # Dates and months in Bikram Sambat (bs), as shops in Nepal count them, or Gregorian (ad).
     calendar: Literal["bs", "ad"] = "bs"
+    # The owner's recordings may go to ElevenLabs through this server; off keeps speech on the phone.
+    online_voice: bool = True

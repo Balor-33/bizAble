@@ -141,6 +141,10 @@ unless `DEMO_MODE=true`.
 | `LOG_LEVEL` | `info` by default |
 | `SENTRY_DSN` | Optional. Sends unexpected errors to Sentry |
 | `SENTRY_ENVIRONMENT` | `production` by default |
+| `ELEVENLABS_API_KEY` | Optional. ElevenLabs key with the `speech_to_text` and `text_to_speech` permissions. Empty: the app uses its on-phone speech models and the phone's voice. Never put it in the app |
+| `ELEVENLABS_STT_MODEL`, `ELEVENLABS_TTS_MODEL` | `scribe_v3` and `eleven_v3` (both speak Nepali) |
+| `ELEVENLABS_VOICE_ID` | The voice that asks the app's questions. Pick one that speaks Nepali well in ElevenLabs' Voice Library |
+| `SPEECH_DAILY_SECONDS`, `SPEECH_DAILY_CHARACTERS` | What one shop may use a day (900 s of listening, 20,000 characters of voice); past it the app uses the phone |
 
 ## eSewa
 
