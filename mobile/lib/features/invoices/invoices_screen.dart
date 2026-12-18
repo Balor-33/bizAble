@@ -18,6 +18,7 @@ import '../../ui/feedback.dart';
 import '../../ui/payment_amount.dart';
 import '../../ui/transaction_form_sheet.dart';
 import '../../ui/voice_bar.dart';
+import '../../ui/voice_conversation.dart';
 import '../../ui/widgets.dart';
 import '../returns/return_screen.dart';
 import '../demo/demo_payments.dart';
@@ -460,7 +461,8 @@ class _SellScreenState extends State<SellScreen> {
   AppState get app => widget.appState;
 
   // ---- Filling by voice ----
-  late final _voice = VoiceSession(app);
+  /// A conversation: its questions are said even without Voice Assisted, and shown.
+  late final _voice = VoiceSession(app, conversation: true);
   bool _voiceRunning = false;
 
   /// The owner said how it is paid (else the app asks, for eSewa needs a customer).
@@ -572,21 +574,6 @@ class _SellScreenState extends State<SellScreen> {
 
   static String _qty(num q) => q == q.roundToDouble() ? '${q.round()}' : '$q';
 
-  /// [q] said in [unit], in the product's own unit ("500 g" of rice counted in kg is 0.5).
-  static num? _inUnit(num q, String? unit, String productUnit) {
-    if (unit == null || unit.isEmpty || unit == productUnit) return q;
-    const pieces = {'pc', 'pcs', 'piece', 'pieces', 'gota', 'vata', 'wata'};
-    if (pieces.contains(unit) && productUnit == 'pcs') return q;
-    final f = switch ('$unit>$productUnit') {
-      'g>kg' || 'gram>kg' || 'grams>kg' || 'ml>l' => 0.001,
-      'kg>g' || 'l>ml' || 'litre>ml' || 'liter>ml' => 1000,
-      'litre>l' || 'liter>l' => 1,
-      'dozen>pcs' => 12,
-      _ => null,
-    };
-    return f == null ? null : q * f;
-  }
-
   /// Asks the owner [question] and waits for yes or no; false for no, or nothing heard.
   Future<bool> _confirm(String question) async {
     final heard = await _voice.ask(question);
@@ -618,7 +605,7 @@ class _SellScreenState extends State<SellScreen> {
       if (p == null) continue;
       _talkingAbout = id;
       final i = _lines.indexWhere((l) => l.productId == id);
-      final quantity = item.quantity == null ? null : _inUnit(item.quantity!, item.unit, p.unit);
+      final quantity = item.quantity == null ? null : SaleFromSpeech.inUnit(item.quantity!, item.unit, p.unit);
       if (item.quantity != null && quantity == null) {
         told.add(tr('{name} is counted in {unit}.', {'name': p.name, 'unit': tr(p.unit)}));
         continue;
@@ -890,7 +877,8 @@ class _SellScreenState extends State<SellScreen> {
             title: tr('Sell'),
             onBack: () => Navigator.of(context).pop(),
           ),
-          VoiceBar(session: _voice, language: app.language.label),
+          VoiceConversation(session: _voice, maxHeight: 200),
+          VoiceBar(session: _voice, language: app.language.label, showPrompt: false),
           Expanded(
             child: Form(
               key: _form,

@@ -2080,4 +2080,78 @@ const ne = <String, String>{
       '{name} को नाममा उधारो लेखियो: {amount}।',
   'Paid later. It goes in Who owes you, and you can send a reminder with a pay link.':
       'पछि तिर्ने। यो उधारो सूचीमा जान्छ, र भुक्तानी लिंकसहित सम्झना पठाउन सकिन्छ।',
+  'I didn’t get that. Say what you sold or bought, ask about your stock, or who owes you.':
+      'बुझिनँ। के बेच्नुभयो वा किन्नुभयो भन्नुहोस्, स्टकबारे सोध्नुहोस्, वा कसले तिर्न बाँकी छ सोध्नुहोस्।',
+  'Opening Buy stock. I’ll ask for anything missing.':
+      'स्टक खरिद खोल्दैछु। नपुगेको कुरा म सोध्छु।',
+  '{name} owes {amount} on {count} unpaid invoices.':
+      '{name} को {count} वटा नतिरेको बिलमा {amount} बाँकी छ।',
+  '{count} unpaid invoices from {people} customers: {amount} in all.':
+      '{people} जना ग्राहकका {count} वटा नतिरेका बिल: जम्मा {amount}।',
+  'One of them is overdue.':
+      'तीमध्ये एउटाको म्याद नाघेको छ।',
+  '{count} of them are overdue.':
+      'तीमध्ये {count} वटाको म्याद नाघेको छ।',
+  'Customers pay them by eSewa with the pay link.':
+      'ग्राहकले भुक्तानी लिङ्कबाट eSewa मा तिर्छन्।',
+  'Payments aren’t written here. Customers pay their invoice by eSewa with its pay link, and it is marked paid by itself. Ask “who owes me” to see the unpaid invoices, or say “remind {name}” to send the link again.':
+      'भुक्तानी यहाँ लेखिँदैन। ग्राहकले बिलको भुक्तानी लिङ्कबाट eSewa मा तिर्छन्, अनि बिल आफैँ तिरेको हुन्छ। नतिरेका बिल हेर्न “कसले तिर्न बाँकी छ” सोध्नुहोस्, वा लिङ्क फेरि पठाउन “{name}लाई सम्झाउ” भन्नुहोस्।',
+  '{amount} still to pay':
+      '{amount} तिर्न बाँकी',
+  '{count} more in Invoices.':
+      'बिलहरूमा अरू {count} वटा।',
+  'What did you buy? Say each item, how many, and the price.':
+      'के किन्नुभयो? हरेक सामान, कति वटा, र मूल्य भन्नुहोस्।',
+  'What should I change? Say the item and the new quantity or price, or the payment.':
+      'के बदलूँ? सामान र नयाँ परिमाण वा मूल्य, वा भुक्तानी भन्नुहोस्।',
+  'How much did {what} cost, in all?':
+      '{what} जम्मा कतिमा पर्‍यो?',
+  'Purchase saved on this phone. It will be sent when you are back online.':
+      'खरिद यो फोनमा राखियो। इन्टरनेट आएपछि पठाइनेछ।',
+  'Purchase saved: {total}. The stock and cost prices are updated.':
+      'खरिद राखियो: {total}। स्टक र लागत मूल्य अद्यावधिक भए।',
+  '{what} for {total} rupees':
+      '{what} {total} रुपैयाँमा',
+  'Total {total}, paid {how}.':
+      'जम्मा {total}, {how} तिरियो।',
+  '{rate} rupees each.':
+      'एउटाको {rate} रुपैयाँ।',
+  '“{name}” is not in your inventory. Add it in Inventory first.':
+      '“{name}” तपाईंको सामानमा छैन। पहिले सामानमा थप्नुहोस्।',
+  'Take {name} off the purchase?':
+      '{name} खरिदबाट हटाउने?',
+  'Added {what}.':
+      '{what} थपियो।',
+  'Change the price of {name} from {from} to {to} rupees each?':
+      '{name} को मूल्य एउटाको {from} बाट {to} रुपैयाँ बनाउने?',
+  'Buy stock':
+      'स्टक खरिद',
+  'Add your products in Inventory first. A purchase adds to their stock.':
+      'पहिले सामानमा आफ्ना सामान थप्नुहोस्। खरिदले तिनको स्टक बढाउँछ।',
+  'Say what you bought and what it cost. BizAble asks for anything missing, reads it back, and saves when you say yes.':
+      'के किन्नुभयो र कतिमा पर्‍यो भन्नुहोस्। BizAble ले नपुगेको सोध्छ, पढेर सुनाउँछ, अनि “हो” भनेपछि राख्छ।',
+  'Save purchase':
+      'खरिद राख्नुहोस्',
+  'Cost each (रु)':
+      'एउटाको लागत (रु)',
+  'Enter the cost':
+      'लागत लेख्नुहोस्',
+  'Adds to the stock of your products':
+      'तपाईंका सामानको स्टक बढाउँछ',
+  'Expense':
+      'खर्च',
+  'Rent, transport, bills and other costs':
+      'भाडा, यातायात, बिल र अरू खर्च',
+  'Paused. Nothing is heard until you resume.':
+      'रोकिएको छ। फेरि सुरु नगरेसम्म केही सुनिँदैन।',
+  'Resume':
+      'फेरि सुरु',
+  'Pause':
+      'एकछिन रोक्नुहोस्',
+  'Conversation':
+      'कुराकानी',
+  'Hide':
+      'लुकाउनुहोस्',
+  'You: {text}':
+      'तपाईं: {text}',
 };

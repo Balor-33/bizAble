@@ -14,6 +14,7 @@ import 'package:biz_able_mobile/domain/business_transaction.dart';
 import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/domain/transaction_draft.dart';
 import 'package:biz_able_mobile/features/invoices/form_tagger.dart';
+import 'package:biz_able_mobile/features/invoices/invoices_screen.dart' show InvoiceDetailScreen;
 
 /// The demo build answers the app on the phone. These walk it through a shop's day.
 void main() {
@@ -187,7 +188,7 @@ void main() {
     expect(app.products.firstWhere((p) => p.name == 'Woven coin purse').stock, 9 + 2);
   });
 
-  testWidgets('Credit in the Assistant: written, paid back, who owes', (tester) async {
+  testWidgets('Credit in the Assistant: written, payments declined, who owes lists invoices', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -221,17 +222,20 @@ void main() {
     expect(find.text('रु 500 written as credit to Hari Gurung. They owe रु 6,100 in all.'), findsOneWidget);
     expect((await shop.owing()).first.owedPaisa, 610000);
 
-    // Maya pays back रु 205 in cash; then who owes, in all.
+    // A customer paying is not written here: they pay the invoice by eSewa.
+    final before = (await shop.owing()).fold<int>(0, (a, c) => a + c.owedPaisa);
     await type('मायाले २०५ तिरिन्');
-    expect(find.text('Maya Thapa owes रु 1,205. Record रु 205 received from them, in cash?'), findsOneWidget);
-    await tapText('Record payment');
-    expect(find.text('रु 205 received from Maya Thapa. They still owe रु 1,000.'), findsOneWidget);
-    await type('कसले कति तिर्न बाँकी छ');
-    expect(find.textContaining('2 customers owe you रु 7,100 in all.'), findsOneWidget);
-
-    // Not more than is owed.
+    expect(find.textContaining('Customers pay their invoice by eSewa with its pay link'), findsOneWidget);
+    expect(find.text('Record payment'), findsNothing);
     await type('Maya paid 5000');
-    expect(find.text('Maya Thapa owes रु 1,000, less than रु 5,000. Say the amount again.'), findsOneWidget);
+    expect(find.textContaining('Customers pay their invoice by eSewa with its pay link'), findsNWidgets(2));
+    expect((await shop.owing()).fold<int>(0, (a, c) => a + c.owedPaisa), before);
+
+    // Who owes: the unpaid invoices, each opening its invoice.
+    await type('कसले कति तिर्न बाँकी छ');
+    expect(find.text('3 unpaid invoices from 2 customers: रु 7,305 in all. One of them is overdue. Customers pay them by eSewa with the pay link.'), findsOneWidget);
+    await tapText('Maya Thapa');
+    expect(find.byType(InvoiceDetailScreen), findsOneWidget);
   });
 
   testWidgets('The demo app signs in without Google and opens on Home', (tester) async {

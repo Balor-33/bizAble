@@ -165,15 +165,36 @@ class SaleFromSpeech {
   ///
   /// BizAble's own model ([FormTagger]) marks the words, on the phone; the rules
   /// ([readByRules]) are used before it has loaded, and when it finds nothing they do.
-  FormSaid read(Heard heard, {String? asked, ChoiceReply? answering}) {
+  ///
+  /// [buying]: for a purchase: products are found whether or not any are in stock, and
+  /// rupees are weighed against the cost price.
+  FormSaid read(Heard heard, {String? asked, ChoiceReply? answering, bool buying = false}) {
     final tagger = FormTagger.current;
-    if (tagger == null || answering != null) return readByRules(heard, asked: asked, answering: answering);
-    final byModel = readByModel(tagger, heard, asked: asked);
+    if (tagger == null || answering != null) {
+      return readByRules(heard, asked: asked, answering: answering, buying: buying);
+    }
+    final byModel = readByModel(tagger, heard, asked: asked, buying: buying);
     const aboutCredit = {SpokenIntent.collect, SpokenIntent.owing, SpokenIntent.remind, SpokenIntent.order};
     if (aboutCredit.contains(byModel.intent) && asked == null) return byModel;
     if (byModel.fills || byModel.answer != null || byModel.choice != null || byModel.problems.isNotEmpty) return byModel;
-    final byRules = readByRules(heard, asked: asked);
+    final byRules = readByRules(heard, asked: asked, buying: buying);
     return byRules.fills || byRules.answer != null ? byRules : byModel;
+  }
+
+  /// [q] said in [unit], in the product's own unit ("500 g" of rice counted in kg is 0.5);
+  /// null when the two can't be converted.
+  static num? inUnit(num q, String? unit, String productUnit) {
+    if (unit == null || unit.isEmpty || unit == productUnit) return q;
+    const pieces = {'pc', 'pcs', 'piece', 'pieces', 'gota', 'vata', 'wata'};
+    if (pieces.contains(unit) && productUnit == 'pcs') return q;
+    final f = switch ('$unit>$productUnit') {
+      'g>kg' || 'gram>kg' || 'grams>kg' || 'ml>l' => 0.001,
+      'kg>g' || 'l>ml' || 'litre>ml' || 'liter>ml' => 1000,
+      'litre>l' || 'liter>l' => 1,
+      'dozen>pcs' => 12,
+      _ => null,
+    };
+    return f == null ? null : q * f;
   }
 
   /// What the app's question was, for the model.
@@ -189,6 +210,11 @@ class SaleFromSpeech {
         _ when asked == tr('What should I change? Say the item and the new quantity or rate, the discount, or the payment.') =>
           Asked.change,
         _ when asked == tr('What would you like to do: sell, buy or pay, or check stock?') => Asked.what,
+        // Buying stock.
+        _ when asked == tr('What did you buy? Say each item, how many, and the price.') => Asked.items,
+        _ when asked == tr('What should I change? Say the item and the new quantity or price, or the payment.') => Asked.change,
+        _ when RegExp('^${tr('How much did {what} cost, in all?').split('{what}').map(RegExp.escape).join('.+')}\$').hasMatch(asked) =>
+          Asked.amount,
         _ => Asked.none,
       };
 
@@ -213,7 +239,7 @@ class SaleFromSpeech {
   /// What the model marked in [heard], turned into the form's fields: each item matched to
   /// the inventory (by the assistant's matching, which knows Nepali names and small typos),
   /// with the quantity, unit and rate said nearest to it.
-  FormSaid readByModel(FormTagger tagger, Heard heard, {String? asked}) {
+  FormSaid readByModel(FormTagger tagger, Heard heard, {String? asked, bool buying = false}) {
     final t = tag(tagger, heard, asked: asked);
     final words = t.words, tags = t.tags;
     num? value(int i) => num.tryParse(words[i]);
@@ -290,7 +316,7 @@ class SaleFromSpeech {
           (rate, total) = (v, q != null && q != 1);
         } else {
           // Rupees said with no "each" or "in total": whichever is nearer the usual price.
-          final usual = product?.price;
+          final usual = buying ? (product?.costPrice ?? product?.price) : product?.price;
           total = q != null && q > 1 && usual != null && (v / q - usual).abs() < (v - usual).abs();
           rate = v;
         }
@@ -316,8 +342,10 @@ class SaleFromSpeech {
       final said = text(itemSpans[k]);
       // "batuwako dar": the ending is not part of the name.
       final bare = said.replaceAllMapped(RegExp(r'\b([a-z]{3,}?)(?:ko|ka|ki|lai|le|bata|ma)\b'), (m) => m.group(1)!);
-      AssistantReply reply = brain.respond('sold 1 $bare');
-      if (reply is! DraftReply && bare != said) reply = brain.respond('sold 1 $said');
+      // Buying: found even when none are left (a sale of it would be refused).
+      String ask(String words) => buying ? 'bought 1 $words for 1' : 'sold 1 $words';
+      AssistantReply reply = brain.respond(ask(bare));
+      if (reply is! DraftReply && bare != said) reply = brain.respond(ask(said));
       switch (reply) {
         case DraftReply(:final draft) when draft.productId != null:
           items.add(item(products.firstWhere((p) => p.id == draft.productId), said, k));
@@ -399,7 +427,7 @@ class SaleFromSpeech {
   }
 
   /// Everything [heard] says for a sale, by the phone's own rules (see [read]).
-  FormSaid readByRules(Heard heard, {String? asked, ChoiceReply? answering}) {
+  FormSaid readByRules(Heard heard, {String? asked, ChoiceReply? answering, bool buying = false}) {
     final command = heard.command;
     final answer = yesNo(heard);
     final paid = paidBy(heard);
@@ -434,7 +462,7 @@ class SaleFromSpeech {
         reply = brain.respond(answering.message, product: picked);
       }
     } else if ((!askedName || named == null) && _namesSomething(text)) {
-      reply = brain.respond('sold ${removing ? '1 ' : ''}$text');
+      reply = brain.respond('${buying ? 'bought' : 'sold'} ${removing ? '1 ' : ''}$text');
     }
     final quantitySaid = RegExp('(?<![\\w.])\\d+(?:\\.\\d+)?\\s*(?:$_units)\\b').hasMatch(text);
     final rateSaid = RegExp(r'(?<![\w.])\d+(?:\.\d+)?\s*(?:rs|rupees?|rupe|rupaiy?a+|ma\b|each|per|ko dar|dar)|'
@@ -452,7 +480,7 @@ class SaleFromSpeech {
       );
     }
 
-    bool sale(TransactionDraft d) => d.type == TransactionType.sale && d.productId != null;
+    bool sale(TransactionDraft d) => (buying ? d.type != TransactionType.sale : d.type == TransactionType.sale) && d.productId != null;
     switch (reply) {
       case DraftReply(:final draft) when sale(draft):
         items.add(item(draft));

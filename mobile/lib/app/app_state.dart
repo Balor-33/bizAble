@@ -308,10 +308,13 @@ class AppState extends ChangeNotifier {
   /// and this waits about as long as that takes. Only for owners who chose Voice Assisted:
   /// for everyone else (TalkBack users too) the words are on screen and nothing is said.
   /// True if something was said.
-  Future<bool> talk(String text) async {
+  ///
+  /// [always]: said even without Voice Assisted. Only for a conversation the owner started
+  /// themselves (filling Sell or a purchase by voice), where the questions are the point.
+  Future<bool> talk(String text, {bool always = false}) async {
     await speech.stop();
     // Only for owners who chose Voice Assisted: not through TalkBack either.
-    if (!_voice) return false;
+    if (!_voice && !always) return false;
     final screenReader =
         WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
     if (screenReader) {

@@ -42,6 +42,7 @@ enum BizIcons {
   ),
   minus('M5 12h14'),
   pause('M8 5v14m8-14v14'),
+  play('M7 4v16l13-8Z'),
   plus('M12 5v14M5 12h14'),
   profile('M8,8a4,4 0 1,0 8,0a4,4 0 1,0 -8,0 M4 21a8 8 0 0 1 16 0'),
   search('M4,11a7,7 0 1,0 14,0a7,7 0 1,0 -14,0 m16 9-4-4'),

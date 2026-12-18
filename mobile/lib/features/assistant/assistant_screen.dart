@@ -11,7 +11,6 @@ import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../app/phone_settings.dart';
 import '../../app/speech_input.dart';
-import '../../app/voice_session.dart';
 import '../../data/api/shop_api.dart' show CustomerBalance;
 import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
@@ -20,12 +19,12 @@ import '../../domain/transaction_draft.dart';
 import '../../ui/feedback.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/transaction_form_sheet.dart';
-import '../../ui/voice_bar.dart';
 import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart' show InvoiceDetailScreen, openSell;
 import '../invoices/form_tagger.dart' show FormTagger;
-import '../invoices/voice_fill.dart' show FormSaid, PaidBy, SaleFromSpeech, SpokenIntent, SpokenItem;
+import '../invoices/voice_fill.dart' show FormSaid, PaidBy, SaleFromSpeech, SpokenIntent;
 import '../orders/order_sheet.dart' show openOrder;
+import '../purchases/buy_screen.dart' show openBuy;
 import 'demo_entry_interpreter.dart';
 import 'speech_bridge.dart' show toRomanTranscript;
 import '../../l10n/l10n.dart';
@@ -92,6 +91,13 @@ class _ActionTurn extends _Turn {
   bool working = false;
 }
 
+/// Who owes: the unpaid invoices, each opening its invoice.
+class _InvoicesTurn extends _Turn {
+  _InvoicesTurn(this.text, this.invoices);
+  final String text;
+  final List<Invoice> invoices;
+}
+
 /// The mic: idle, listening to the owner, or working out what they said.
 enum _Voice { idle, listening, working }
 
@@ -117,10 +123,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
   int _seconds = 0;
   Timer? _tick;
 
-  /// After the owner speaks, the assistant answers aloud and asks by voice for what is
-  /// missing, and for yes or no before saving.
-  late final _session = VoiceSession(app);
-  int _followUps = 0;
 
   AppState get app => widget.appState;
 
@@ -137,6 +139,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       if (turn is _DraftTurn) return _draftSpeech(turn);
       if (turn is _ItemsTurn) return _itemsSpeech(turn);
       if (turn is _ActionTurn) return turn.text;
+      if (turn is _InvoicesTurn) return turn.text;
     }
     return _greeting;
   }
@@ -146,8 +149,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _timer?.cancel();
     _tick?.cancel();
     if (_voice == _Voice.listening) app.speechInput.cancel();
-    _session.stop();
-    _session.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -201,7 +202,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
   void _send(String text, {String? shown, Heard? heard}) {
     final message = text.trim();
     if (message.isEmpty || _processing) return;
-    if (heard == null) _session.stop();
     _input.clear();
 
     setState(() {
@@ -217,12 +217,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
         _processing = false;
         _turns.add(_respond(message));
       });
-      final last = _turns.last;
-      if (heard != null) {
-        _continueByVoice(last, message);
-      } else if (app.voice) {
-        app.speak(_speechOf(last));
-      }
+      // The answer, said only with Voice Assisted. Nothing more is asked by voice here:
+      // a sale or a purchase opens its own screen, which does the asking.
+      if (app.voice) app.speak(_speechOf(_turns.last));
       _scrollToEnd();
     });
   }
@@ -241,88 +238,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
   void _toSell(Heard heard) {
     if (!app.canInvoice || app.offline) {
       // No invoice without sign-in and a connection: the sale is recorded here instead.
+      final command = RegExp(r'\b(?:sold|sell|bech\w*|bikri)\b').hasMatch(heard.command) ? heard.command : 'sold ${heard.command}';
+      _send(command, shown: heard.said, heard: heard);
       _say(tr('Invoices need Google sign-in and a connection. You can record the sale here instead.'));
-      _send(heard.command, shown: heard.said, heard: heard);
       return;
     }
     setState(() => _turns.add(_UserTurn(heard.said)));
-    _say(tr('Opening Sell to make the bill. I’ll ask for anything missing.'), aloud: true);
+    _say(tr('Opening Sell to make the bill. I’ll ask for anything missing.'));
     openSell(context, app, heard: heard);
-  }
-
-  /// After a spoken message: says the answer, and asks for what is missing or for yes or
-  /// no, listening for the reply. A few rounds at most, then the owner taps or types.
-  Future<void> _continueByVoice(_Turn turn, String message) async {
-    if (!mounted) return;
-    if (++_followUps > 4) {
-      await app.talk(_speechOf(turn));
-      return;
-    }
-    switch (turn) {
-      case _ReplyTurn(asks: true):
-        final heard = await _session.ask(turn.text);
-        if (!mounted) return;
-        if (heard == null) return _voiceProblem();
-        // The answer completes the message: "bought rice" + "10 kg for 1200".
-        _send('$message ${heard.command}', shown: heard.said, heard: heard);
-      case _ChoiceTurn():
-        final heard = await _session.ask(turn.speech);
-        if (!mounted) return;
-        if (heard == null) return _voiceProblem();
-        final product = SaleFromSpeech(products: app.products, metrics: app.metrics).pick(turn.reply.choices, heard);
-        if (product == null) {
-          _say(tr('I didn’t get which one. Tap it above.'), aloud: true);
-          return;
-        }
-        _pick(turn, product, byVoice: true);
-      case _DraftTurn(status: _DraftStatus.pending):
-        final yes = await _askYes(() => _draftSpeech(turn), change: (said) => _changeDraft(turn, said));
-        if (yes == true) {
-          await _confirm(turn);
-          if (mounted && turn.status == _DraftStatus.confirmed) await app.talk(_draftSpeech(turn));
-        }
-      case _ItemsTurn(status: _DraftStatus.pending) when turn.drafts.isNotEmpty:
-        final yes = await _askYes(() => _itemsSpeech(turn), change: (said) => _changeItems(turn, said));
-        if (yes == true) {
-          await _confirmItems(turn);
-          if (mounted && turn.status == _DraftStatus.confirmed) await app.talk(_itemsSpeech(turn));
-        }
-      default:
-        await app.talk(_speechOf(turn));
-    }
-  }
-
-  /// Says [text] and asks for yes or no. Null when no clear answer came.
-  ///
-  /// With [change], the owner may instead say what to change ("no, 30 kg", "दर १२० बनाउ"):
-  /// [change] puts it in, and the new figures are read back for yes or no again.
-  Future<bool?> _askYes(String Function() text, {bool Function(FormSaid said)? change}) async {
-    final ending = change == null ? tr('Say yes to save, or no.') : tr('Say yes to save, or say what to change.');
-    Heard? heard;
-    for (var round = 0; round < 4; round++) {
-      heard = await _session.ask('${text()} $ending');
-      if (!mounted) return null;
-      if (heard == null) {
-        _voiceProblem();
-        return null;
-      }
-      final h = heard;
-      setState(() => _turns.add(_UserTurn(h.said)));
-      if (change == null || SaleFromSpeech.yesNo(h) == true) break;
-      final said = SaleFromSpeech(products: app.products, metrics: app.metrics).read(h, asked: ending);
-      if (said.items.isEmpty || !change(said)) break;
-      _scrollToEnd();
-    }
-    final yes = SaleFromSpeech.yesNo(heard!);
-    if (yes == false) _say(tr('Okay, not saved. You can edit it or cancel it above.'), aloud: true);
-    if (yes == null) _say(tr('I didn’t hear yes or no. Tap Confirm above to save it.'), aloud: true);
-    _scrollToEnd();
-    return yes;
-  }
-
-  void _voiceProblem() {
-    final problem = _session.problem;
-    if (problem != null) _say(VoiceSession.explain(problem, app.speechInput), aloud: true);
   }
 
   _Turn _respond(String message, {Product? product}) {
@@ -344,6 +267,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _DraftTurn() => _draftSpeech(turn),
     _ItemsTurn() => _itemsSpeech(turn),
     _ActionTurn(:final text) => text,
+    _InvoicesTurn(:final text) => text,
     _UserTurn(:final text) => text,
   };
 
@@ -369,9 +293,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
       setState(() => _listening = true);
       return;
     }
-    _followUps = 0;
-    await _session.stop();
-    if (!mounted) return;
     if (!input.canListen) {
       if (input.setup == SpeechSetup.failed) {
         _say(tr('Voice input could not be set up on this phone. Trying again now; you can type meanwhile.'));
@@ -435,44 +356,45 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
   }
 
-  /// A spoken message, worked out first on the phone to see what the owner is here for:
-  /// - a sale paid by eSewa, or a bill: Sell, which asks for the customer's name and number;
-  /// - stock or another question: the answer, and nothing more is asked;
-  /// - a sale, purchase or expense: recorded here, asking for what is missing, then yes or no;
-  /// - not clear: it asks what they would like to do, once.
-  Future<void> _route(Heard heard, {bool askedWhat = false}) async {
+  /// A spoken message, worked out on the phone to see what the owner is here for. One
+  /// answer comes back here, and nothing more is asked by voice:
+  /// - a sale: Sell, which fills itself and asks for the rest, as a conversation;
+  /// - stock bought: Buy stock, the same;
+  /// - who owes: the unpaid invoices; a reminder, or credit with no goods: a card to confirm;
+  /// - an expense, stock or a question: the answer (an expense is confirmed on screen);
+  /// - not clear: what it can do.
+  Future<void> _route(Heard heard) async {
     final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
     final said = reader.read(heard);
-    final intent = said.intent == SpokenIntent.other && said.items.isNotEmpty ? SpokenIntent.sell : said.intent;
-    final esewaSale = said.paidBy == PaidBy.esewa && intent == SpokenIntent.sell;
+    final intent = said.intent == SpokenIntent.other && said.namesItems ? SpokenIntent.sell : said.intent;
     final onCredit = said.paidBy == PaidBy.credit && intent == SpokenIntent.sell;
     // "हरिलाई ५०० उधारो": rupees on credit, with no goods.
-    if (onCredit && !said.namesItems) return _creditAmount(heard, said, byVoice: true, askedWhat: askedWhat);
-    if (esewaSale || onCredit || _billFor('${heard.command} ${heard.said}')) return _toSell(heard);
+    if (onCredit && !said.namesItems && said.amount != null) return _creditAmount(heard, said, byVoice: true);
+    if (intent == SpokenIntent.sell || _billFor('${heard.command} ${heard.said}')) return _toSell(heard);
+    // Stock bought: found again with the purchase matching (a product with none left is
+    // still a product to buy).
+    if (intent == SpokenIntent.buy && reader.read(heard, buying: true).items.any((i) => i.productId != null)) {
+      return _toBuy(heard);
+    }
     switch (intent) {
       case SpokenIntent.collect || SpokenIntent.owing || SpokenIntent.remind:
-        return _aboutCredit(intent, heard, said, byVoice: true, askedWhat: askedWhat);
+        return _aboutCredit(intent, heard, said, byVoice: true);
       case SpokenIntent.order when said.items.any((i) => i.productId != null):
         return _order(heard, said, byVoice: true);
+      case SpokenIntent.other:
+        setState(() => _turns.add(_UserTurn(heard.said)));
+        return _say(tr('I didn’t get that. Say what you sold or bought, ask about your stock, or who owes you.'));
       default:
-        break;
+        _send(heard.command, shown: heard.said, heard: heard);
     }
-    if (intent == SpokenIntent.other && !askedWhat) {
-      final question = tr('What would you like to do: sell, buy or pay, or check stock?');
-      setState(() => _turns
-        ..add(_UserTurn(heard.said))
-        ..add(_ReplyTurn(question, asks: true)));
-      _scrollToEnd();
-      final again = await _session.ask(question);
-      if (!mounted) return;
-      if (again == null) return _voiceProblem();
-      // The answer may be the whole thing ("sold 2 purses") or only what for ("sell").
-      return _route(Heard('${heard.said} ${again.said}', '${heard.command} ${again.command}'), askedWhat: true);
-    }
-    final command = intent == SpokenIntent.sell && !RegExp(r'\b(?:sold|sell|bech\w*|bikri)\b').hasMatch(heard.command)
-        ? 'sold ${heard.command}'
-        : heard.command;
-    _send(command, shown: heard.said, heard: heard);
+  }
+
+  /// Spoken stock bought goes to Buy stock, which fills itself from what was said and asks
+  /// for the rest.
+  void _toBuy(Heard heard) {
+    setState(() => _turns.add(_UserTurn(heard.said)));
+    _say(tr('Opening Buy stock. I’ll ask for anything missing.'));
+    openBuy(context, app, heard: heard);
   }
 
   // ---- Credit (उधारो), money paid back, reminders, orders ----
@@ -491,14 +413,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
         handle = () => _creditAmount(heard, said, byVoice: false);
       } else if (intent == SpokenIntent.owing ||
           intent == SpokenIntent.remind ||
-          (intent == SpokenIntent.collect && said.name != null)) {
+          (intent == SpokenIntent.collect && said.name != null && said.amount != null)) {
         handle = () => _aboutCredit(intent, heard, said, byVoice: false);
       } else if (intent == SpokenIntent.order && said.items.any((i) => i.productId != null)) {
         handle = () => _order(heard, said, byVoice: false);
       }
       if (handle != null) {
         _input.clear();
-        _session.stop();
         handle();
         return;
       }
@@ -506,7 +427,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _send(message);
   }
 
-  void _tell(String text, bool byVoice) => _say(text, aloud: byVoice);
+  void _tell(String text, bool byVoice) => _say(text);
 
   /// Credit, a customer's money and reminders need the server's customer book.
   bool _canCredit(bool byVoice) {
@@ -515,19 +436,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return false;
   }
 
-  /// Shows [turn] and does it on yes: by voice, asked aloud; typed, with its buttons.
+  /// Shows [turn], done when the owner taps its button (not asked by voice: only Sell and
+  /// Buy stock talk it through).
   Future<void> _offer(_ActionTurn turn, bool byVoice) async {
     setState(() => _turns.add(turn));
     _scrollToEnd();
-    if (!byVoice) {
-      if (app.voice) app.speak(turn.text);
-      return;
-    }
-    final yes = await _askYes(() => turn.text);
-    if (yes == true) await _act(turn, aloud: true);
+    if (app.voice) app.speak(turn.text);
   }
 
-  Future<void> _act(_ActionTurn turn, {bool aloud = false}) async {
+  Future<void> _act(_ActionTurn turn) async {
     if (turn.status != _DraftStatus.pending || turn.working) return;
     setState(() => turn.working = true);
     final done = await turn.run();
@@ -536,7 +453,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       turn.working = false;
       if (done != null) turn.status = _DraftStatus.confirmed;
     });
-    if (done != null) _say(done, aloud: aloud);
+    if (done != null) _say(done);
   }
 
   /// A name as it sounds, so "हरि", "Hari" and "hari" are one: romanized, without doubled
@@ -563,134 +480,88 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return all.where((c) => words.every(_sound(c.name).split(' ').contains)).toList();
   }
 
-  String _whoOwes(List<CustomerBalance> owing) {
-    if (owing.isEmpty) return tr('Nobody owes you anything.');
-    final total = owing.fold<int>(0, (a, c) => a + c.owedPaisa);
-    final overdue = owing.fold<int>(0, (a, c) => a + c.overduePaisa);
-    final most = [...owing]..sort((a, b) => b.owedPaisa.compareTo(a.owedPaisa));
+  /// What the unpaid [invoices] come to, said in a sentence or two.
+  static String _unpaidText(List<Invoice> invoices, {String? name}) {
+    if (invoices.isEmpty) {
+      return name == null ? tr('Nobody owes you anything.') : tr('{name} doesn’t owe you anything.', {'name': name});
+    }
+    final total = invoices.fold<int>(0, (a, i) => a + i.amountDuePaisa);
+    final overdue = invoices.where((i) => i.isOverdue).length;
+    final people = {for (final i in invoices) i.party.name}.length;
     return [
-      if (owing.length == 1)
-        _owes(owing.single)
-      else ...[
-        tr('{count} customers owe you {total} in all.', {'count': '${owing.length}', 'total': Fmt.paisa(total)}),
-        tr('Most: {list}.', {'list': most.take(3).map((c) => '${c.name} ${Fmt.paisa(c.owedPaisa)}').join(', ')}),
-        if (overdue > 0) tr('{amount} is past its due date.', {'amount': Fmt.paisa(overdue)}),
-      ],
+      if (name != null)
+        tr('{name} owes {amount} on {count} unpaid invoices.',
+            {'name': invoices.first.party.name, 'amount': Fmt.paisa(total), 'count': '${invoices.length}'})
+      else
+        tr('{count} unpaid invoices from {people} customers: {amount} in all.',
+            {'count': '${invoices.length}', 'people': '$people', 'amount': Fmt.paisa(total)}),
+      if (overdue == 1) tr('One of them is overdue.') else if (overdue > 1) tr('{count} of them are overdue.', {'count': '$overdue'}),
+      tr('Customers pay them by eSewa with the pay link.'),
     ].join(' ');
   }
 
-  String _owes(CustomerBalance c) => [
-    tr('{name} owes {amount}.', {'name': c.name, 'amount': Fmt.paisa(c.owedPaisa)}),
-    if (c.overduePaisa > 0) tr('{amount} of it is past its due date.', {'amount': Fmt.paisa(c.overduePaisa)}),
-  ].join(' ');
-
-  /// Who owes, how much one customer owes, money they paid back, or a reminder to them.
-  /// Money paid back with no name said is not this: it goes to the records as before.
-  Future<void> _aboutCredit(SpokenIntent intent, Heard heard, FormSaid said,
-      {required bool byVoice, bool askedWhat = false}) async {
-    final name = said.name;
-    if (intent == SpokenIntent.collect && name == null) {
-      return _send(heard.command, shown: heard.said, heard: byVoice ? heard : null);
-    }
+  /// Who owes: the unpaid invoices, all or one customer's. A customer paying is not written
+  /// here: they pay the invoice by eSewa, with its pay link. A reminder shares that link.
+  Future<void> _aboutCredit(SpokenIntent intent, Heard heard, FormSaid said, {required bool byVoice}) async {
     setState(() => _turns.add(_UserTurn(heard.said)));
     _scrollToEnd();
-    if (!_canCredit(byVoice)) return;
-    final owing = await attempt(context, () => app.backend!.shop.owing());
-    if (owing == null || !mounted) return;
-    if (name == null) {
-      return _tell(intent == SpokenIntent.owing ? _whoOwes(owing) : tr('Say who to remind, for example: remind Hari.'), byVoice);
-    }
-    final found = _customersCalled(name, owing);
-    if (found.isEmpty) return _tell(tr('{name} doesn’t owe you anything.', {'name': name}), byVoice);
-    if (found.length > 1) {
+    if (intent == SpokenIntent.collect) {
       return _tell(
-        tr('More than one customer is called {name}: {list}. Say the full name.',
-            {'name': name, 'list': found.map((c) => c.name).join(', ')}),
+        tr('Payments aren’t written here. Customers pay their invoice by eSewa with its pay link, and it is marked paid by itself. Ask “who owes me” to see the unpaid invoices, or say “remind {name}” to send the link again.',
+            {'name': said.name ?? 'Hari'}),
         byVoice,
       );
     }
-    final c = found.single;
-    switch (intent) {
-      case SpokenIntent.owing:
-        return _tell(_owes(c), byVoice);
-      case SpokenIntent.remind:
-        return _offer(
-          _ActionTurn(
-            tr('{name} owes {amount}. Share a reminder with the eSewa pay link?', {'name': c.name, 'amount': Fmt.paisa(c.owedPaisa)}),
-            tr('Share reminder'),
-            () async {
-              final text = await attempt(context, () => app.backend!.shop.reminder(c.id));
-              if (text == null) return null;
-              await SharePlus.instance.share(ShareParams(text: text));
-              return tr('Reminder for {name} ready to send.', {'name': c.name});
-            },
-          ),
+    if (!_canCredit(byVoice)) return;
+    final name = said.name;
+    if (intent == SpokenIntent.remind) {
+      if (name == null) return _tell(tr('Say who to remind, for example: remind Hari.'), byVoice);
+      final owing = await attempt(context, () => app.backend!.shop.owing());
+      if (owing == null || !mounted) return;
+      final found = _customersCalled(name, owing);
+      if (found.isEmpty) return _tell(tr('{name} doesn’t owe you anything.', {'name': name}), byVoice);
+      if (found.length > 1) {
+        return _tell(
+          tr('More than one customer is called {name}: {list}. Say the full name.',
+              {'name': name, 'list': found.map((c) => c.name).join(', ')}),
           byVoice,
         );
-      default:
-        return _collect(c, heard, said, byVoice: byVoice);
-    }
-  }
-
-  static final _everything = RegExp(r'\b(?:all|everything|full|cleared?|sabai|sabbai|pura|purai|baki)\b|सबै|पुरा|पूरा|बाँकी');
-
-  /// "सीताले ३०० तिरिन्": money a customer paid toward what they owe, in cash or eSewa.
-  Future<void> _collect(CustomerBalance c, Heard heard, FormSaid said, {required bool byVoice}) async {
-    num? amount = said.amount;
-    bool all(Heard h) => _everything.hasMatch('${h.command} ${h.said}'.toLowerCase());
-    if (amount == null && all(heard)) amount = c.owedPaisa / 100;
-    if (amount == null) {
-      final question = tr('How much did {name} pay?', {'name': c.name});
-      if (!byVoice) {
-        return _tell(tr('How much did {name} pay? Say it with the amount, for example: {name} paid 500.', {'name': c.name}), false);
       }
-      setState(() => _turns.add(_ReplyTurn(question, asks: true)));
-      _scrollToEnd();
-      final again = await _session.ask(question);
-      if (!mounted) return;
-      if (again == null) return _voiceProblem();
-      setState(() => _turns.add(_UserTurn(again.said)));
-      amount = SaleFromSpeech(products: app.products, metrics: app.metrics).read(again, asked: question).amount ??
-          (all(again) ? c.owedPaisa / 100 : null);
-      if (amount == null) {
-        return _tell(tr('I didn’t get the amount. Say it again, for example: {name} paid 500.', {'name': c.name}), true);
-      }
-    }
-    final paisa = (amount * 100).round();
-    if (paisa > c.owedPaisa) {
-      return _tell(
-        tr('{name} owes {owed}, less than {amount}. Say the amount again.',
-            {'name': c.name, 'owed': Fmt.paisa(c.owedPaisa), 'amount': Fmt.paisa(paisa)}),
+      final c = found.single;
+      return _offer(
+        _ActionTurn(
+          tr('{name} owes {amount}. Share a reminder with the eSewa pay link?', {'name': c.name, 'amount': Fmt.paisa(c.owedPaisa)}),
+          tr('Share reminder'),
+          () async {
+            final text = await attempt(context, () => app.backend!.shop.reminder(c.id));
+            if (text == null) return null;
+            await SharePlus.instance.share(ShareParams(text: text));
+            return tr('Reminder for {name} ready to send.', {'name': c.name});
+          },
+        ),
         byVoice,
       );
     }
-    final esewa = said.paidBy == PaidBy.esewa;
-    return _offer(
-      _ActionTurn(
-        tr('{name} owes {owed}. Record {amount} received from them, in {method}?', {
-          'name': c.name,
-          'owed': Fmt.paisa(c.owedPaisa),
-          'amount': Fmt.paisa(paisa),
-          'method': esewa ? 'eSewa' : tr('cash'),
-        }),
-        tr('Record payment'),
-        () async {
-          final st = await attempt(context, () => app.backend!.shop.payToward(c.id, paisa, esewa: esewa));
-          if (st == null) return null;
-          app.refresh().catchError((Object _) {});
-          return st.balancePaisa > 0
-              ? tr('{amount} received from {name}. They still owe {left}.',
-                  {'amount': Fmt.paisa(paisa), 'name': c.name, 'left': Fmt.paisa(st.balancePaisa)})
-              : tr('{amount} received from {name}. They owe nothing now.', {'amount': Fmt.paisa(paisa), 'name': c.name});
-        },
-      ),
-      byVoice,
-    );
+    // Who owes: the unpaid invoices, oldest due first.
+    final unpaid = await attempt(context, () => app.backend!.invoices.invoices(status: 'unpaid'));
+    if (unpaid == null || !mounted) return;
+    var list = unpaid.where((i) => i.amountDuePaisa > 0).toList()
+      ..sort((a, b) => b.overdueDays != a.overdueDays ? b.overdueDays.compareTo(a.overdueDays) : a.date.compareTo(b.date));
+    if (name != null) {
+      final said = _sound(name).split(' ').where((w) => w.isNotEmpty).toList();
+      final exact = list.where((i) => _sound(i.party.name) == said.join(' ')).toList();
+      list = exact.isNotEmpty ? exact : list.where((i) => said.every(_sound(i.party.name).split(' ').contains)).toList();
+    }
+    final text = _unpaidText(list, name: name);
+    if (list.isEmpty) return _tell(text, byVoice);
+    setState(() => _turns.add(_InvoicesTurn(text, list)));
+    _scrollToEnd();
+    if (app.voice) app.speak(text);
   }
 
   /// "हरिलाई ५०० उधारो": rupees on a customer's credit, with no goods. A bill with one line,
   /// so it is in Who owes you, with its reminder and pay link, like any unpaid bill.
-  Future<void> _creditAmount(Heard heard, FormSaid said, {required bool byVoice, bool askedWhat = false}) async {
+  Future<void> _creditAmount(Heard heard, FormSaid said, {required bool byVoice}) async {
     setState(() => _turns.add(_UserTurn(heard.said)));
     _scrollToEnd();
     if (!_canCredit(byVoice)) return;
@@ -741,67 +612,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final sameUnit = unit == null || unit == product.unit || (unit == 'pcs' && product.unit == 'pcs');
     _say(tr('Opening the order for {name}. Choose the dealer, then send.', {'name': product.name}), aloud: byVoice);
     await openOrder(context, app, product, quantity: sameUnit ? item.quantity : null);
-  }
-
-  // ---- Changing a record by voice before it is saved ----
-
-  /// "No, 30 kg", "३२०० मा": the new quantity, price each or total of [d], or null.
-  TransactionDraft? _changed(TransactionDraft d, List<SpokenItem> said) {
-    final item = said.where((s) => !s.remove && (s.productId == d.productId || (s.productId == null && s.said.isEmpty))).firstOrNull;
-    if (item == null || (item.quantity == null && item.rate == null)) return null;
-    final p = app.products.where((p) => p.id == d.productId).firstOrNull;
-    final q = item.quantity ?? d.quantity;
-    var each = d.unitPrice;
-    var amount = d.amount;
-    final rate = item.rate;
-    if (rate != null) {
-      // Rupees alone: the total if nearer the old total than the old price each.
-      final total = item.rateIsTotal ||
-          (item.quantity == null && q != null && q > 1 && each != null && (rate - d.amount).abs() < (rate - each).abs());
-      if (q == null) {
-        amount = rate.round();
-      } else if (total) {
-        amount = rate.round();
-        each = (rate / q).round();
-      } else {
-        each = rate.round();
-        amount = (q * rate).round();
-      }
-    } else if (q != null && each != null) {
-      amount = (q * each).round();
-    }
-    if (amount <= 0) return null;
-    return TransactionDraft(
-      type: d.type,
-      description: p != null && q != null ? '${p.amountLabel(q)} × ${p.name}' : d.description,
-      category: d.category,
-      amount: amount,
-      quantity: q,
-      unit: d.unit,
-      unitPrice: each,
-      paymentMethod: d.paymentMethod,
-      productId: d.productId,
-    );
-  }
-
-  bool _changeDraft(_DraftTurn turn, FormSaid said) {
-    final changed = _changed(turn.draft, said.items);
-    if (changed == null) return false;
-    setState(() => turn.draft = changed);
-    return true;
-  }
-
-  bool _changeItems(_ItemsTurn turn, FormSaid said) {
-    var any = false;
-    for (var i = 0; i < turn.drafts.length; i++) {
-      // An item not named ("make it 30 kg") is only clear when there is one.
-      final mine = said.items.where((s) => s.productId != null || turn.drafts.length == 1).toList();
-      final changed = _changed(turn.drafts[i], mine);
-      if (changed == null) continue;
-      setState(() => turn.drafts[i] = changed);
-      any = true;
-    }
-    return any;
   }
 
   Future<void> _cancelVoice() async {
@@ -896,7 +706,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   /// The owner picked a product: answer their message again with it.
-  void _pick(_ChoiceTurn turn, Product product, {bool byVoice = false}) {
+  void _pick(_ChoiceTurn turn, Product product) {
     if (turn.picked != null || _processing) return;
     setState(() {
       turn.picked = product;
@@ -904,11 +714,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ..add(_UserTurn(product.name))
         ..add(_respond(turn.reply.message, product: product));
     });
-    if (byVoice) {
-      _continueByVoice(_turns.last, turn.reply.message);
-    } else if (app.voice) {
-      app.speak(_speechOf(_turns.last));
-    }
+    if (app.voice) app.speak(_speechOf(_turns.last));
     _scrollToEnd();
   }
 
@@ -1099,6 +905,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           onEdit: (i) => _editItem(turn, i),
                           onCancel: () => setState(() => turn.status = _DraftStatus.cancelled),
                         ),
+                        _InvoicesTurn() => _InvoicesCard(
+                          turn: turn,
+                          onReadAloud: () => app.speak(turn.text),
+                          onOpen: (invoice) => Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => InvoiceDetailScreen(appState: app, invoice: invoice),
+                          )),
+                        ),
                         _ActionTurn() => _ActionCard(
                           turn: turn,
                           onReadAloud: () => app.speak(turn.text),
@@ -1125,17 +938,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ),
           ),
         ),
-        // While the assistant is asking or listening, its bar takes the composer's place.
-        ListenableBuilder(
-          listenable: _session,
-          builder: (context, composer) => _session.active
-              ? Padding(
-                  // Clear of the floating nav bar, as the composer is.
-                  padding: EdgeInsets.only(bottom: 12 + MediaQuery.paddingOf(context).bottom),
-                  child: VoiceBar(session: _session, language: app.language.label, showPrompt: false),
-                )
-              : composer!,
-          child: _Composer(
+        _Composer(
           listening: _listening,
           voice: _voice,
           seconds: _seconds,
@@ -1149,7 +952,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
           sample: AssistantBrain.sampleFor(app.products),
           onUseSample: () => _send(AssistantBrain.sampleFor(app.products)),
           onSend: () => _typed(_input.text),
-          ),
         ),
       ],
     );
@@ -1320,6 +1122,112 @@ class _ActionCard extends StatelessWidget {
                     turn.status == _DraftStatus.confirmed ? tr('Done.') : tr('Cancelled.'),
                     style: TextStyle(color: p.muted, fontSize: BizType.readable),
                   ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The unpaid invoices: who, which invoice, how much is still owed, and if it is overdue.
+/// Each opens its invoice, with the pay link and reminder.
+class _InvoicesCard extends StatelessWidget {
+  const _InvoicesCard({required this.turn, required this.onReadAloud, required this.onOpen});
+
+  final _InvoicesTurn turn;
+  final VoidCallback onReadAloud;
+  final ValueChanged<Invoice> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AssistantAvatar(),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _BubbleBox(text: turn.text),
+                const SizedBox(height: 6),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: p.border),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      for (final (i, invoice) in turn.invoices.take(12).indexed) ...[
+                        if (i > 0) Divider(height: 1, color: p.border),
+                        Semantics(
+                          button: true,
+                          label: [
+                            invoice.party.name,
+                            invoice.title,
+                            tr('{amount} still to pay', {'amount': Fmt.paisa(invoice.amountDuePaisa)}),
+                            if (invoice.isOverdue) tr('Overdue'),
+                          ].join(', '),
+                          excludeSemantics: true,
+                          child: InkWell(
+                            onTap: () => onOpen(invoice),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 56),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(invoice.party.name,
+                                              style: TextStyle(color: p.text, fontWeight: BizType.bold)),
+                                          Text(
+                                            invoice.isOverdue
+                                                ? '${invoice.title} · ${tr('Overdue')}'
+                                                : '${invoice.title} · ${Fmt.when(invoice.date)}',
+                                            style: TextStyle(
+                                              color: invoice.isOverdue ? p.error : p.muted,
+                                              fontSize: BizType.readable,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(Fmt.paisa(invoice.amountDuePaisa),
+                                        style: TextStyle(color: p.text, fontWeight: BizType.heavy)),
+                                    const SizedBox(width: 4),
+                                    BizIcon(BizIcons.arrow, color: p.muted, size: 18),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (turn.invoices.length > 12)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      tr('{count} more in Invoices.', {'count': '${turn.invoices.length - 12}'}),
+                      style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: BizTextButton(label: tr('Read aloud'), icon: BizIcons.speaker, onPressed: onReadAloud),
+                ),
               ],
             ),
           ),
@@ -1805,7 +1713,7 @@ class _Composer extends StatelessWidget {
               )
             else
               Padding(
-                padding: const EdgeInsets.only(right: 62),
+                padding: EdgeInsets.zero,
                 child: Row(
                   children: [
                     Semantics(
@@ -1871,7 +1779,7 @@ class _Composer extends StatelessWidget {
               ),
             const SizedBox(height: 7),
             Padding(
-              padding: const EdgeInsets.only(right: 62),
+              padding: EdgeInsets.zero,
               child: Text(
                 tr(
                   'AI can make mistakes. Review business details before confirming.',
@@ -1908,7 +1816,7 @@ class _ListeningPanel extends StatelessWidget {
     final p = context.palette;
     final still = MediaQuery.disableAnimationsOf(context);
     return Padding(
-      padding: const EdgeInsets.only(right: 62),
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           Row(
@@ -1963,22 +1871,28 @@ class _ListeningPanel extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 2,
-                  child: BizButton(
-                    label: tr('Cancel'),
-                    icon: BizIcons.close,
-                    style: BizButtonStyle.secondary,
-                    expand: true,
-                    onPressed: onCancel,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: BizButton(
+                      label: tr('Stop'),
+                      icon: BizIcons.close,
+                      style: BizButtonStyle.secondary,
+                      expand: true,
+                      onPressed: onCancel,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   flex: 3,
-                  child: BizButton(
-                    label: tr('Done'),
-                    icon: BizIcons.check,
-                    expand: true,
-                    onPressed: onDone,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: BizButton(
+                      label: tr('Done'),
+                      icon: BizIcons.check,
+                      expand: true,
+                      onPressed: onDone,
+                    ),
                   ),
                 ),
               ],
@@ -2245,7 +2159,7 @@ class _VoicePanel extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 62),
+            padding: EdgeInsets.zero,
             child: Row(
               children: [
                 Expanded(
