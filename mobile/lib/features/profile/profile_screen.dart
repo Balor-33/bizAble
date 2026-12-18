@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
+import '../../app/phone_settings.dart';
+import '../../ui/nepali_voice_note.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
@@ -31,9 +33,11 @@ class ProfileScreen extends StatelessWidget {
             ),
             RadioGroup<AppLanguage>(
               groupValue: appState.language,
-              onChanged: (value) {
+              onChanged: (value) async {
                 if (value != null) appState.setLanguage(value);
-                Navigator.of(sheet).pop();
+                // If the phone can't say Nepali yet, keep the sheet open to show how to fix it.
+                if (value == AppLanguage.nepali && (await NepaliVoice.check()).needsAction) return;
+                if (sheet.mounted) Navigator.of(sheet).pop();
               },
               child: Column(
                 children: [
@@ -45,6 +49,12 @@ class ProfileScreen extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+            ListenableBuilder(
+              listenable: appState,
+              builder: (context, _) => appState.language == AppLanguage.nepali
+                  ? const NepaliVoiceNote(padding: EdgeInsets.fromLTRB(20, 4, 20, 4))
+                  : const SizedBox.shrink(),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),

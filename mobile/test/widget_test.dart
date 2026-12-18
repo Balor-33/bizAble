@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:biz_able_mobile/app/app_state.dart';
+import 'package:biz_able_mobile/l10n/l10n.dart';
 import 'package:biz_able_mobile/app/biz_able_app.dart';
 import 'package:biz_able_mobile/app/biz_scaffold.dart';
 import 'package:biz_able_mobile/app/floating_nav_bar.dart';
@@ -97,6 +98,52 @@ void main() {
       find.text("Turned on to match your phone's settings: High Contrast and Reduced motion."),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Nepali text is marked Nepali for TalkBack, and setup offers the Nepali voice', (tester) async {
+    var voiceStatus = 'download';
+    var opened = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('bizable/accessibility'),
+      (call) async => switch (call.method) {
+        'nepaliVoice' => {'status': voiceStatus, 'engine': 'Speech Services by Google', 'googleInstalled': true},
+        'getNepaliVoice' => () {
+            opened++;
+            return 'install';
+          }(),
+        _ => null,
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('bizable/accessibility'),
+          null,
+        ));
+    final handle = tester.ensureSemantics();
+    final appState = await pumpApp(tester, const Size(390, 844), onboarded: false);
+
+    Locale? localeOf(String label) =>
+        tester.getSemantics(find.bySemanticsLabel(RegExp(label)).first).getSemanticsData().locale;
+    expect(localeOf('Choose language'), const Locale('en'));
+    expect(find.text('Add the Nepali voice'), findsNothing);
+
+    await tester.tap(find.text('नेपाली'));
+    await tester.pumpAndSettle();
+    expect(appState.language, AppLanguage.nepali);
+    expect(localeOf(tr('Choose language')), const Locale('ne', 'NP'));
+
+    final add = find.text(tr('Download the Nepali voice'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+
+    // Back from the download: it checks again and says the voice is ready.
+    voiceStatus = 'ready';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('The Nepali voice is ready')), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('Swiping changes the page and the bar follows', (tester) async {

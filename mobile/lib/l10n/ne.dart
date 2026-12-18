@@ -1764,4 +1764,30 @@ const ne = <String, String>{
       'तपाईंको फोनको सेटिङअनुसार BizAble ले {names} खोलेको छ। अर्को चरणमा यो बदल्न सक्नुहुन्छ।',
   'Turned on to match your phone\'s settings: {names}.':
       'तपाईंको फोनको सेटिङअनुसार खोलिएको: {names}।',
+  'Your phone\'s speech engine':
+      'तपाईंको फोनको बोल्ने इन्जिन',
+  'Add the Nepali voice':
+      'नेपाली आवाज थप्नुहोस्',
+  'Your phone can speak Nepali, but its Nepali voice isn\'t downloaded yet. Until it is, TalkBack and read-aloud will mispronounce Nepali.':
+      'तपाईंको फोनले नेपाली बोल्न सक्छ, तर यसको नेपाली आवाज अझै डाउनलोड भएको छैन। नभएसम्म TalkBack र पढेर सुनाउने सुविधाले नेपाली गलत उच्चारण गर्छन्।',
+  'Download the Nepali voice':
+      'नेपाली आवाज डाउनलोड गर्नुहोस्',
+  'Choose a speech engine with Nepali':
+      'नेपाली भएको बोल्ने इन्जिन छान्नुहोस्',
+  '{engine} has no Nepali voice. In speech settings, choose Speech Services by Google as the preferred engine, then come back here.':
+      '{engine} मा नेपाली आवाज छैन। बोल्ने सेटिङमा Speech Services by Google लाई मुख्य इन्जिन छान्नुहोस्, अनि यहाँ फर्कनुहोस्।',
+  'Open speech settings':
+      'बोल्ने सेटिङ खोल्नुहोस्',
+  'Get a speech engine with Nepali':
+      'नेपाली भएको बोल्ने इन्जिन लिनुहोस्',
+  '{engine} has no Nepali voice. Install Google\'s speech engine, which has one, then choose it in speech settings.':
+      '{engine} मा नेपाली आवाज छैन। नेपाली भएको Google को बोल्ने इन्जिन इन्स्टल गर्नुहोस्, अनि बोल्ने सेटिङमा त्यसलाई छान्नुहोस्।',
+  'Get Google\'s speech engine':
+      'Google को बोल्ने इन्जिन लिनुहोस्',
+  'The Nepali voice is ready':
+      'नेपाली आवाज तयार छ',
+  'TalkBack and read-aloud will now speak Nepali.':
+      'अब TalkBack र पढेर सुनाउने सुविधाले नेपाली बोल्छन्।',
+  'That screen could not be opened. Open Android Settings, then Accessibility, then Text-to-speech output.':
+      'त्यो स्क्रिन खुल्न सकेन। Android को Settings, अनि Accessibility, अनि Text-to-speech output खोल्नुहोस्।',
 };

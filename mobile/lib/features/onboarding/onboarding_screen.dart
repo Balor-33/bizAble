@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/phone_settings.dart';
+import '../../ui/nepali_voice_note.dart';
 import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
@@ -58,7 +58,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // Let the screen reader finish the first screen's title before speaking.
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
-    SemanticsService.sendAnnouncement(View.of(context), message, Directionality.of(context));
+    announceToScreenReader(message, language: app.language.code);
   }
 
   /// "High Contrast", "High Contrast and Reduced motion", "A, B and C".
@@ -296,6 +296,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ],
       ),
     ),
+    // Nepali chosen: make sure the phone can say it, while setup is still going on.
+    if (app.language == AppLanguage.nepali) const NepaliVoiceNote(padding: EdgeInsets.only(top: 4)),
   ];
 
   List<Widget> _presetStep(BuildContext context) => [
