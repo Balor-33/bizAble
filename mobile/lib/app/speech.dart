@@ -1,4 +1,7 @@
+import 'dart:ui' show PlatformDispatcher, TextDirection;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 /// Read-aloud for the Voice Assisted preset.
@@ -30,6 +33,14 @@ class SpeechController extends ChangeNotifier {
     String language = 'en',
   }) async {
     await stop();
+    // With TalkBack or VoiceOver on, a second voice would talk over it: give the
+    // words to the screen reader, which reads them in the person's own voice and speed.
+    final dispatcher = PlatformDispatcher.instance;
+    final view = dispatcher.implicitView;
+    if (dispatcher.accessibilityFeatures.accessibleNavigation && view != null) {
+      await SemanticsService.sendAnnouncement(view, text, TextDirection.ltr);
+      return;
+    }
     try {
       _speaking = true;
       notifyListeners();

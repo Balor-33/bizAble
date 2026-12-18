@@ -1760,4 +1760,8 @@ const ne = <String, String>{
       'थप सेटिङहरू',
   'Changes apply straight away':
       'परिवर्तन तुरुन्तै लागू हुन्छ',
+  'To match your phone\'s settings, BizAble turned on {names}. You can change this in the next step.':
+      'तपाईंको फोनको सेटिङअनुसार BizAble ले {names} खोलेको छ। अर्को चरणमा यो बदल्न सक्नुहुन्छ।',
+  'Turned on to match your phone\'s settings: {names}.':
+      'तपाईंको फोनको सेटिङअनुसार खोलिएको: {names}।',
 };

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
-import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
@@ -167,6 +166,8 @@ class ProfileScreen extends StatelessWidget {
       bool danger = false,
     }) {
       final color = danger ? p.error : p.text;
+      // Simplified shows the row's name only; the value is still read out.
+      final shown = p.simple ? null : value;
       // With large text the value goes under the title, so the title is never broken mid-word.
       final stacked = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
       final titleText = Text(
@@ -191,20 +192,23 @@ class ProfileScreen extends StatelessWidget {
                   BizIcon(icon, size: 21, color: danger ? p.error : p.teal),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: stacked && value != null
+                    flex: 3,
+                    child: stacked && shown != null
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               titleText,
-                              Text(value, style: valueStyle),
+                              Text(shown, style: valueStyle),
                             ],
                           )
                         : titleText,
                   ),
-                  if (value != null && !stacked) ...[
+                  if (shown != null && !stacked) ...[
                     const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(value, textAlign: TextAlign.right, style: valueStyle),
+                    // Fills its share of the row, so the value and the arrow line up at the right.
+                    Expanded(
+                      flex: 2,
+                      child: Text(shown, textAlign: TextAlign.right, style: valueStyle),
                     ),
                   ],
                   if (!danger) ...[
@@ -375,13 +379,6 @@ class ProfileScreen extends StatelessWidget {
                     tr('Import and export'),
                     tr('Inventory and records as CSV files'),
                     () => openData(context, appState),
-                  ),
-                if (ApiConfig.demo)
-                  item(
-                    BizIcons.check,
-                    tr('Accessibility review'),
-                    tr('WCAG checks and annotations'),
-                    () => openAccessibility(context, appState),
                   ),
               ]),
               if (appState.connected) ...[

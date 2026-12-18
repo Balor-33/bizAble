@@ -1,6 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,6 +70,54 @@ void main() {
     await tapText('Continue as guest');
 
     expect(find.text('Quick actions'), findsOneWidget);
+  });
+
+  testWidgets('First setup matches the phone and says so; Simplified stays the person\'s choice', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('bizable/accessibility'),
+      (call) async => {'screenReader': false, 'highContrast': true, 'reduceMotion': true},
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('bizable/accessibility'),
+          null,
+        ));
+    final appState = await pumpApp(tester, const Size(390, 844), onboarded: false);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(appState.highContrast, isTrue);
+    expect(appState.reduceMotion, isTrue);
+    expect(appState.voice, isFalse);
+    expect(appState.simple, isFalse);
+
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text("Turned on to match your phone's settings: High Contrast and Reduced motion."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Swiping changes the page and the bar follows', (tester) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(appState.tab, MainTab.transactions);
+
+    // Choosing in the bar moves the pages too.
+    await tester.tap(navTooltip('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accessibility & display'), findsOneWidget);
+  });
+
+  testWidgets('Simplified is black and white with fewer words', (tester) async {
+    final appState = await pumpApp(tester, const Size(390, 844));
+    expect(find.byType(ColorFiltered), findsNothing);
+    appState.setSimple(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(ColorFiltered), findsOneWidget);
+    expect(find.textContaining('than this time last month'), findsNothing);
   });
 
   testWidgets('Home shows today from the sample business', (tester) async {

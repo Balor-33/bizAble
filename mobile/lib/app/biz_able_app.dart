@@ -56,7 +56,7 @@ class _BizAbleAppState extends State<BizAbleApp> {
       builder: (context, _) => MaterialApp(
         title: tr('BizAble'),
         debugShowCheckedModeBanner: false,
-        theme: BizAbleTheme.light(highContrast: appState.highContrast),
+        theme: BizAbleTheme.light(highContrast: appState.highContrast, simple: appState.simple),
         builder: (context, child) {
           final media = MediaQuery.of(context);
           final systemScale = media.textScaler.scale(1);
@@ -66,7 +66,11 @@ class _BizAbleAppState extends State<BizAbleApp> {
               disableAnimations:
                   media.disableAnimations || appState.reduceMotion,
             ),
-            child: child ?? const SizedBox.shrink(),
+            // Simplified shows everything in black and white: colour stops competing
+            // for attention. Meaning never rests on colour alone (signs, words, icons).
+            child: appState.simple
+                ? ColorFiltered(colorFilter: _greyscale, child: child ?? const SizedBox.shrink())
+                : child ?? const SizedBox.shrink(),
           );
         },
         home: switch (appState.status) {
@@ -137,3 +141,11 @@ class _Launch extends StatelessWidget {
     );
   }
 }
+
+/// Luminance-preserving black and white (Rec. 709 weights).
+const _greyscale = ColorFilter.matrix(<double>[
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0, 0, 0, 1, 0,
+]);

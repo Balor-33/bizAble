@@ -12,6 +12,7 @@ import '../domain/business_transaction.dart';
 import '../domain/invoice.dart';
 import '../domain/product.dart';
 import '../domain/transaction_draft.dart';
+import 'phone_settings.dart';
 import 'speech.dart';
 import '../l10n/l10n.dart';
 
@@ -191,6 +192,28 @@ class AppState extends ChangeNotifier {
 
   void setSimple(bool value) => _set(() => _simple = value);
   void setReduceMotion(bool value) => _set(() => _reduceMotion = value);
+
+  /// Turns on what the phone's own settings ask for (never turns anything off), and
+  /// returns the names of what it turned on, for the setup screen to say. Simplified
+  /// is the person's own choice: no phone setting means it.
+  List<String> applyPhoneSettings(PhoneSettings phone) {
+    final turnedOn = <String>[];
+    _set(() {
+      if (phone.screenReader && !_voice) {
+        _voice = true;
+        turnedOn.add(Preset.voice.title);
+      }
+      if (phone.highContrast && !_highContrast) {
+        _highContrast = true;
+        turnedOn.add(Preset.contrast.title);
+      }
+      if (phone.reduceMotion && !_reduceMotion) {
+        _reduceMotion = true;
+        turnedOn.add(tr('Reduced motion'));
+      }
+    });
+    return turnedOn;
+  }
 
   void changeTextSize(int delta) => _set(
     () => _textSize = (_textSize + delta).clamp(minTextSize, maxTextSize),

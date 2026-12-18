@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
@@ -38,7 +40,7 @@ class BizButton extends StatelessWidget {
       Color bg,
       Color fg,
       BorderSide side,
-      double height,
+      double baseHeight,
     ) = switch (style) {
       BizButtonStyle.primary => (p.teal, Colors.white, BorderSide.none, 50.0),
       BizButtonStyle.secondary => (
@@ -67,17 +69,19 @@ class BizButton extends StatelessWidget {
       ),
     };
     final disabled = onPressed == null;
+    // Simplified: bigger buttons with bigger words.
+    final height = baseHeight + (p.simple ? 10 : 0);
     final textStyle = TextStyle(
       color: fg,
       fontWeight: BizType.semibold,
-      fontSize: style == BizButtonStyle.small ? BizType.readable : BizType.body,
+      fontSize: (style == BizButtonStyle.small ? BizType.readable : BizType.body) + (p.simple ? 2 : 0),
     );
     final content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (icon != null) ...[
-          BizIcon(icon!, color: fg, size: 20),
+          BizIcon(icon!, color: fg, size: p.simple ? 23 : 20),
           const SizedBox(width: 8),
         ],
         Flexible(
@@ -179,7 +183,7 @@ class BizIconButton extends StatelessWidget {
             onTap: onPressed,
             borderRadius: BorderRadius.circular(13),
             child: SizedBox.square(
-              dimension: size < 44 ? 44 : size,
+              dimension: math.max(size, p.simple ? 52 : 44),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -242,7 +246,7 @@ class BizTextButton extends StatelessWidget {
         onTap: onPressed,
         borderRadius: BorderRadius.circular(BizRadius.sm),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: BoxConstraints(minHeight: context.palette.simple ? 52 : 44),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
@@ -257,7 +261,7 @@ class BizTextButton extends StatelessWidget {
                     label,
                     style: TextStyle(
                       color: fg,
-                      fontSize: BizType.readable,
+                      fontSize: context.palette.simple ? BizType.body : BizType.readable,
                       fontWeight: BizType.semibold,
                     ),
                   ),
@@ -306,7 +310,8 @@ class PageHeader extends StatelessWidget {
             ),
           ),
         ),
-        if (subtitle != null)
+        // Simplified leaves out the explanation under the title.
+        if (subtitle != null && !p.simple)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
@@ -404,7 +409,7 @@ class SectionHeading extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (subtitle != null)
+                if (subtitle != null && !p.simple)
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
@@ -832,17 +837,20 @@ class SettingRow extends StatelessWidget {
                       color: p.text,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Semantics(
-                    liveRegion: liveSubtitle,
-                    child: Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: p.muted,
-                        fontSize: BizType.readable,
+                  // Simplified keeps a live value (the text size) but not explanations.
+                  if (!p.simple || liveSubtitle) ...[
+                    const SizedBox(height: 3),
+                    Semantics(
+                      liveRegion: liveSubtitle,
+                      child: Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: p.muted,
+                          fontSize: BizType.readable,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

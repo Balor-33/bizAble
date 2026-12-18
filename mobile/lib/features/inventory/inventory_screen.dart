@@ -307,7 +307,8 @@ class _ProductCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      product.costPrice == null
+                      // Simplified: the selling price only.
+                      product.costPrice == null || p.simple
                           ? tr('Sells {price} {per}', {'price': Fmt.rs(product.price), 'per': product.perUnit})
                           : tr('Sells {price} · costs {cost}', {'price': Fmt.rs(product.price), 'cost': Fmt.rs(product.costPrice!)}),
                       style: TextStyle(
@@ -315,7 +316,7 @@ class _ProductCard extends StatelessWidget {
                         fontSize: BizType.readable,
                       ),
                     ),
-                    if (product.margin != null)
+                    if (product.margin != null && !p.simple)
                       Text(
                         tr('Profit {v1} {perUnit}', {'v1': Fmt.rs(product.margin!), 'perUnit': product.perUnit}),
                         style: TextStyle(
