@@ -4,6 +4,7 @@ import '../../domain/business_metrics.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/product.dart';
 import '../../domain/transaction_draft.dart';
+import '../invoices/form_tagger.dart' show nepaliGoods;
 
 /// What the assistant answers: a message, or a record to check and save.
 sealed class AssistantReply {
@@ -536,7 +537,8 @@ class AssistantBrain {
   // ---- Reading the words ----
 
   /// Romanized Nepali for common goods → English words in product names.
-  static const _nepali = {
+  static final Map<String, String> _nepali = {
+    for (final e in nepaliGoods.entries) e.key: e.value.split(' ').first,
     'chamal': 'rice', 'chaamal': 'rice', 'tel': 'oil', 'chini': 'sugar', 'nun': 'salt', 'pitho': 'flour',
     'aata': 'flour', 'dal': 'lentil', 'daal': 'lentil', 'chiya': 'tea', 'dudh': 'milk', 'anda': 'egg',
     'jhola': 'bag', 'jholaa': 'bag', 'batuwa': 'purse', 'kapi': 'journal', 'sabun': 'soap', 'masala': 'spice',
@@ -684,7 +686,7 @@ class AssistantBrain {
   static bool _isMoney(String text, int start, int end) {
     final before = text.substring(0, start);
     final after = text.substring(end);
-    return RegExp(r'(for|at|@|rs\.?|npr|रु|price|rate|of rs|on|per(\s+[a-z]+)?|jamma|total)\s*$').hasMatch(before) ||
+    return RegExp(r'(for|at|@|rs\.?|npr|रु|price|rate|dar|mol|mulya|of rs|on|per(\s+[a-z]+)?|jamma|total)\s*$').hasMatch(before) ||
         RegExp(r'^\s*(rs|rupees?|rupaiy?a+|each|per|ko dar|dar\b|ma\b|ko\b|/-)').hasMatch(after);
   }
 
@@ -696,7 +698,7 @@ class AssistantBrain {
       final after = text.substring(m.end);
       final before = text.substring(0, m.start);
       final each = RegExp(r'^\s*(rs|rupees?|rupaiy?a+)?\s*(each|per|a piece|ko dar|dar\b)').hasMatch(after) ||
-          RegExp(r'(at|@|rate|per(\s+[a-z]+)?|each)\s*(rs\.?)?\s*$').hasMatch(before);
+          RegExp(r'(at|@|rate|dar|per(\s+[a-z]+)?|each)\s*(rs\.?)?\s*$').hasMatch(before);
       return (num.parse(m.group(1)!), each);
     }
     // "1 jhola 800": a number before the product is how many, and one after it the money.

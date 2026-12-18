@@ -79,6 +79,8 @@ flutter:
 
   assets:
     - assets/images/bizable_logo.png
+    # BizAble's own model for spoken forms (tool/nlu): small, in git, every platform.
+    - assets/nlu/form_tagger.bin
     # Speech models (about 240 MB), Android only. Not in git: run
     # `dart run tool/fetch_speech_models.dart` once before building.
     - path: assets/models/indicconformer-ne/

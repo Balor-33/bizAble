@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/semantics.dart';
@@ -24,11 +25,14 @@ import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/features/assistant/demo_entry_interpreter.dart';
 import 'package:biz_able_mobile/features/invoices/invoice_paper.dart';
 import 'package:biz_able_mobile/features/invoices/invoices_screen.dart' show SellScreen;
+import 'package:biz_able_mobile/features/invoices/form_tagger.dart';
 import 'package:biz_able_mobile/features/invoices/voice_fill.dart';
 
 void main() {
   // A fixed afternoon, so the seeded "today" records are all in the past.
   final now = DateTime(2026, 12, 14, 15);
+  // BizAble's form model, as the app loads it at start-up.
+  setUpAll(() => FormTagger.current = FormTagger.fromBytes(ByteData.sublistView(File('assets/nlu/form_tagger.bin').readAsBytesSync())));
 
   Future<AppState> pumpApp(
     WidgetTester tester,
@@ -199,7 +203,18 @@ void main() {
 
   testWidgets('Sell fills itself by voice, asking only for what is missing', (tester) async {
     final speech = SpeechInput(
-      backend: _FakeSpeech('दुई वटा बटुवा इसेवाबाट बेचें', then: ['हरि गुरुङ', '९८४१२३४५६७', 'होइन']),
+      backend: _FakeSpeech('दुई वटा बटुवा इसेवाबाट बेचें', then: [
+        'हरि गुरुङ',
+        '९८४१२३४५६७',
+        // Read back: no, change something. The rate, said after it was filled: asked first.
+        'होइन',
+        'बटुवाको दर ६०० बनाउ',
+        'हो',
+        // Read back again: a discount is added straight away (nothing was there).
+        '५ प्रतिशत छुट',
+        'होइन',
+        'होइन',
+      ]),
     );
     final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
     await speech.prepare();
@@ -209,18 +224,26 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(tr('Fill by voice')));
-    for (var answer = 0; answer < 4; answer++) {
+    for (var answer = 0; answer < 9; answer++) {
       await tester.pumpAndSettle();
       await tester.tap(find.text(tr('Done')));
       await tester.pump();
     }
     await tester.pumpAndSettle();
-    // Items and eSewa from the first answer; then the name and number it asked for; "no" leaves it.
+    // Items and eSewa from the first answer; then the name and number it asked for; the rate
+    // changed after a yes, and the discount; "no" twice leaves it on screen.
+    final fields = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text);
+    expect(fields, containsAll(['2', '600', 'हरि गुरुङ', '9841234567']));
     expect(find.textContaining('Woven coin purse'), findsWidgets);
     expect(find.widgetWithText(TextFormField, 'हरि गुरुङ'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, '9841234567'), findsOneWidget);
     expect(find.text(tr('The customer gets the invoice on their phone, with an eSewa pay link.')), findsOneWidget);
     expect(find.text(tr('Fill by voice')), findsOneWidget);
+    // The 5% discount, further down the form.
+    await tester.scrollUntilVisible(find.text(tr('Discount % (optional)')), 300,
+        scrollable: find.descendant(of: find.byType(SellScreen), matching: find.byType(Scrollable)).first);
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text), contains('5'));
   });
 
   testWidgets('Swiping changes the page and the bar follows', (tester) async {
@@ -582,6 +605,80 @@ void main() {
     final repo = DemoBusinessRepository(now: now);
     final reader = SaleFromSpeech(products: repo.products, metrics: BusinessMetrics(repo.transactions, now: now));
     Heard said(String words) => Heard(words, toBizAbleCommand(words));
+
+    test('BizAble’s own model reads each field, without the rules', () {
+      FormSaid model(String words, [String? asked]) => reader.readByModel(FormTagger.current!, said(words), asked: asked);
+      String items(FormSaid f) =>
+          [for (final i in f.items) '${i.productId}|${i.quantity}|${i.unit}|${i.rate}${i.rateIsTotal ? ' total' : ''}${i.remove ? '|off' : ''}'].join(', ');
+      // Items, with quantity, rate (each or in total) and how it was paid.
+      var f = model('दुई वटा बटुवा इसेवाबाट बेचें');
+      expect((items(f), f.paidBy), ('coin-purse|2|pcs|null', PaidBy.esewa));
+      f = model('तीन वटा झोला एउटाको ८०० रुपैयाँ नगदमा');
+      expect((items(f), f.paidBy), ('dhaka-tote|3|pcs|800', PaidBy.cash));
+      f = model('sold 2 coin purses at 600 each by e-sewa, 5 percent discount');
+      expect((items(f), f.paidBy, f.discountPercent), ('coin-purse|2|null|600', PaidBy.esewa, 5));
+      expect(items(model('दुई वटा बटुवा र एउटा झोला')), 'coin-purse|2|pcs|null, dhaka-tote|1|null|null');
+      expect(items(model('jhola 2 wata jamma 1600')), 'dhaka-tote|2|pcs|1600 total');
+      // A change, to a named item or the one being talked about; an item taken off.
+      const change = 'What should I change? Say the item and the new quantity or rate, the discount, or the payment.';
+      expect(items(model('बटुवाको दर ६०० बनाउ', change)), 'coin-purse|null|null|600');
+      expect(items(model('दर छ सय', change)), 'null|null|null|600');
+      expect(items(model('तीन वटा बनाउनुहोस्', change)), 'null|3|pcs|null');
+      expect(items(model('झोला हटाउनुहोस्', change)), 'dhaka-tote|null|null|null|off');
+      // Discounts, payment, name and number, yes and no.
+      expect(model('५० रुपे छुट दिनुस्', change).discountRupees, 50);
+      expect(model('५ प्रतिशत छुट', change).discountPercent, 5);
+      expect(model('ई-सेवा', tr('Is it paid in cash, or by eSewa?')).paidBy, PaidBy.esewa);
+      expect(model('ई सेवा बाट').paidBy, PaidBy.esewa);
+      expect(model('नगद', tr('Is it paid in cash, or by eSewa?')).paidBy, PaidBy.cash);
+      expect(model('हरि गुरुङ', tr('What is the customer’s name?')).name, 'हरि गुरुङ');
+      expect(model('९८४१२३४५६७', tr('What is the customer’s mobile number?')).phone, '9841234567');
+      f = model('ग्राहक सीता शर्मा ९८०१२३४५६७', change);
+      expect((f.name, f.phone), ('सीता शर्मा', '9801234567'));
+      const readBack = '2 Woven coin purse, 550 rupees each. Say yes to save, or say what to change.';
+      expect(model('होइन', readBack).answer, isFalse);
+      expect(model('हो', readBack).answer, isTrue);
+      // What a first sentence is for.
+      expect(model('बटुवा कति बाँकी छ').intent, SpokenIntent.stock);
+      expect(model('आज कति बिक्री भयो').intent, SpokenIntent.question);
+      expect(model('दुई वटा बटुवा बेचें').intent, SpokenIntent.sell);
+      expect(model('बिजुली बिल ५०० तिरें').intent, SpokenIntent.expense);
+    });
+
+    test('any field from any answer, in Nepali or English', () {
+      FormSaid read(String words, [String? asked]) => reader.read(said(words), asked: asked);
+      // Discounts: percent, or rupees.
+      expect(read('५० प्रतिशत छुट').discountPercent, 50);
+      expect(read('5 percent discount').discountPercent, 5);
+      expect(read('५०% छुट').discountPercent, 50);
+      expect(read('छुट ५० रुपैयाँ').discountRupees, 50);
+      expect(read('५ रुपे छुट दिनुस्').discountRupees, 5);
+      // A new rate for a product, or for the item being talked about; a new quantity.
+      final rate = read('बटुवाको दर ६०० बनाउ').items.single;
+      expect((rate.productId, rate.rate, rate.quantity), ('coin-purse', 600, null));
+      final bare = read('दर छ सय').items.single;
+      expect((bare.productId, bare.rate), (null, 600));
+      final qty = read('तीन वटा बनाउनुहोस्').items.single;
+      expect((qty.productId, qty.quantity), (null, 3));
+      // Taken off.
+      final off = read('झोला हटाउनुहोस्').items.single;
+      expect((off.productId, off.remove), ('dhaka-tote', true));
+      // Cash or e-Sewa, however written; a name said in passing; a number; yes and no.
+      expect(read('ई-सेवा').paidBy, PaidBy.esewa);
+      expect(read('इसेवा बाट तिर्यो').paidBy, PaidBy.esewa);
+      expect(read('नगद').paidBy, PaidBy.cash);
+      expect(read('ग्राहक हरि गुरुङ').name, 'हरि गुरुङ');
+      expect(read('हरि गुरुङ', tr('What is the customer’s name?')).name, 'हरि गुरुङ');
+      final number = read('९८४१२३४५६७', tr('What is the customer’s mobile number?'));
+      expect((number.phone, number.items.length, number.choice), ('9841234567', 0, null));
+      expect(read('होइन').answer, isFalse);
+      expect(read('हो').answer, isTrue);
+      expect(read('होइन').choice, isNull);
+      // All at once.
+      final all = read('दुई वटा बटुवा दर ६०० ई-सेवाबाट, ५ प्रतिशत छुट, ग्राहक हरि गुरुङ ९८४१२३४५६७');
+      expect((all.items.single.quantity, all.items.single.rate), (2, 600));
+      expect((all.paidBy, all.discountPercent, all.phone), (PaidBy.esewa, 5, '9841234567'));
+    });
 
     test('several items, each checked, with the payment', () {
       final got = reader.items(said('दुई वटा बटुवा र एउटा झोला इसेवाबाट बेचें'));

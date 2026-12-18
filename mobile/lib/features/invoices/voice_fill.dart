@@ -7,9 +7,74 @@ import '../../domain/transaction_draft.dart';
 import '../../l10n/l10n.dart';
 import '../assistant/demo_entry_interpreter.dart';
 import '../assistant/speech_bridge.dart';
+import 'form_tagger.dart';
 
 /// How the customer pays for a sale.
 enum PaidBy { cash, esewa }
+
+/// What a sentence is for.
+enum SpokenIntent { sell, buy, expense, stock, question, answer, other }
+
+/// One product as the owner said it: to add, to change, or to take off. A null [productId]
+/// with nothing [said] means the item being talked about ("make the rate 600").
+class SpokenItem {
+  const SpokenItem({
+    this.productId,
+    this.said = '',
+    this.quantity,
+    this.unit,
+    this.rate,
+    this.rateIsTotal = false,
+    this.remove = false,
+  });
+
+  final String? productId;
+  final String said;
+  final num? quantity;
+  final String? unit;
+
+  /// Rupees, each (or for all of them with [rateIsTotal]).
+  final num? rate;
+  final bool rateIsTotal;
+  final bool remove;
+}
+
+/// Everything one sentence said about the form, worked out on the phone ([SaleFromSpeech.read]).
+class FormSaid {
+  FormSaid({
+    this.intent = SpokenIntent.other,
+    this.items = const [],
+    this.problems = const [],
+    this.choice,
+    this.paidBy,
+    this.discountPercent,
+    this.discountRupees,
+    this.name,
+    this.phone,
+    this.answer,
+  });
+
+  final SpokenIntent intent;
+  final List<SpokenItem> items;
+
+  /// Items that can't be sold, with the reason (the phone's rules only).
+  final List<String> problems;
+
+  /// Two or more products fit what was said: the app asks which.
+  final ChoiceReply? choice;
+  final PaidBy? paidBy;
+  final num? discountPercent;
+  final num? discountRupees;
+  final String? name;
+  final String? phone;
+
+  /// Yes (true), no (false) or neither.
+  final bool? answer;
+
+  /// It says something for the form, beyond yes or no.
+  bool get fills =>
+      items.isNotEmpty || paidBy != null || discountPercent != null || discountRupees != null || name != null || phone != null;
+}
 
 /// What one spoken answer said about the items of a sale.
 class HeardItems {
@@ -83,6 +148,394 @@ class SaleFromSpeech {
       ChoiceReply() => HeardItems(choice: reply, paidBy: paidBy),
       TextReply(:final text) => HeardItems(problems: [text], paidBy: paidBy),
     };
+  }
+
+  static const _units = r'pcs|pc|piece|pieces|kg|g|gram|grams|l|ml|litre|liter|dozen|packet|pkt|box|bottle|gota|vata|wata';
+
+  /// Everything [heard] says for a sale: items (with quantity, unit and rate, or to take
+  /// off), cash or eSewa, a discount, the customer's name and mobile number, and yes or no.
+  /// [asked] is what the app had asked; [answering] the products it asked to choose between.
+  ///
+  /// BizAble's own model ([FormTagger]) marks the words, on the phone; the rules
+  /// ([readByRules]) are used before it has loaded, and when it finds nothing they do.
+  FormSaid read(Heard heard, {String? asked, ChoiceReply? answering}) {
+    final tagger = FormTagger.current;
+    if (tagger == null || answering != null) return readByRules(heard, asked: asked, answering: answering);
+    final byModel = readByModel(tagger, heard, asked: asked);
+    if (byModel.fills || byModel.answer != null || byModel.choice != null || byModel.problems.isNotEmpty) return byModel;
+    final byRules = readByRules(heard, asked: asked);
+    return byRules.fills || byRules.answer != null ? byRules : byModel;
+  }
+
+  /// What the app's question was, for the model.
+  static Asked askedOf(String? asked) => switch (asked) {
+        null => Asked.none,
+        _ when asked == tr('What did you sell? Say each item and how many.') => Asked.items,
+        _ when asked == tr('What is the customer’s name?') => Asked.name,
+        _ when asked == tr('What is the customer’s mobile number?') => Asked.phone,
+        _ when asked == tr('Is it paid in cash, or by eSewa?') => Asked.payment,
+        _ when asked.endsWith(tr('Say yes to save, or say what to change.')) => Asked.confirm,
+        _ when asked == tr('What should I change? Say the item and the new quantity or rate, the discount, or the payment.') =>
+          Asked.change,
+        _ when asked == tr('What would you like to do: sell, buy or pay, or check stock?') => Asked.what,
+        _ => Asked.none,
+      };
+
+  late final Set<String> _productWords = productWordsOf(products.map((p) => p.name));
+
+  /// The words [heard] as the model reads them, marked by it ([readByModel] and the
+  /// Assistant use this).
+  Tagged tag(FormTagger tagger, Heard heard, {String? asked}) => tagger.tag(
+        toRomanTranscript(heard.said.trim().isEmpty ? heard.command : heard.said),
+        asked: askedOf(asked),
+        productWords: _productWords,
+      );
+
+  static const _unitNames = {
+    'pcs': 'pcs', 'pc': 'pcs', 'piece': 'pcs', 'pieces': 'pcs', 'wata': 'pcs', 'ota': 'pcs', 'gota': 'pcs', 'than': 'pcs',
+    'kg': 'kg', 'kilo': 'kg', 'kilos': 'kg', 'keji': 'kg', 'kilogram': 'kg', 'g': 'g', 'gram': 'g', 'grams': 'g',
+    'l': 'l', 'liter': 'l', 'litre': 'l', 'liters': 'l', 'litres': 'l', 'litar': 'l', 'ml': 'ml',
+    'dozen': 'dozen', 'darjan': 'dozen', 'packet': 'packet', 'packets': 'packet', 'poka': 'packet', 'pyaket': 'packet',
+    'box': 'box', 'boxes': 'box', 'bottle': 'bottle', 'bottles': 'bottle', 'botal': 'bottle',
+  };
+
+  /// What the model marked in [heard], turned into the form's fields: each item matched to
+  /// the inventory (by the assistant's matching, which knows Nepali names and small typos),
+  /// with the quantity, unit and rate said nearest to it.
+  FormSaid readByModel(FormTagger tagger, Heard heard, {String? asked}) {
+    final t = tag(tagger, heard, asked: asked);
+    final words = t.words, tags = t.tags;
+    num? value(int i) => num.tryParse(words[i]);
+
+    // Spans: a label and the words it covers.
+    final spans = <(String, int, int)>[];
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i] == 'O') continue;
+      final label = tags[i].substring(2);
+      if (tags[i].startsWith('I-') && spans.isNotEmpty && spans.last.$1 == label && spans.last.$3 == i) {
+        spans[spans.length - 1] = (label, spans.last.$2, i + 1);
+      } else {
+        spans.add((label, i, i + 1));
+      }
+    }
+    Iterable<(String, int, int)> all(String label) => spans.where((s) => s.$1 == label);
+    String text((String, int, int) s) => words.sublist(s.$2, s.$3).join(' ');
+
+    // Parts of the sentence, between "and", "ra", "ani": a number goes with an item in its own part.
+    final part = <int>[];
+    var p = 0;
+    for (final w in words) {
+      if (const {'and', 'ra', 'r', 'ani', 'plus', 'pheri'}.contains(w)) p++;
+      part.add(p);
+    }
+    final itemSpans = all('ITEM').toList();
+    int? itemFor(int at, {required bool after}) {
+      final same = [for (var k = 0; k < itemSpans.length; k++) if (part[itemSpans[k].$2] == part[at]) k];
+      final pool = same.isEmpty ? [for (var k = 0; k < itemSpans.length; k++) k] : same;
+      if (pool.isEmpty) return null;
+      final later = pool.where((k) => itemSpans[k].$2 > at).toList();
+      final earlier = pool.where((k) => itemSpans[k].$3 <= at).toList();
+      if (after) return later.isNotEmpty ? later.first : earlier.lastOrNull;
+      return earlier.isNotEmpty ? earlier.last : later.firstOrNull;
+    }
+
+    // Each item's quantity, unit and money; index -1 is "the item being talked about".
+    final qty = <int, num>{}, unit = <int, String>{}, money = <int, (num, String)>{};
+    int? lastQtyItem;
+    for (final s in spans) {
+      final at = s.$2;
+      switch (s.$1) {
+        case 'QTY':
+          final v = value(at);
+          if (v == null || v <= 0) break;
+          final k = itemFor(at, after: true) ?? -1;
+          qty[k] = v;
+          lastQtyItem = k;
+        case 'UNIT':
+          final u = _unitNames[words[at]];
+          if (u != null) unit[lastQtyItem ?? itemFor(at, after: false) ?? -1] = u;
+        case 'RATE' || 'TOTAL' || 'MONEY':
+          final v = value(at);
+          if (v == null || v <= 0) break;
+          money[itemFor(at, after: false) ?? -1] = (v, s.$1);
+      }
+    }
+    final removing = all('REMOVE').isNotEmpty;
+
+    final items = <SpokenItem>[];
+    final problems = <String>[];
+    ChoiceReply? choice;
+    final brain = AssistantBrain(products: products, metrics: metrics);
+    SpokenItem item(Product? product, String said, int k) {
+      final q = qty[k];
+      final m = money[k];
+      num? rate;
+      var total = false;
+      if (m != null) {
+        final (v, kind) = m;
+        if (kind == 'RATE') {
+          rate = v;
+        } else if (kind == 'TOTAL') {
+          (rate, total) = (v, q != null && q != 1);
+        } else {
+          // Rupees said with no "each" or "in total": whichever is nearer the usual price.
+          final usual = product?.price;
+          total = q != null && q > 1 && usual != null && (v / q - usual).abs() < (v - usual).abs();
+          rate = v;
+        }
+        if (total && q == null) total = false;
+      }
+      var u = unit[k];
+      // Packets, boxes and bottles of a product counted in pieces are pieces.
+      if (u != null && product != null && u != product.unit && const {'packet', 'box', 'bottle'}.contains(u) && product.unit == 'pcs') {
+        u = 'pcs';
+      }
+      return SpokenItem(
+        productId: product?.id,
+        said: product?.name ?? said,
+        quantity: removing ? null : q,
+        unit: removing || q == null ? null : u,
+        rate: removing ? null : rate,
+        rateIsTotal: total,
+        remove: removing,
+      );
+    }
+
+    for (var k = 0; k < itemSpans.length; k++) {
+      final said = text(itemSpans[k]);
+      // "batuwako dar": the ending is not part of the name.
+      final bare = said.replaceAllMapped(RegExp(r'\b([a-z]{3,}?)(?:ko|ka|ki|lai|le|bata|ma)\b'), (m) => m.group(1)!);
+      AssistantReply reply = brain.respond('sold 1 $bare');
+      if (reply is! DraftReply && bare != said) reply = brain.respond('sold 1 $said');
+      switch (reply) {
+        case DraftReply(:final draft) when draft.productId != null:
+          items.add(item(products.firstWhere((p) => p.id == draft.productId), said, k));
+        case ChoiceReply():
+          choice ??= reply;
+        default:
+          items.add(item(null, bare, k));
+      }
+    }
+    if (itemSpans.isEmpty && (qty.containsKey(-1) || money.containsKey(-1) || removing)) {
+      items.add(item(null, '', -1));
+    }
+
+    PaidBy? paid;
+    for (final s in spans) {
+      if (s.$1 == 'CASH') paid = PaidBy.cash;
+      if (s.$1 == 'ESEWA') paid = PaidBy.esewa;
+    }
+    final pct = all('DPCT').map((s) => value(s.$2)).nonNulls.where((v) => v > 0 && v <= 100).lastOrNull;
+    final rs = all('DRS').map((s) => value(s.$2)).nonNulls.where((v) => v > 0).lastOrNull;
+
+    String? mobile;
+    final phoneSpans = all('PHONE').toList();
+    if (phoneSpans.isNotEmpty) {
+      var digits = [for (final s in phoneSpans) text(s)].join().replaceAll(RegExp(r'\D'), '');
+      if (digits.startsWith('977') && digits.length >= 13) digits = digits.substring(3);
+      mobile = RegExp(r'^9[78]\d{8}$').hasMatch(digits) ? digits : phone(heard);
+    }
+
+    final nameSpan = all('NAME').firstOrNull;
+    final named = nameSpan == null ? null : _nameAsSaid(heard, words, nameSpan.$2, nameSpan.$3);
+
+    final yes = all('YES').isNotEmpty, no = all('NO').isNotEmpty;
+    final fills = items.isNotEmpty || paid != null || pct != null || rs != null || named != null || mobile != null;
+    return FormSaid(
+      intent: t.intentScore < 0.55 ? SpokenIntent.other : SpokenIntent.values.byName(t.intent),
+      items: items,
+      problems: problems,
+      choice: choice,
+      paidBy: paid,
+      discountPercent: pct,
+      discountRupees: pct == null ? rs : null,
+      name: named,
+      phone: mobile,
+      answer: fills ? null : (no ? false : (yes ? true : null)),
+    );
+  }
+
+  /// The name the model marked (words [from] to [to] of [words]), as it was said: in
+  /// Devanagari if it was said so, without "को", "लाई" or "'s" at the end.
+  String? _nameAsSaid(Heard heard, List<String> words, int from, int to) {
+    final said = heard.said.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final owner = <int>[];
+    for (var i = 0; i < said.length; i++) {
+      for (final _ in toRomanTranscript(said[i]).split(' ').where((w) => w.isNotEmpty)) {
+        owner.add(i);
+      }
+    }
+    final picked = <int>{};
+    if (owner.length == words.length) {
+      for (var j = from; j < to; j++) {
+        picked.add(owner[j]);
+      }
+    } else {
+      for (var j = from; j < to; j++) {
+        final i = said.indexWhere((w) => toRomanTranscript(w).toLowerCase().split(' ').contains(words[j]));
+        if (i >= 0) picked.add(i);
+      }
+    }
+    if (picked.isEmpty) return null;
+    final parts = [for (final i in picked.toList()..sort()) said[i]];
+    parts[parts.length - 1] = parts.last
+        .replaceAll(RegExp(r'(?<=..)(?:को|लाई|ले)$'), '')
+        .replaceAll(RegExp(r"(?:’s|'s)$"), '')
+        .replaceAll(RegExp(r'[।.,!?]$'), '');
+    return name(Heard(parts.join(' '), parts.join(' ')));
+  }
+
+  /// Everything [heard] says for a sale, by the phone's own rules (see [read]).
+  FormSaid readByRules(Heard heard, {String? asked, ChoiceReply? answering}) {
+    final command = heard.command;
+    final answer = yesNo(heard);
+    final paid = paidBy(heard);
+    final mobile = phone(heard);
+    final (percent, rupees, discountText) = discount(command);
+    final askedName = asked != null && asked == tr('What is the customer’s name?');
+    final named = askedName && answer == null && mobile == null ? name(heard) : customerNamed(heard);
+
+    // What is left for items: no phone number, discount, bill or change words.
+    var text = command.replaceAll(_phoneDigits, ' ');
+    if (discountText != null) text = text.replaceFirst(discountText, ' ');
+    text = text
+        .replaceAll(RegExp(r'\b(?:make an? |make the )?(?:invoice|bill)(?: to| for)?\b', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\b(?:esewa|e sewa|i sewa|isewa|cash|nagad|online)\b'), ' ');
+    final removing = RegExp(r'\b(?:hatau\w*|remove|delete|chahidaina|chaindaina|take off|nahal\w*)\b').hasMatch(text);
+    // "batuwako dar" is "batuwa ko dar": the ending off, so the product is found.
+    text = text.replaceAllMapped(RegExp(r'\b([a-z]{3,}?)(ko|ka|ki|lai|bata)\b'), (m) => '${m.group(1)} ${m.group(2)}');
+    // "make it", "change": about changing, not part of an item.
+    text = text.replaceAll(
+        RegExp(r'\b(?:banau\w*|bana|gar(?:a|nus|nuhos|nu)?|change|make it|make|set|hatau\w*|remove|delete)\b'), ' ');
+
+    final items = <SpokenItem>[];
+    final problems = <String>[];
+    ChoiceReply? choice;
+    final brain = AssistantBrain(products: products, metrics: metrics);
+    AssistantReply? reply;
+    if (answering != null) {
+      final picked = pick(answering.choices, heard);
+      if (picked == null) {
+        choice = answering;
+      } else {
+        reply = brain.respond(answering.message, product: picked);
+      }
+    } else if ((!askedName || named == null) && _namesSomething(text)) {
+      reply = brain.respond('sold ${removing ? '1 ' : ''}$text');
+    }
+    final quantitySaid = RegExp('(?<![\\w.])\\d+(?:\\.\\d+)?\\s*(?:$_units)\\b').hasMatch(text);
+    final rateSaid = RegExp(r'(?<![\w.])\d+(?:\.\d+)?\s*(?:rs|rupees?|rupe|rupaiy?a+|ma\b|each|per|ko dar|dar)|'
+            r'(?:rs\.?|dar|rate|price|@|at|for|per \w+|jamma|total)\s*\d')
+        .hasMatch(text);
+    SpokenItem item(TransactionDraft d) {
+      final p = products.firstWhere((p) => p.id == d.productId);
+      return SpokenItem(
+        productId: d.productId,
+        said: p.name,
+        quantity: removing ? null : (quantitySaid || d.quantity != 1 ? d.quantity : null),
+        unit: d.unit,
+        rate: removing ? null : (rateSaid || d.unitPrice != p.price ? d.unitPrice : null),
+        remove: removing,
+      );
+    }
+
+    bool sale(TransactionDraft d) => d.type == TransactionType.sale && d.productId != null;
+    switch (reply) {
+      case DraftReply(:final draft) when sale(draft):
+        items.add(item(draft));
+      case ItemsReply(:final drafts, problems: final checks):
+        items.addAll([for (final d in drafts) if (sale(d)) item(d)]);
+        problems.addAll([for (final c in checks) c.problem!]);
+      case ChoiceReply():
+        choice = reply;
+      case TextReply(:final text) when asked == null || asked == tr('What did you sell? Say each item and how many.'):
+        // Not a product: said only when items were asked for and nothing else was heard.
+        if (paid == null && mobile == null && percent == null && rupees == null && answer == null) problems.add(text);
+      default:
+        break;
+    }
+
+    // "दर ६०० बनाउ", "quantity 3": a change to the item being talked about.
+    if (items.isEmpty && choice == null) {
+      final rate = RegExp(r'(?:dar|rate|price|mol|mulya)\s*(?:rs\.?\s*)?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:ko dar|dar|each)')
+          .firstMatch(text);
+      final qty = RegExp('(?:quantity|matra|sankhya|qty)\\s*(\\d+(?:\\.\\d+)?)|(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*($_units)\\b')
+          .firstMatch(text);
+      if (rate != null || qty != null) {
+        problems.clear();
+        items.add(SpokenItem(
+          rate: rate == null ? null : num.parse(rate.group(1) ?? rate.group(2)!),
+          quantity: qty == null ? null : num.parse(qty.group(1) ?? qty.group(2)!),
+          unit: qty?.group(3),
+        ));
+      }
+    }
+
+    return FormSaid(
+      intent: intentOf(command),
+      items: items,
+      problems: problems,
+      choice: choice,
+      paidBy: paid,
+      discountPercent: percent,
+      discountRupees: rupees,
+      name: named,
+      phone: mobile,
+      answer: items.isEmpty && named == null ? answer : null,
+    );
+  }
+
+  /// Words left that could name a product (not only "sold", yes, no or filler).
+  static bool _namesSomething(String text) {
+    const filler = {
+      'sold', 'sell', 'bechen', 'beche', 'bechyo', 'bechyan', 'bikri', 'and', 'ra', 'ani', 'pani', 'the', 'a', 'an',
+      'ho', 'hoina', 'hoin', 'haina', 'hain', 'nai', 'naai', 'pardaina', 'hunna', 'yes', 'no', 'ok', 'okay', 'sure',
+      'hajur', 'thik', 'theek', 'cha', 'chha', 'huncha', 'paid', 'by', 'bata', 'ma', 'le', 'lai', 'yo', 'tyo',
+      'pcs', 'rs', 'please', 'garnus', 'gara', 'garnuhos', 'dinus', 'gar', 'banau', 'banaunuhos',
+      // Words of a change to the item being talked about: "dar 600", "quantity 3".
+      'dar', 'rate', 'price', 'mol', 'mulya', 'quantity', 'qty', 'matra', 'sankhya', 'each', 'ko', 'kg', 'l', 'ml',
+      'dozen', 'rupe', 'rupees', 'rupaiya', 'only', 'matrai', 'it', 'to',
+    };
+    return RegExp(r'[a-z]{2,}').allMatches(text).any((m) => !filler.contains(m.group(0)));
+  }
+
+  /// A discount in [command]: "50 pratishat", "5 percent", "50 %" (percent) or "chhut 50 rs",
+  /// "5 rupe chhut", "discount 50" (rupees). The words matched, to leave out of the items.
+  static (num?, num?, String?) discount(String command) {
+    final pct = RegExp(r'(\d+(?:\.\d+)?)\s*(?:%|percent|per cent|pratishat|pratisat|pratishet)(?:\s*(?:discount|chhut|chut|chhoot|off))?')
+        .firstMatch(command);
+    if (pct != null) {
+      final v = num.parse(pct.group(1)!);
+      return v > 0 && v <= 100 ? (v, null, pct.group(0)) : (null, null, null);
+    }
+    const word = r'(?:discount|chhut|chut|chhoot|ghatau\w*|kam gar\w*|off)';
+    final rs = RegExp('$word\\s*(?:of\\s*)?(?:rs\\.?\\s*)?(\\d+(?:\\.\\d+)?)(?:\\s*(?:rs|rupees?|rupe|rupaiy?a+))?|'
+            '(?:rs\\.?\\s*)?(\\d+(?:\\.\\d+)?)\\s*(?:rs|rupees?|rupe|rupaiy?a+)?\\s*$word')
+        .firstMatch(command);
+    if (rs == null) return (null, null, null);
+    final v = num.parse(rs.group(1) ?? rs.group(2)!);
+    return v > 0 ? (null, v, rs.group(0)) : (null, null, null);
+  }
+
+  /// A customer named in passing: "ग्राहक हरि गुरुङ", "customer Hari", "हरि गुरुङको लागि".
+  String? customerNamed(Heard heard) {
+    final m = RegExp(r'(?:ग्राहक(?:को नाम)?|customer(?:’s|' "'" r's)?(?: name)?(?: is)?)\s+([^\d,।.!?]{2,40})', caseSensitive: false)
+            .firstMatch(heard.said) ??
+        RegExp(r'([^\d,।.!?\s][^\d,।.!?]{1,30})(?:को लागि|लाई बिल)').firstMatch(heard.said);
+    if (m == null) return null;
+    final words = m.group(1)!.trim().split(RegExp(r'\s+')).take(3).join(' ');
+    return name(Heard(words, words));
+  }
+
+  /// What a sentence is for, by its words.
+  static SpokenIntent intentOf(String command) {
+    bool has(String pattern) => RegExp(pattern).hasMatch(command);
+    if (has(r'\b(?:sold|sell|bech\w*|bikri|bill|invoice)\b')) return SpokenIntent.sell;
+    if (has(r'\b(?:bought|buy|kin\w*|purchase|kharid\w*)\b')) return SpokenIntent.buy;
+    if (has(r'\b(?:paid|spent|kharcha|tir\w*|bhada|rent)\b')) return SpokenIntent.expense;
+    if (has(r'\b(?:stock|kati|baki|banki|how (?:much|many)|left|order)\b')) return SpokenIntent.stock;
+    if (has(r'\?|\b(?:what|which|ke|kun|profit|nafa)\b')) return SpokenIntent.question;
+    return SpokenIntent.other;
   }
 
   /// The product among [choices] that [heard] names best, or null.

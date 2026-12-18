@@ -21,7 +21,7 @@ import '../../ui/transaction_form_sheet.dart';
 import '../../ui/voice_bar.dart';
 import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart' show InvoiceDetailScreen, openSell;
-import '../invoices/voice_fill.dart' show SaleFromSpeech;
+import '../invoices/voice_fill.dart' show PaidBy, SaleFromSpeech, SpokenIntent;
 import 'demo_entry_interpreter.dart';
 import '../../l10n/l10n.dart';
 
@@ -186,7 +186,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     if (message.isEmpty || _processing) return;
     if (heard == null) _session.stop();
     _input.clear();
-    if (heard != null && _billFor('$message ${heard.said}')) return _toSell(heard);
+
     setState(() {
       _listening = false;
       _processing = true;
@@ -222,11 +222,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
   /// A spoken bill goes to the Sell screen, which fills itself from what was said and
   /// asks for the rest (the customer, their number) by voice.
   void _toSell(Heard heard) {
-    setState(() => _turns.add(_UserTurn(heard.said)));
     if (!app.canInvoice || app.offline) {
-      _say(tr('Invoices need Google sign-in and a connection. You can record the sale here instead.'), aloud: true);
+      // No invoice without sign-in and a connection: the sale is recorded here instead.
+      _say(tr('Invoices need Google sign-in and a connection. You can record the sale here instead.'));
+      _send(heard.command, shown: heard.said, heard: heard);
       return;
     }
+    setState(() => _turns.add(_UserTurn(heard.said)));
     _say(tr('Opening Sell to make the bill. I’ll ask for anything missing.'), aloud: true);
     openSell(context, app, heard: heard);
   }
@@ -316,8 +318,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
   };
 
   /// An answer from the assistant that isn't about the message (the mic, mostly).
-  /// [aloud]: in a spoken conversation (said only with Voice Assisted or TalkBack; the
-  /// app waits for it before listening again).
+  /// [aloud]: in a spoken conversation (said only with Voice Assisted; the app waits for
+  /// it before listening again).
   void _say(String text, {bool aloud = false}) {
     setState(() => _turns.add(_ReplyTurn(text)));
     if (aloud) {
@@ -352,7 +354,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
     app.speech.stop();
     // A screen reader speaks first, then the phone listens, so its voice isn't recorded.
-    if (MediaQuery.accessibleNavigationOf(context)) {
+    if (app.voice && MediaQuery.accessibleNavigationOf(context)) {
       await announceToScreenReader(
         tr('Listening in {language}. Speak, then double-tap Done.', {'language': app.language.label}),
         language: app.language.code,
@@ -399,8 +401,37 @@ class _AssistantScreenState extends State<AssistantScreen> {
     } else if (heard == null || heard.isEmpty) {
       _say(tr('I didn’t catch that. Try again a little closer to the phone, or type it.'));
     } else {
-      _send(heard.command, shown: heard.said, heard: heard);
+      await _route(heard);
     }
+  }
+
+  /// A spoken message, worked out first on the phone to see what the owner is here for:
+  /// - a sale paid by eSewa, or a bill: Sell, which asks for the customer's name and number;
+  /// - stock or another question: the answer, and nothing more is asked;
+  /// - a sale, purchase or expense: recorded here, asking for what is missing, then yes or no;
+  /// - not clear: it asks what they would like to do, once.
+  Future<void> _route(Heard heard, {bool askedWhat = false}) async {
+    final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
+    final said = reader.read(heard);
+    final intent = said.intent == SpokenIntent.other && said.items.isNotEmpty ? SpokenIntent.sell : said.intent;
+    final esewaSale = said.paidBy == PaidBy.esewa && intent == SpokenIntent.sell;
+    if (esewaSale || _billFor('${heard.command} ${heard.said}')) return _toSell(heard);
+    if (intent == SpokenIntent.other && !askedWhat) {
+      final question = tr('What would you like to do: sell, buy or pay, or check stock?');
+      setState(() => _turns
+        ..add(_UserTurn(heard.said))
+        ..add(_ReplyTurn(question, asks: true)));
+      _scrollToEnd();
+      final again = await _session.ask(question);
+      if (!mounted) return;
+      if (again == null) return _voiceProblem();
+      // The answer may be the whole thing ("sold 2 purses") or only what for ("sell").
+      return _route(Heard('${heard.said} ${again.said}', '${heard.command} ${again.command}'), askedWhat: true);
+    }
+    final command = intent == SpokenIntent.sell && !RegExp(r'\b(?:sold|sell|bech\w*|bikri)\b').hasMatch(heard.command)
+        ? 'sold ${heard.command}'
+        : heard.command;
+    _send(command, shown: heard.said, heard: heard);
   }
 
   Future<void> _cancelVoice() async {

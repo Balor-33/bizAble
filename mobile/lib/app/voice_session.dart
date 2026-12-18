@@ -75,7 +75,7 @@ class VoiceSession extends ChangeNotifier {
       return null;
     }
     await app.speech.stop();
-    if (announce && WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation) {
+    if (announce && app.voice && WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation) {
       // The screen reader speaks first, then the phone listens, so its voice isn't recorded.
       await announceToScreenReader(
         tr('Listening in {language}. Speak, then double-tap Done.', {'language': app.language.label}),

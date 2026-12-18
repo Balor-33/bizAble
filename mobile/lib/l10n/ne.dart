@@ -1966,4 +1966,46 @@ const ne = <String, String>{
       'बिक्री मूल्य वा लागत मूल्य लेख्नुहोस्।',
   'I’ll keep it as cash. Change it on screen if it was eSewa.':
       'नगद राखेँ। इसेवाबाट भएको हो भने स्क्रिनमा बदल्नुहोस्।',
+  'What would you like to do: sell, buy or pay, or check stock?':
+      'तपाईं के गर्न चाहनुहुन्छ: बेच्ने, किन्ने वा तिर्ने, कि स्टक हेर्ने?',
+  '{what}, {rate} rupees each':
+      '{what}, एउटाको {rate} रुपैयाँ',
+  'Discount {amount} rupees.':
+      'छुट {amount} रुपैयाँ।',
+  'Say which item to change.':
+      'कुन सामान बदल्ने हो, भन्नुहोस्।',
+  'Take {name} off the bill?':
+      '{name} बिलबाट हटाउने?',
+  '{name} taken off.':
+      '{name} हटाइयो।',
+  'Added {what}, {rate} rupees each.':
+      '{what} थपियो, एउटाको {rate} रुपैयाँ।',
+  'Change the quantity of {name} from {from} to {to}?':
+      '{name} को सङ्ख्या {from} बाट {to} बनाउने?',
+  '{name}: {amount}.':
+      '{name}: {amount}।',
+  'Change the rate of {name} from {from} to {to} rupees?':
+      '{name} को दर {from} बाट {to} रुपैयाँ बनाउने?',
+  '{name}: {rate} rupees each.':
+      '{name}: एउटाको {rate} रुपैयाँ।',
+  'Change the payment from {from} to {to}?':
+      'भुक्तानी {from} बाट {to} बनाउने?',
+  '{n} rupees off':
+      '{n} रुपैयाँ छुट',
+  '{n}% off':
+      '{n}% छुट',
+  'Change the discount to {what}?':
+      'छुट {what} बनाउने?',
+  'Change the customer’s name from {from} to {to}?':
+      'ग्राहकको नाम {from} बाट {to} बनाउने?',
+  'Change the mobile number to {phone}?':
+      'मोबाइल नम्बर {phone} बनाउने?',
+  'What should I change? Say the item and the new quantity or rate, the discount, or the payment.':
+      'के बदल्ने? सामान र नयाँ सङ्ख्या वा दर, छुट, वा भुक्तानी भन्नुहोस्।',
+  'Say yes to save, or say what to change.':
+      'सेभ गर्न हो भन्नुहोस्, वा के बदल्ने भन्नुहोस्।',
+  'Okay. Check it on screen, then tap the button below to save.':
+      'हुन्छ। स्क्रिनमा जाँच्नुहोस्, अनि सेभ गर्न तलको बटन थिच्नुहोस्।',
+  'I didn’t get that.':
+      'मैले बुझिनँ।',
 };
