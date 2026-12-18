@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The Assistant's mic. Speech is turned into text on the phone and never uploaded. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The BizAble API, Google sign-in and push notifications. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application

@@ -29,12 +29,40 @@ class ChoiceReply extends AssistantReply {
   final String message;
 }
 
+/// One item of a sentence that named several ("sold 2 kg rice and 3 wai wai"): either a
+/// record ready to check, or why it can't be one.
+class ItemCheck {
+  const ItemCheck(this.said, {this.draft, this.problem}) : assert((draft == null) != (problem == null));
+
+  /// The part of the sentence this item came from.
+  final String said;
+  final TransactionDraft? draft;
+  final String? problem;
+
+  bool get ok => draft != null;
+}
+
+/// Several items in one sentence, each checked on its own. Only the items that are fine
+/// can be recorded; the others say what is wrong. [note] flags a total that doesn't add up.
+class ItemsReply extends AssistantReply {
+  const ItemsReply(this.type, this.items, {this.note});
+  final TransactionType type;
+  final List<ItemCheck> items;
+  final String? note;
+
+  List<TransactionDraft> get drafts => [for (final i in items) if (i.draft != null) i.draft!];
+  List<ItemCheck> get problems => [for (final i in items) if (!i.ok) i];
+}
+
 /// The BizAble assistant's understanding of typed (or spoken) messages.
 ///
 /// It runs on the phone with rules, not a language model: it records sales,
 /// purchases and expenses, and answers questions about stock, prices and
 /// money. A sale is only ever of a product in the inventory, and never more
-/// than is in stock.
+/// than is in stock. What it can't do (delete or change records, change prices,
+/// send messages...) it says so and points to the screen that can, instead of
+/// guessing. Typed or spoken words stay on the phone: only a record the owner
+/// confirms (its type, product, quantity, price and payment) goes to the server.
 class AssistantBrain {
   AssistantBrain({required this.products, required this.metrics});
 
@@ -46,9 +74,22 @@ class AssistantBrain {
     final text = _normalize(message);
     if (text.isEmpty) return TextReply(tr('Tell me what you sold or bought, or ask about your stock.'));
 
-    final kind = _kind(text);
+    if (product == null) {
+      final cannot = _cannot(text);
+      if (cannot != null) return TextReply(cannot);
+    }
+
+    // "How much did I sell today?" is a question, not a sale to record.
+    final kind = _isQuestion(text, message) && product == null ? null : _kind(text);
     if (kind != null) return _record(kind, text, message, product);
 
+    // "How much did I sell today?", "what did I spend this month?": money over a period.
+    if (_has(text, [..._sellWords, 'sales', 'spend', 'spent', 'earn', 'earned', 'made', 'profit']) &&
+        !_has(text, ['price', 'cost', 'rate', 'best', 'top', 'most'])) {
+      if (_has(text, ['week'])) return _period(tr('This week'), metrics.thisWeek);
+      if (_has(text, ['month'])) return _period(tr('This month'), metrics.monthToDate);
+      return _period(tr('Today'), metrics.todayTotals);
+    }
     if (_has(text, ['order', 'reorder', 'restock', 'buy more', 'should i buy'])) return _whatToOrder();
     if (_has(text, ['low', 'running out', 'finishing', 'sakiyo', 'sakdai'])) return _lowStock();
     if (_has(text, ['best', 'top', 'most sold', 'selling most', 'popular'])) return _bestSeller();
@@ -68,7 +109,45 @@ class AssistantBrain {
     if (_has(text, ['today', 'summary', 'aaja', 'profit', 'sales', 'earn', 'made'])) {
       return _period(tr('Today'), metrics.todayTotals);
     }
-    return TextReply(_help());
+    return TextReply('${tr('I can’t help with that.')} ${_help()}');
+  }
+
+  // ---- What it can't do ----
+
+  static bool _isQuestion(String text, String message) =>
+      message.contains('?') ||
+      RegExp(r'^(how|what|which|when|why|who|did|do|does|is|are|can|kati|ke|kun|kina)\b').hasMatch(text);
+
+  /// Requests the assistant can't carry out, answered honestly with where to do them.
+  /// Null when the message is something it can handle.
+  String? _cannot(String text) {
+    if (_has(text, ['delete', 'remove', 'undo', 'erase', 'cancel the', 'cancel my', 'cancel that', 'hatau', 'mettau'])) {
+      return tr('I can’t delete or undo records. Open Sales & Purchases, tap the record, and change it there.');
+    }
+    if (_has(text, ['edit', 'change', 'update', 'correct', 'set the price', 'new price', 'increase the price', 'reduce the price'])) {
+      return tr('I can’t change saved records or prices. Change a record in Sales & Purchases, and a price in Inventory.');
+    }
+    if (_has(text, ['add product', 'add a product', 'new product', 'add item', 'add an item', 'create product'])) {
+      return tr('I can’t add products. Add them in Inventory with the Add button.');
+    }
+    if (_has(text, ['send', 'remind', 'message', 'sms', 'whatsapp', 'email', 'call', 'notify'])) {
+      return tr('I can’t send messages. Send invoices from Invoices, and reminders from Who owes you.');
+    }
+    if (_has(text, ['who owes', 'owes me', 'owe me', 'udharo', 'baki', 'credit', 'due from', 'unpaid'])) {
+      return _kind(text) == TransactionType.sale
+          ? tr('I can’t record a sale on credit. Use Sell on Home and choose eSewa: the customer gets an invoice to pay later.')
+          : tr('I can’t look up who owes you yet. Open Profile, then Who owes you.');
+    }
+    if (_has(text, ['dealer', 'supplier', 'wholesaler']) && _has(text, _payWords)) {
+      return tr('To pay a dealer, open Profile, then Bills from dealers, so their bill is marked paid.');
+    }
+    if (_has(text, ['invoice', 'bill to', 'make a bill', 'make bill'])) {
+      return tr('I can’t make invoices for a customer. Use Sell on Home, and choose eSewa to send them one.');
+    }
+    if (_has(text, ['vat', 'tax', 'loan', 'bank', 'transfer', 'withdraw', 'deposit', 'salary slip'])) {
+      return tr('I can’t help with taxes, loans or bank transfers. I only record sales, purchases and expenses, and answer questions about your stock and money.');
+    }
+    return null;
   }
 
   // ---- Recording ----
@@ -84,6 +163,10 @@ class AssistantBrain {
   }
 
   AssistantReply _record(TransactionType type, String text, String message, Product? picked) {
+    if (picked == null) {
+      final several = _several(type, text);
+      if (several != null) return several;
+    }
     final List<(Product, int)> matches = picked != null ? [(picked, text.length)] : _matches(text);
     final found = matches.length == 1 ? matches.first : null;
     final amount = _amount(text, found?.$2);
@@ -191,6 +274,154 @@ class AssistantBrain {
       amount: total.round(),
       paymentMethod: _method(text),
     ));
+  }
+
+  // ---- Several items in one sentence ----
+
+  /// Where one item ends and the next begins: "and", "ra", "ani", "pani", commas, "+".
+  static final _itemBreak = RegExp(r'\s*(?:,|;|&|\+|\band\b|\bra\b|\bani\b|\bpani\b|\balso\b|\bthen\b)\s*');
+
+  /// "sold 2 kg rice and 3 wai wai by esewa": each item checked on its own. Null when the
+  /// sentence is about one thing, so the one-item answers above handle it.
+  ItemsReply? _several(TransactionType type, String text) {
+    // A product whose own name has "and" in it ("bread and butter") is one item.
+    if (products.any((p) => p.name.toLowerCase().contains(' and ') && text.contains(p.name.toLowerCase()))) return null;
+    final parts = text.split(_itemBreak).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (parts.length < 2) return null;
+
+    // A part that names nothing ("by esewa", "for 500 in total") is not an item; its money is
+    // a total for everything.
+    final items = <String>[];
+    num? total;
+    for (final part in parts) {
+      if (_saidName(part).isEmpty) {
+        total ??= _money(part, null)?.$1;
+      } else {
+        items.add(part);
+      }
+    }
+    if (items.length < 2) return null;
+
+    // "for 500" only after the last item, and no other prices: a total for everything.
+    final priced = [for (final i in items) _money(i, null)];
+    if (total == null && priced.last != null && !priced.last!.$2 && priced.take(priced.length - 1).every((m) => m == null)) {
+      total = priced.last!.$1;
+      final last = items.removeLast();
+      items.add(last.replaceAll(RegExp(r'\s*(for|at|rs\.?|npr)?\s*\d+(?:\.\d+)?\s*(rs|rupees?|rupaiy?a+)?\s*(ma|ko)?\s*$'), '').trim());
+      priced[priced.length - 1] = null;
+    }
+
+    final method = _method(text);
+    // "spent 500 on transport and 200 on tea": money paid out, not stock bought.
+    // ("paid 15000 for rent and 500 for electricity" too, when no item is a product.)
+    final expenses = type == TransactionType.expense &&
+        !_has(text, _buyWords) &&
+        (_has(text, _payWords.where((w) => w != 'paid').toList()) || items.every((i) => _matches(i).isEmpty));
+    final checks = <ItemCheck>[];
+    final selling = <String, num>{};
+    for (var i = 0; i < items.length; i++) {
+      checks.add(_item(type, items[i], priced[i], method, selling, expenses: expenses));
+    }
+
+    String? note;
+    final drafts = [for (final c in checks) if (c.draft != null) c.draft!];
+    if (total != null && drafts.isNotEmpty && checks.every((c) => c.ok)) {
+      final sum = drafts.fold<int>(0, (a, d) => a + d.amount);
+      if (sum != total.round()) {
+        note = tr('You said {said} for everything, but the prices add up to {sum}. If a price was different, change it with Edit.',
+            {'said': Fmt.rs(total.round()), 'sum': Fmt.rs(sum)});
+      }
+    }
+    return ItemsReply(type, checks, note: note);
+  }
+
+  /// One item of a longer sentence. [selling] adds up what is being sold of each product so
+  /// far, so two mentions together can't go over the stock.
+  ItemCheck _item(TransactionType type, String part, (num, bool)? money, String method, Map<String, num> selling,
+      {bool expenses = false}) {
+    final said = _saidName(part);
+    if (_kind(part) != null && _kind(part) != type) {
+      return ItemCheck(part, problem: tr('Say sales and purchases separately.'));
+    }
+    final matches = expenses ? const <(Product, int)>[] : _matches(part);
+    if (matches.length > 1) {
+      return ItemCheck(part,
+          problem: tr('“{name}” could be {list}. Say which one.', {
+            'name': said,
+            'list': _list([for (final m in matches) m.$1.name]).replaceAll(tr(' and '), tr(' or ')),
+          }));
+    }
+    final found = matches.firstOrNull;
+
+    if (found == null) {
+      // Several expenses in one go: "spent 500 on transport and 200 on tea".
+      if (expenses) {
+        final what = _expenseWhat(part);
+        final amount = money?.$1 ?? num.tryParse(RegExp(r'\d+(?:\.\d+)?').firstMatch(part)?.group(0) ?? '');
+        if (amount == null) return ItemCheck(part, problem: tr('Say how much was spent on {what}.', {'what': what.isEmpty ? part : what}));
+        if (what.isEmpty) return ItemCheck(part, problem: tr('Say what the {amount} was for.', {'amount': Fmt.rs(amount.round())}));
+        return ItemCheck(part,
+            draft: TransactionDraft(
+              type: TransactionType.expense,
+              description: _sentence(what),
+              category: _expenseCategory(what),
+              amount: amount.round(),
+              paymentMethod: method,
+            ));
+      }
+      return ItemCheck(part, problem: tr('“{name}” is not in your inventory.', {'name': said}));
+    }
+
+    final p = found.$1;
+    final amount = _amount(part, found.$2);
+    if (type == TransactionType.sale) {
+      final quantity = amount == null ? 1 : _toUnit(amount, p.unit);
+      if (quantity == null) {
+        return ItemCheck(part, problem: tr('{name} is counted in {unit}.', {'name': p.name, 'unit': tr(p.unit)}));
+      }
+      final already = selling[p.id] ?? 0;
+      if (p.tracksStock && already + quantity > p.stock) {
+        return ItemCheck(part,
+            problem: p.stock - already <= 0
+                ? tr('No {name} left in stock.', {'name': p.name})
+                : tr('Only {stock} of {name} in stock.', {'stock': p.amountLabel(p.stock - already), 'name': p.name}));
+      }
+      selling[p.id] = already + quantity;
+      final each = _unitPrice(money, quantity) ?? p.price;
+      return ItemCheck(part,
+          draft: TransactionDraft(
+            type: TransactionType.sale,
+            description: '${p.amountLabel(quantity)} × ${p.name}',
+            category: 'Sale',
+            amount: (quantity * each).round(),
+            quantity: quantity,
+            unit: p.unit,
+            unitPrice: each,
+            paymentMethod: method,
+            productId: p.id,
+          ));
+    }
+
+    final quantity = amount == null ? null : _toUnit(amount, p.unit);
+    if (quantity == null) {
+      return ItemCheck(part, problem: tr('Say how much {name} you bought, in {unit}.', {'name': p.name, 'unit': tr(p.unit)}));
+    }
+    final each = _unitPrice(money, quantity) ?? p.costPrice;
+    if (each == null) {
+      return ItemCheck(part, problem: tr('Say what you paid for the {name}.', {'name': p.name}));
+    }
+    return ItemCheck(part,
+        draft: TransactionDraft(
+          type: TransactionType.expense,
+          description: '${p.amountLabel(quantity)} × ${p.name}',
+          category: 'Stock purchase',
+          amount: (quantity * each).round(),
+          quantity: quantity,
+          unit: p.unit,
+          unitPrice: each,
+          paymentMethod: method,
+          productId: p.id,
+        ));
   }
 
   // ---- Questions ----

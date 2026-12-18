@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:biz_able_mobile/app/app_state.dart';
+import 'package:biz_able_mobile/app/speech_input.dart';
+import 'package:biz_able_mobile/features/assistant/speech_bridge.dart';
 import 'package:biz_able_mobile/l10n/l10n.dart';
 import 'package:biz_able_mobile/app/biz_able_app.dart';
 import 'package:biz_able_mobile/app/biz_scaffold.dart';
@@ -29,6 +31,7 @@ void main() {
     WidgetTester tester,
     Size size, {
     bool onboarded = true,
+    SpeechInput? speechInput,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -37,6 +40,7 @@ void main() {
       repository: DemoBusinessRepository(now: now),
       onboarded: onboarded,
       clock: () => now,
+      speechInput: speechInput,
     );
     await tester.pumpWidget(BizAbleApp(appState: appState));
     await tester.pumpAndSettle();
@@ -144,6 +148,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(tr('The Nepali voice is ready')), findsOneWidget);
     handle.dispose();
+  });
+
+  testWidgets('Speaking several items: heard words shown, each item checked, all recorded', (tester) async {
+    final speech = SpeechInput(backend: _FakeSpeech('दुई वटा बटुवा र एउटा झोला बेचें'));
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    expect(speech.ready, isTrue);
+    appState.setLanguage(AppLanguage.nepali);
+    appState.selectTab(MainTab.assistant);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel(tr('Speak to the assistant')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Listening in {language}…', {'language': 'नेपाली'})), findsOneWidget);
+    await tester.tap(find.text(tr('Done')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    // The owner sees what they said; the assistant read the converted sentence.
+    expect(find.text('दुई वटा बटुवा र एउटा झोला बेचें'), findsOneWidget);
+    final record = find.text(tr('Record {count} items', {'count': '2'}));
+    await tester.ensureVisible(record);
+    await tester.tap(record);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('{count} records saved', {'count': '2'}).toUpperCase()), findsOneWidget);
+    appState.setLanguage(AppLanguage.english);
   });
 
   testWidgets('Swiping changes the page and the bar follows', (tester) async {
@@ -553,6 +584,60 @@ void main() {
       expect(d.category, 'Transport');
     });
 
+    ItemsReply items(String message) => brain.respond(message) as ItemsReply;
+
+    test('several items in one sentence are each checked', () {
+      final r = items('sold 2 coin purses and 1 dhaka tote by esewa');
+      expect(r.drafts.map((d) => d.productId), ['coin-purse', 'dhaka-tote']);
+      expect(r.drafts.map((d) => d.amount), [1100, 800]);
+      expect(r.drafts.every((d) => d.paymentMethod == 'eSewa'), isTrue);
+      expect(r.problems, isEmpty);
+    });
+
+    test('items that can\'t be sold are listed with the reason, the rest kept', () {
+      final r = items('sold 2 coin purses, 5 dhaka totes and 1 soap');
+      expect(r.drafts.single.productId, 'coin-purse');
+      expect(r.problems.map((p) => p.problem), [
+        'Only 3 of Dhaka tote bag in stock.',
+        '“soap” is not in your inventory.',
+      ]);
+      // Two mentions of one product together can't go over its stock.
+      expect(items('sold 2 dhaka totes and 2 dhaka totes').problems.single.problem, contains('Only 1'));
+      expect(items('sold 2 coin purses and bought 3 journals').problems.single.problem, contains('separately'));
+    });
+
+    test('a total said for several items is checked against their prices', () {
+      final r = items('sold 1 coin purse and 1 dhaka tote for 500');
+      expect(r.drafts.map((d) => d.amount), [550, 800]);
+      expect(r.note, contains('add up to'));
+      expect(items('sold 1 coin purse for 500 and 1 dhaka tote for 800').drafts.map((d) => d.amount), [500, 800]);
+    });
+
+    test('several expenses and purchases in one sentence', () {
+      expect(items('spent 500 on transport and 200 on tea').drafts.map((d) => (d.category, d.amount)),
+          [('Transport', 500), ('Other expenses', 200)]);
+      final bought = items('bought 10 lokta journals for 4000 and 5 coin purses for 1500').drafts;
+      expect(bought.map((d) => (d.productId, d.unitPrice)), [('lokta-journal', 400), ('coin-purse', 300)]);
+    });
+
+    test('spoken Nepali with several items, through the speech bridge', () {
+      final r = items(toBizAbleCommand('दुई वटा बटुवा र एउटा झोला इसेवाबाट बेचें'));
+      expect(r.drafts.map((d) => (d.productId, d.quantity, d.paymentMethod)),
+          [('coin-purse', 2, 'eSewa'), ('dhaka-tote', 1, 'eSewa')]);
+      final paid = items(toBizAbleCommand('भाडा पन्ध्र हजार र बिजुली पाँच सय तिरें')).drafts;
+      expect(paid.map((d) => (d.category, d.amount)), [('Rent', 15000), ('Bills', 500)]);
+    });
+
+    test('says what it can\'t do instead of guessing', () {
+      expect(text("delete yesterday's sale"), contains('can’t delete'));
+      expect(text('change the price of coin purse to 600'), contains('can’t change'));
+      expect(text('send a reminder to Hari'), contains('can’t send'));
+      expect(text('sold 2 coin purses on credit'), contains('on credit'));
+      expect(text('what is the weather'), startsWith('I can’t help with that.'));
+      // A question about sales is answered, not recorded as a sale.
+      expect(text('how much did I sell today'), startsWith('Today you sold'));
+    });
+
     test('answers stock questions', () {
       expect(
         text('how many lokta journals do I have'),
@@ -562,4 +647,35 @@ void main() {
       expect(text('what is running low'), contains('Dhaka tote bag'));
     });
   });
+}
+
+/// Speech to text without a phone: set up at once, and "hears" [words].
+class _FakeSpeech implements SpeechBackend {
+  _FakeSpeech(this.words);
+  final String words;
+  bool _installed = false;
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<bool> installed() async => _installed;
+
+  @override
+  Future<void> install(void Function(double progress) progress) async {
+    progress(1);
+    _installed = true;
+  }
+
+  @override
+  Future<bool> startRecording() async => true;
+
+  @override
+  Future<String?> stopRecording() async => 'fake.wav';
+
+  @override
+  Future<void> cancelRecording() async {}
+
+  @override
+  Future<String> recognize(String path, String language) async => words;
 }

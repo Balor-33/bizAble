@@ -61,6 +61,8 @@ class _MainShellState extends State<MainShell> {
     _shown = appState.tab;
     _pages.addListener(_follow);
     appState.addListener(_tabChanged);
+    // An updated app with new speech models, or setup that was cut short: finish it.
+    appState.speechInput.prepare();
   }
 
   @override

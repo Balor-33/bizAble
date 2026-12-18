@@ -14,6 +14,7 @@ import '../domain/product.dart';
 import '../domain/transaction_draft.dart';
 import 'phone_settings.dart';
 import 'speech.dart';
+import 'speech_input.dart';
 import '../l10n/l10n.dart';
 
 enum AppLanguage {
@@ -56,11 +57,13 @@ class AppState extends ChangeNotifier {
     BusinessRepository? repository,
     this.backend,
     SpeechController? speech,
+    SpeechInput? speechInput,
     this._onboarded = false,
     DateTime Function()? clock,
   }) : assert(repository != null || backend != null),
        repository = repository ?? backend!.repository,
        speech = speech ?? SpeechController(),
+       speechInput = speechInput ?? SpeechInput(),
        _clock = clock ?? DateTime.now,
        _status = backend == null ? AppStatus.ready : AppStatus.starting {
     backend?.api.onSignedOut = _signedOutByServer;
@@ -71,6 +74,9 @@ class AppState extends ChangeNotifier {
   final BusinessRepository repository;
   final Backend? backend;
   final SpeechController speech;
+
+  /// Speech to text for the Assistant's mic, on the phone (see SpeechInput).
+  final SpeechInput speechInput;
   final DateTime Function() _clock;
 
   bool _onboarded;

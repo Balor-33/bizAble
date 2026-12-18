@@ -8,6 +8,8 @@ import '../../app/app_state.dart';
 import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
+import '../../app/phone_settings.dart';
+import '../../app/speech_input.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
 import '../../domain/product.dart';
@@ -53,6 +55,24 @@ class _DraftTurn extends _Turn {
   bool waiting = false;
 }
 
+/// Several items said in one sentence, each checked. Only the ones that are fine are saved.
+class _ItemsTurn extends _Turn {
+  _ItemsTurn(this.reply) : drafts = reply.drafts;
+  final ItemsReply reply;
+
+  /// The items that can be recorded, as the owner may have edited them.
+  final List<TransactionDraft> drafts;
+  _DraftStatus status = _DraftStatus.pending;
+
+  /// Some were kept on the phone without a connection, to be sent later.
+  bool waiting = false;
+
+  int get total => drafts.fold(0, (sum, d) => sum + d.amount);
+}
+
+/// The mic: idle, listening to the owner, or working out what they said.
+enum _Voice { idle, listening, working }
+
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key, required this.appState});
 
@@ -66,9 +86,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final _turns = <_Turn>[];
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  /// The "voice input is coming" panel, where the phone can't do speech to text (web).
   bool _listening = false;
   bool _processing = false;
   Timer? _timer;
+
+  _Voice _voice = _Voice.idle;
+  int _seconds = 0;
+  Timer? _tick;
 
   AppState get app => widget.appState;
 
@@ -83,6 +108,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       if (turn is _ReplyTurn) return turn.text;
       if (turn is _ChoiceTurn) return turn.speech;
       if (turn is _DraftTurn) return _draftSpeech(turn);
+      if (turn is _ItemsTurn) return _itemsSpeech(turn);
     }
     return _greeting;
   }
@@ -90,6 +116,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tick?.cancel();
+    if (_voice == _Voice.listening) app.speechInput.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -135,14 +163,16 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return false;
   }
 
-  void _send(String text) {
+  /// Answers [text]. [shown] is what goes in the owner's bubble when it differs: for
+  /// speech, the words as they were said, while the assistant reads [text].
+  void _send(String text, {String? shown}) {
     final message = text.trim();
     if (message.isEmpty || _processing) return;
     _input.clear();
     setState(() {
       _listening = false;
       _processing = true;
-      _turns.add(_UserTurn(message));
+      _turns.add(_UserTurn(shown?.trim() ?? message));
     });
     _scrollToEnd();
     _timer?.cancel();
@@ -167,6 +197,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     ).respond(message, product: product);
     return switch (reply) {
       DraftReply(:final draft) => _DraftTurn(draft),
+      ItemsReply() => _ItemsTurn(reply),
       TextReply(:final text) => _ReplyTurn(text),
       ChoiceReply() => _ChoiceTurn(reply),
     };
@@ -176,8 +207,175 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _ReplyTurn(:final text) => text,
     _ChoiceTurn() => turn.speech,
     _DraftTurn() => _draftSpeech(turn),
+    _ItemsTurn() => _itemsSpeech(turn),
     _UserTurn(:final text) => text,
   };
+
+  /// An answer from the assistant that isn't about the message (the mic, mostly).
+  void _say(String text) {
+    setState(() => _turns.add(_ReplyTurn(text)));
+    if (app.voice) app.speak(text);
+    _scrollToEnd();
+  }
+
+  // ---- Speaking to the assistant ----
+
+  Future<void> _onMic() async {
+    final input = app.speechInput;
+    if (!input.available) {
+      // No speech models here (the web demo): show what voice input does.
+      setState(() => _listening = true);
+      return;
+    }
+    if (!input.ready) {
+      if (input.setup == SpeechSetup.failed) {
+        _say(tr('Voice input could not be set up on this phone. Trying again now; you can type meanwhile.'));
+      } else {
+        _say(tr('Voice input is still being set up on this phone ({percent}%). Try again in a moment, or type.',
+            {'percent': '${(input.progress * 100).floor()}'}));
+      }
+      input.prepare();
+      return;
+    }
+    app.speech.stop();
+    // A screen reader speaks first, then the phone listens, so its voice isn't recorded.
+    if (MediaQuery.accessibleNavigationOf(context)) {
+      await announceToScreenReader(
+        tr('Listening in {language}. Speak, then double-tap Done.', {'language': app.language.label}),
+        language: app.language.code,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 2800));
+      if (!mounted) return;
+    }
+    final started = await input.start();
+    if (!mounted) return;
+    if (!started) {
+      _say(tr('BizAble needs the microphone to hear you. Allow it in your phone’s settings, or type instead.'));
+      return;
+    }
+    setState(() {
+      _voice = _Voice.listening;
+      _seconds = 0;
+    });
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _seconds++);
+      if (_seconds >= 30) _finishVoice();
+    });
+  }
+
+  Future<void> _finishVoice() async {
+    if (_voice != _Voice.listening) return;
+    _tick?.cancel();
+    setState(() => _voice = _Voice.working);
+    Heard? heard;
+    String? failed;
+    try {
+      heard = await app.speechInput.finish(app.language.code);
+    } catch (e) {
+      failed = '$e';
+    }
+    if (!mounted) return;
+    setState(() => _voice = _Voice.idle);
+    if (failed != null) {
+      _say(tr('Voice input stopped working on this phone. Please type instead.'));
+    } else if (heard == null || heard.isEmpty) {
+      _say(tr('I didn’t catch that. Try again a little closer to the phone, or type it.'));
+    } else {
+      _send(heard.command, shown: heard.said);
+    }
+  }
+
+  Future<void> _cancelVoice() async {
+    _tick?.cancel();
+    setState(() => _voice = _Voice.idle);
+    await app.speechInput.cancel();
+  }
+
+  // ---- Several items ----
+
+  String _itemsSpeech(_ItemsTurn turn) {
+    if (turn.status == _DraftStatus.confirmed) {
+      return tr('{count} records saved.', {'count': '${turn.drafts.length}'});
+    }
+    final parts = <String>[
+      if (turn.drafts.isNotEmpty)
+        tr('Please check these {count} items: {list}. Total {total} rupees.', {
+          'count': '${turn.drafts.length}',
+          'list': turn.drafts.map((d) => '${d.description}, ${Fmt.grouped(d.amount)}').join('; '),
+          'total': Fmt.grouped(turn.total),
+        }),
+      for (final problem in turn.reply.problems) tr('Not added: {what}', {'what': problem.problem!}),
+      if (turn.reply.note != null) turn.reply.note!,
+    ];
+    return parts.join(' ');
+  }
+
+  /// Saves every item that is fine. A cash sale of products becomes one receipt with a
+  /// line for each, like the Sell screen; anything else is saved record by record.
+  Future<void> _confirmItems(_ItemsTurn turn) async {
+    final drafts = turn.drafts;
+    final receipt = turn.reply.type == TransactionType.sale && drafts.every(_asReceipt);
+    if (receipt) {
+      final made = await attempt(
+        context,
+        () => app.backend!.invoices.createInvoice(
+          cashSale: true,
+          lines: [
+            for (final d in drafts)
+              InvoiceLineDraft(
+                productId: d.productId,
+                description: d.description,
+                quantity: d.quantity! == d.quantity!.roundToDouble() ? '${d.quantity!.round()}' : '${d.quantity}',
+                unit: d.unit ?? 'pcs',
+                ratePaisa: d.unitPrice! * 100,
+              ),
+          ],
+        ),
+      );
+      if (made == null || !mounted) return;
+      app.refresh();
+      setState(() => turn.status = _DraftStatus.confirmed);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Sale saved. Receipt {number} made.', {'number': made.title})), persist: false),
+      );
+    } else {
+      var waiting = false;
+      for (var i = 0; i < drafts.length; i++) {
+        final saved = await attempt(context, () => app.recordDraft(drafts[i]));
+        if (saved == null || !mounted) {
+          // Stop at the first that failed; what was saved stays saved, and the rest can be said again.
+          if (mounted && i > 0) {
+            setState(() => drafts.removeRange(0, i));
+            _say(tr('{count} of the items were saved. The rest were not; try them again.', {'count': '$i'}));
+          }
+          return;
+        }
+        waiting |= saved.isPending;
+      }
+      setState(() {
+        turn.status = _DraftStatus.confirmed;
+        turn.waiting = waiting;
+      });
+      final text = waiting
+          ? tr('{count} records saved on this phone. They will be sent when you are back online.', {'count': '${drafts.length}'})
+          : tr('{count} records saved.', {'count': '${drafts.length}'});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+      if (app.voice) app.speak(text);
+    }
+    _scrollToEnd();
+  }
+
+  Future<void> _editItem(_ItemsTurn turn, int index) async {
+    final edited = await showTransactionForm(
+      context,
+      appState: app,
+      initial: turn.drafts[index],
+      title: tr('Edit this record'),
+      submitLabel: tr('Update preview'),
+    );
+    if (edited != null && mounted) setState(() => turn.drafts[index] = edited);
+  }
 
   /// The owner picked a product: answer their message again with it.
   void _pick(_ChoiceTurn turn, Product product) {
@@ -371,6 +569,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           onReadAloud: () => app.speak(turn.speech),
                           onPick: (product) => _pick(turn, product),
                         ),
+                        _ItemsTurn() => _ItemsCard(
+                          turn: turn,
+                          voice: app.voice,
+                          onReadAloud: () => app.speak(_itemsSpeech(turn)),
+                          onConfirm: () => _confirmItems(turn),
+                          onEdit: (i) => _editItem(turn, i),
+                          onCancel: () => setState(() => turn.status = _DraftStatus.cancelled),
+                        ),
                         _DraftTurn() => _DraftCard(
                           turn: turn,
                           simple: app.simple,
@@ -393,8 +599,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ),
         _Composer(
           listening: _listening,
+          voice: _voice,
+          seconds: _seconds,
+          realVoice: app.speechInput.available,
+          language: app.language.label,
+          onDone: _finishVoice,
+          onStop: _cancelVoice,
           controller: _input,
-          onMic: () => setState(() => _listening = true),
+          onMic: _onMic,
           onCancelVoice: () => setState(() => _listening = false),
           sample: AssistantBrain.sampleFor(app.products),
           onUseSample: () => _send(AssistantBrain.sampleFor(app.products)),
@@ -938,6 +1150,12 @@ class _BubbleBox extends StatelessWidget {
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.listening,
+    required this.voice,
+    required this.seconds,
+    required this.realVoice,
+    required this.language,
+    required this.onDone,
+    required this.onStop,
     required this.controller,
     required this.onMic,
     required this.onCancelVoice,
@@ -947,6 +1165,14 @@ class _Composer extends StatelessWidget {
   });
 
   final bool listening;
+  final _Voice voice;
+  final int seconds;
+
+  /// The phone turns speech into text itself; otherwise the mic shows a demo.
+  final bool realVoice;
+  final String language;
+  final VoidCallback onDone;
+  final VoidCallback onStop;
   final TextEditingController controller;
   final VoidCallback onMic;
   final VoidCallback onCancelVoice;
@@ -971,7 +1197,15 @@ class _Composer extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (listening)
+            if (voice != _Voice.idle)
+              _ListeningPanel(
+                working: voice == _Voice.working,
+                seconds: seconds,
+                language: language,
+                onDone: onDone,
+                onCancel: onStop,
+              )
+            else if (listening)
               _VoicePanel(
                 onCancel: onCancelVoice,
                 onUseSample: onUseSample,
@@ -984,7 +1218,7 @@ class _Composer extends StatelessWidget {
                   children: [
                     Semantics(
                       button: true,
-                      label: tr('Open voice input demo'),
+                      label: realVoice ? tr('Speak to the assistant') : tr('Open voice input demo'),
                       onTap: onMic,
                       excludeSemantics: true,
                       child: Material(
@@ -1056,6 +1290,268 @@ class _Composer extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Listening to the owner (the phone records), then working out what they said.
+class _ListeningPanel extends StatelessWidget {
+  const _ListeningPanel({
+    required this.working,
+    required this.seconds,
+    required this.language,
+    required this.onDone,
+    required this.onCancel,
+  });
+
+  final bool working;
+  final int seconds;
+  final String language;
+  final VoidCallback onDone;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 62),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: working ? p.teal : p.error,
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: working ? p.tealLight : p.errorLight, spreadRadius: 7)],
+                  ),
+                  child: Center(
+                    child: working && !still
+                        ? const SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                          )
+                        : const BizIcon(BizIcons.mic, color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Semantics(
+                  // Only the change to "working" is read out; the seconds are not.
+                  liveRegion: working,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        working ? tr('Working out what you said…') : tr('Listening in {language}…', {'language': language}),
+                        style: TextStyle(fontWeight: BizType.bold, color: p.text),
+                      ),
+                      if (!working)
+                        ExcludeSemantics(
+                          child: Text(
+                            tr('Say what you sold or bought, then tap Done. {seconds} s', {'seconds': '$seconds'}),
+                            style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!working)
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: BizButton(
+                    label: tr('Cancel'),
+                    icon: BizIcons.close,
+                    style: BizButtonStyle.secondary,
+                    expand: true,
+                    onPressed: onCancel,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
+                  child: BizButton(
+                    label: tr('Done'),
+                    icon: BizIcons.check,
+                    expand: true,
+                    onPressed: onDone,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Several items from one sentence: each one checked, the ones that can't be recorded
+/// saying why, and one button that records the rest.
+class _ItemsCard extends StatelessWidget {
+  const _ItemsCard({
+    required this.turn,
+    required this.voice,
+    required this.onReadAloud,
+    required this.onConfirm,
+    required this.onEdit,
+    required this.onCancel,
+  });
+
+  final _ItemsTurn turn;
+  final bool voice;
+  final VoidCallback onReadAloud;
+  final VoidCallback onConfirm;
+  final void Function(int index) onEdit;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final reply = turn.reply;
+    if (turn.status == _DraftStatus.cancelled) {
+      return _AssistantBubble(text: tr('Okay, I didn’t save that. Tell me again whenever you’re ready.'));
+    }
+    final done = turn.status == _DraftStatus.confirmed;
+    final sale = reply.type == TransactionType.sale;
+    final count = turn.drafts.length;
+    final problems = reply.problems;
+    final intro = count == 0
+        ? tr('I couldn’t record any of these. Fix them and say it again:')
+        : problems.isEmpty
+        ? tr('Please check these {count} items.', {'count': '$count'})
+        : tr('I can record {count} of these. The others need fixing first.', {'count': '$count'});
+    TextStyle label = TextStyle(color: p.text, fontSize: BizType.readable, fontWeight: BizType.bold);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AssistantAvatar(),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _BubbleBox(text: intro),
+                if (voice)
+                  BizTextButton(label: tr('Read these items aloud'), icon: BizIcons.speaker, onPressed: onReadAloud),
+                const SizedBox(height: 8),
+                BizCard(
+                  borderColor: done ? const Color(0xFF9CC9AD) : p.border,
+                  padding: const EdgeInsets.all(14),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          (done
+                                  ? tr('{count} records saved', {'count': '$count'})
+                                  : sale
+                                  ? tr('Sale of {count} items', {'count': '$count'})
+                                  : tr('{count} purchases and expenses', {'count': '$count'}))
+                              .toUpperCase(),
+                          style: TextStyle(color: p.teal, fontWeight: BizType.heavy, fontSize: BizType.readable, letterSpacing: 0.7),
+                        ),
+                        if (done && turn.waiting)
+                          Text(tr('Saved on this phone · sent when online'), style: TextStyle(color: p.muted, fontSize: BizType.readable)),
+                        const SizedBox(height: 8),
+                        for (var i = 0; i < turn.drafts.length; i++) ...[
+                          Divider(height: 1, color: p.border),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                BizIcon(BizIcons.check, color: p.success, size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(turn.drafts[i].description, style: label)),
+                                Text(Fmt.rs(turn.drafts[i].amount), style: label),
+                                if (!done)
+                                  BizIconButton(
+                                    icon: BizIcons.edit,
+                                    label: tr('Edit {what}', {'what': turn.drafts[i].description}),
+                                    onPressed: () => onEdit(i),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        for (final problem in problems) ...[
+                          Divider(height: 1, color: p.border),
+                          Semantics(
+                            container: true,
+                            label: tr('Not added: {what}', {'what': problem.problem!}),
+                            excludeSemantics: true,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  BizIcon(BizIcons.close, color: p.error, size: 20),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(problem.problem!, style: TextStyle(color: p.error, fontSize: BizType.readable, height: 1.4)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (count > 0) ...[
+                          Divider(height: 1, color: p.border),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+                            child: Row(
+                              children: [
+                                Text(tr('Total'), style: TextStyle(color: p.muted, fontSize: 15)),
+                                const Spacer(),
+                                Text(
+                                  Fmt.rs(turn.total),
+                                  style: TextStyle(color: p.teal, fontWeight: BizType.bold, fontSize: 18),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            tr('Paid by {method}', {'method': tr(turn.drafts.first.paymentMethod ?? 'Cash')}),
+                            style: TextStyle(color: p.muted, fontSize: BizType.readable),
+                          ),
+                        ],
+                        if (reply.note != null) ...[
+                          const SizedBox(height: 8),
+                          Text(reply.note!, style: TextStyle(color: p.yellowText, fontSize: BizType.readable, height: 1.4)),
+                        ],
+                        if (!done && count > 0) ...[
+                          const SizedBox(height: 12),
+                          BizButton(
+                            label: count == 1 ? tr('Record 1 item') : tr('Record {count} items', {'count': '$count'}),
+                            icon: BizIcons.check,
+                            expand: true,
+                            onPressed: onConfirm,
+                          ),
+                          const SizedBox(height: 8),
+                          BizButton(label: tr('Cancel'), style: BizButtonStyle.danger, expand: true, onPressed: onCancel),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

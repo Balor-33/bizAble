@@ -14,14 +14,19 @@ import android.text.style.LocaleSpan
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.bizable.app.speech.IndicConformerEngine
+import com.bizable.app.speech.SpeechModels
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Hosts the Flutter UI, the "bizable/speech" channel used by the Voice Assisted
  * preset (see lib/app/speech.dart) and "bizable/accessibility", which reads the
  * phone's accessibility settings for the first-run setup, says announcements through
  * TalkBack in the app's language and checks the phone has a Nepali voice
- * (lib/app/phone_settings.dart).
+ * (lib/app/phone_settings.dart), and "bizable/speech_input", the on-phone speech to text
+ * (lib/app/speech_input.dart): it sets the models up during onboarding and runs the Nepali
+ * model. Nothing the person says leaves the phone.
  */
 class MainActivity : FlutterActivity() {
     private var tts: TextToSpeech? = null
@@ -29,6 +34,9 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     /** Work waiting for the speech engine to start. */
     private val whenReady = mutableListOf<(TextToSpeech?) -> Unit>()
+    /** Model copying and Nepali recognition, one at a time, off the main thread. */
+    private val speechWork = Executors.newSingleThreadExecutor()
+    private var nepali: IndicConformerEngine? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -47,6 +55,36 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val input = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bizable/speech_input")
+        input.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "status" -> result.success(
+                    mapOf("installed" to SpeechModels.installed(applicationContext)) + SpeechModels.paths(applicationContext)
+                )
+                "install" -> inBackground(result) {
+                    SpeechModels.install(applicationContext) { done, total ->
+                        runOnUiThread { input.invokeMethod("installProgress", mapOf("done" to done, "total" to total)) }
+                    }
+                    SpeechModels.paths(applicationContext)
+                }
+                "loadNepali" -> inBackground(result) {
+                    nepali ?: IndicConformerEngine.create(applicationContext).also { nepali = it }
+                    true
+                }
+                "recognizeNepali" -> {
+                    val wav = call.argument<String>("wavPath")
+                    if (wav.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "A WAV file path is required.", null)
+                    } else {
+                        inBackground(result) {
+                            val engine = nepali ?: IndicConformerEngine.create(applicationContext).also { nepali = it }
+                            engine.transcribe(wav)["text"] as String
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         speech.setMethodCallHandler { call, result ->
             when (call.method) {
                 "speak" -> {
@@ -99,6 +137,19 @@ class MainActivity : FlutterActivity() {
         }
         engine.setSpeechRate(rate)
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bizable")
+    }
+
+    private fun <T> inBackground(result: MethodChannel.Result, work: () -> T) {
+        speechWork.execute {
+            try {
+                val value = work()
+                runOnUiThread { result.success(value) }
+            } catch (e: LinkageError) {
+                runOnUiThread { result.error("NATIVE_LINK_ERROR", e.message ?: e.javaClass.simpleName, null) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("SPEECH_ERROR", e.message ?: e.javaClass.simpleName, null) }
+            }
+        }
     }
 
     /** Runs [work] once the speech engine has started (null if it failed to). */
@@ -200,6 +251,11 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        speechWork.execute {
+            nepali?.close()
+            nepali = null
+        }
+        speechWork.shutdown()
         tts?.shutdown()
         tts = null
         super.onDestroy()

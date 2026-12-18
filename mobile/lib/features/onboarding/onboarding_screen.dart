@@ -7,6 +7,7 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/phone_settings.dart';
 import '../../ui/nepali_voice_note.dart';
+import '../../ui/speech_setup_note.dart';
 import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
@@ -41,6 +42,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void initState() {
     super.initState();
     if (_step == 0) _matchPhone();
+    // The speech models are copied out of the app now, while setup goes on.
+    app.speechInput.prepare();
   }
 
   /// Starts the way the phone is already set up (TalkBack, high contrast text, no
@@ -205,6 +208,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         _ when app.connected => _signInStep(context),
                         _ => _readyStep(context),
                       },
+                      SpeechSetupNote(input: app.speechInput),
                     ],
                   ),
                   Column(
