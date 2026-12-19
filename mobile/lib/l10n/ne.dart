@@ -1897,11 +1897,11 @@ const ne = <String, String>{
   'I didn’t get which one. Tap it above.':
       'कुन हो बुझिनँ। माथि त्यसमा ट्याप गर्नुहोस्।',
   'Say yes to save, or no.':
-      'सेभ गर्न “हो” भन्नुहोस्, नत्र “होइन”।',
+      'सेभ गर्न “हुन्छ” भन्नुहोस्, नत्र “होइन”।',
   'Okay, not saved. You can edit it or cancel it above.':
       'ठीक छ, सेभ गरिएन। माथि सच्याउन वा रद्द गर्न सक्नुहुन्छ।',
   'I didn’t hear yes or no. Tap Confirm above to save it.':
-      '“हो” वा “होइन” सुनिनँ। सेभ गर्न माथि पक्का गर्नुहोस् थिच्नुहोस्।',
+      '“हुन्छ” वा “होइन” सुनिनँ। सेभ गर्न माथि पक्का गर्नुहोस् थिच्नुहोस्।',
   'What did you sell? Say each item and how many.':
       'के बेच्नुभयो? हरेक सामान र कति वटा भन्नुहोस्।',
   'Is it paid in cash, or by eSewa?':
@@ -1925,7 +1925,7 @@ const ne = <String, String>{
   'I need the 10-digit mobile number, starting with 98 or 97.':
       '९८ वा ९७ बाट सुरु हुने १० अङ्कको मोबाइल नम्बर चाहिन्छ।',
   'Say yes to save, or no to change it on screen.':
-      'सेभ गर्न “हो” भन्नुहोस्, स्क्रिनमा बदल्न “होइन”।',
+      'सेभ गर्न “हुन्छ” भन्नुहोस्, स्क्रिनमा बदल्न “होइन”।',
   'Something needs fixing first. It is marked on screen.':
       'पहिले केही मिलाउनुपर्छ। स्क्रिनमा देखाइएको छ।',
   'Okay. Change it on screen, then tap the button below to save.':
@@ -1937,7 +1937,7 @@ const ne = <String, String>{
   'Fill by voice':
       'बोलेर भर्नुहोस्',
   'Say what you sold. BizAble asks for anything missing, reads it back, and saves when you say yes.':
-      'के बेच्नुभयो भन्नुहोस्। नपुगेको कुरा BizAble ले सोध्छ, पढेर सुनाउँछ, र “हो” भनेपछि सेभ गर्छ।',
+      'के बेच्नुभयो भन्नुहोस्। नपुगेको कुरा BizAble ले सोध्छ, पढेर सुनाउँछ, र “हुन्छ” भनेपछि सेभ गर्छ।',
   'Say what you sold, from your inventory.':
       'सामानमा भएको के बेच्नुभयो भन्नुहोस्।',
   'Voice':
@@ -2001,7 +2001,7 @@ const ne = <String, String>{
   'What should I change? Say the item and the new quantity or rate, the discount, or the payment.':
       'के बदल्ने? सामान र नयाँ सङ्ख्या वा दर, छुट, वा भुक्तानी भन्नुहोस्।',
   'Say yes to save, or say what to change.':
-      'सेभ गर्न हो भन्नुहोस्, वा के बदल्ने भन्नुहोस्।',
+      'सेभ गर्न “हुन्छ” भन्नुहोस्, वा के बदल्ने भन्नुहोस्।',
   'Okay. Check it on screen, then tap the button below to save.':
       'हुन्छ। स्क्रिनमा जाँच्नुहोस्, अनि सेभ गर्न तलको बटन थिच्नुहोस्।',
   'I didn’t get that.':
@@ -2125,7 +2125,7 @@ const ne = <String, String>{
   'Add your products in Inventory first. A purchase adds to their stock.':
       'पहिले सामानमा आफ्ना सामान थप्नुहोस्। खरिदले तिनको स्टक बढाउँछ।',
   'Say what you bought and what it cost. BizAble asks for anything missing, reads it back, and saves when you say yes.':
-      'के किन्नुभयो र कतिमा पर्‍यो भन्नुहोस्। BizAble ले नपुगेको सोध्छ, पढेर सुनाउँछ, अनि “हो” भनेपछि राख्छ।',
+      'के किन्नुभयो र कतिमा पर्‍यो भन्नुहोस्। BizAble ले नपुगेको सोध्छ, पढेर सुनाउँछ, अनि “हुन्छ” भनेपछि राख्छ।',
   'Save purchase':
       'खरिद राख्नुहोस्',
   'Cost each (रु)':
@@ -2211,7 +2211,7 @@ const ne = <String, String>{
   '{name} owes only {amount}.':
       '{name}ले {amount} मात्र तिर्न बाँकी छ।',
   'Say yes to record it, or say the amount.':
-      'लेख्न “हो” भन्नुहोस्, वा रकम भन्नुहोस्।',
+      'लेख्न “हुन्छ” भन्नुहोस्, वा रकम भन्नुहोस्।',
   '{amount} received from {name} in {method}. They still owe {left}.':
       '{name}बाट {method}मा {amount} पाइयो। अझै {left} तिर्न बाँकी छ।',
   '{amount} received from {name} in {method}. They have paid everything they owed.':
@@ -2240,7 +2240,7 @@ const ne = <String, String>{
   'Okay, stopped. What is filled in stays on screen.':
       'ठिक छ, रोकियो। भरिएको कुरा स्क्रिनमै रहन्छ।',
   'Now: {value}. Say a new one, or yes to keep it.':
-      'अहिले: {value}। नयाँ भन्नुहोस्, वा यही राख्न “हो” भन्नुहोस्।',
+      'अहिले: {value}। नयाँ भन्नुहोस्, वा यही राख्न “हुन्छ” भन्नुहोस्।',
   'Or say skip.':
       'वा “पर्दैन” भन्नुहोस्।',
   'Going back.':
@@ -2270,11 +2270,11 @@ const ne = <String, String>{
   'Please say one of: {choices}.':
       'कृपया यीमध्ये एउटा भन्नुहोस्: {choices}।',
   'Please say yes or no.':
-      'कृपया “हो” वा “होइन” भन्नुहोस्।',
+      'कृपया “हुन्छ” वा “होइन” भन्नुहोस्।',
   'What should I change? Say its name, like quantity, price or payment.':
       'के बदल्ने? त्यसको नाम भन्नुहोस्, जस्तै संख्या, दर वा भुक्तानी।',
-  'BizAble asks for each field in turn. Answer each one; say skip to leave one empty. It reads the form back and saves when you say yes.':
-      'BizAble ले एक-एक गरी हरेक कुरा सोध्छ। हरेकको जवाफ दिनुहोस्; खाली छोड्न “पर्दैन” भन्नुहोस्। अन्तमा पढेर सुनाउँछ, र “हो” भनेपछि सेभ गर्छ।',
+  'BizAble asks for each field in turn. Answer each one; say skip to leave one empty, or cancel to stop. It reads the form back and saves when you say yes.':
+      'BizAble ले एक-एक गरी हरेक कुरा सोध्छ। हरेकको जवाफ दिनुहोस्; खाली छोड्न “पर्दैन”, रोक्न “खारेज गर्नुहोस्” भन्नुहोस्। अन्तमा पढेर सुनाउँछ, र “हुन्छ” भनेपछि सेभ गर्छ।',
   'What is your business called?':
       'तपाईंको व्यवसायको नाम के हो?',
   'What is your name?':
@@ -2394,7 +2394,7 @@ const ne = <String, String>{
   'Pay now':
       'अहिले तिर्ने',
   'Pay {amount} now with eSewa? Say yes, or no to pay later.':
-      '{amount} अहिले इसेवाबाट तिर्ने? “हो” भन्नुहोस्, वा पछि तिर्न “होइन” भन्नुहोस्।',
+      '{amount} अहिले इसेवाबाट तिर्ने? “हुन्छ” भन्नुहोस्, वा पछि तिर्न “होइन” भन्नुहोस्।',
   'Pay now with eSewa':
       'अहिले इसेवाबाट तिर्ने',
   'Pay later':
@@ -2402,7 +2402,7 @@ const ne = <String, String>{
   'Why are you rejecting this bill? The dealer is told.':
       'यो बिल किन अस्वीकार गर्दै हुनुहुन्छ? डिलरलाई भनिन्छ।',
   'BizAble asks where each item goes and whether to pay now, reads it back, and accepts when you say yes.':
-      'BizAble ले हरेक सामान कहाँ जान्छ र अहिले तिर्ने कि भनेर सोध्छ, पढेर सुनाउँछ, र “हो” भनेपछि स्वीकार गर्छ।',
+      'BizAble ले हरेक सामान कहाँ जान्छ र अहिले तिर्ने कि भनेर सोध्छ, पढेर सुनाउँछ, र “हुन्छ” भनेपछि स्वीकार गर्छ।',
   'What would you like to know about your business?':
       'आफ्नो व्यवसायबारे के जान्न चाहनुहुन्छ?',
   'Ask by voice':
@@ -2419,4 +2419,8 @@ const ne = <String, String>{
       'केही गडबड भएकाले बोलेर भर्ने काम रोकियो। भरिएको कुरा स्क्रिनमै छ।',
   'BizAble couldn’t open your account. Try again.':
       'BizAble ले तपाईंको खाता खोल्न सकेन। फेरि प्रयास गर्नुहोस्।',
+  'To stop at any time, say cancel.':
+      'जुनसुकै बेला रोक्न “खारेज गर्नुहोस्” भन्नुहोस्।',
+  'Okay, cancelled. Nothing was saved; what is filled in stays on screen.':
+      'ठिक छ, खारेज गरियो। केही सेभ भएन; भरिएको कुरा स्क्रिनमै छ।',
 };

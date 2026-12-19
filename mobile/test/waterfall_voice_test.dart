@@ -255,7 +255,8 @@ void main() {
     expect(form.phone, '9841234567');
     expect(form.discount, isNull);
     expect(form.saved, isTrue, reason: talk.asked.join('\n'));
-    expect(talk.asked.first, 'What did you sell?');
+    // How to cancel is said once, before the first question.
+    expect(talk.asked.first, 'To stop at any time, say cancel. What did you sell?');
   });
 
   test('English, two items one after the other, a price said, a percent off', () async {
@@ -353,5 +354,57 @@ void main() {
     final (form, talk) = await _run(['batuwa', 'umm', 'hmm', 'yes', 'no', 'cash', 'skip', 'skip', 'skip', 'skip', 'yes']);
     expect(talk.asked.any((q) => q.contains('for you to fill in on screen')), isTrue, reason: talk.asked.join('\n'));
     expect(form.saved, isTrue);
+  });
+
+  // The answers before the read back, for a purse sold for cash.
+  const toReadBack = ['batuwa', '2', 'yes', 'no', 'cash', 'skip', 'skip', 'skip', 'skip'];
+
+  test('"something needs changing" at the read back asks what, then changes it', () async {
+    final (form, talk) = await _run([
+      ...toReadBack,
+      'केही चेन्ज गर्नु पर्छ', // something to change
+      'दर', // the price
+      '६५०',
+      'हुन्छ',
+    ]);
+    expect(talk.asked, contains(startsWith('What should I change?')), reason: talk.asked.join('\n'));
+    expect(form.lines.single.rate, 650, reason: talk.asked.join('\n'));
+    expect(form.saved, isTrue);
+  });
+
+  for (final notOk in ['ठिक छैन', 'मिलेन', 'गलत छ', 'बदल्नु पर्छ', 'it is wrong', 'I need to change something']) {
+    test('"$notOk" at the read back is never a yes', () async {
+      final (form, talk) = await _run([...toReadBack, notOk]);
+      expect(form.saved, isFalse, reason: talk.asked.join('\n'));
+      expect(talk.asked.last, startsWith('What should I change?'));
+    });
+  }
+
+  for (final yes in ['हुन्छ', 'हुन्छ।', 'हो', 'हजुर', 'ठिक छ', 'ओके', 'सेभ गर्नुहोस्', 'okay', 'Oh.']) {
+    test('"$yes" at the read back saves', () async {
+      final (form, talk) = await _run([...toReadBack, yes]);
+      expect(form.saved, isTrue, reason: talk.asked.join('\n'));
+    });
+  }
+
+  for (final cancel in ['खारेज गर्नुहोस्', 'यो खारेज गर्नुहोस्', 'खारिज गर्नुस्', 'रद्द गर्नुहोस्', 'abort', 'cancel it', 'रोक्नुहोस्']) {
+    test('"$cancel" in the middle of the form stops it, nothing saved', () async {
+      final (form, talk) = await _run(['batuwa', cancel, '5', 'no', 'cash']);
+      expect(form.saved, isFalse);
+      expect(form.lines.single.quantity, 1, reason: 'nothing asked after the cancel');
+      expect(talk.said.last, 'Okay, cancelled. Nothing was saved; what is filled in stays on screen.');
+    });
+
+    test('"$cancel" at the read back stops it, nothing saved', () async {
+      final (form, talk) = await _run([...toReadBack, cancel]);
+      expect(form.saved, isFalse, reason: talk.asked.join('\n'));
+      expect(talk.said.last, 'Okay, cancelled. Nothing was saved; what is filled in stays on screen.');
+    });
+  }
+
+  test('cancel while asked which of two products it was', () async {
+    final (form, talk) = await _run(['bag', 'खारेज गर्नुहोस्', 'cash']);
+    expect(form.saved, isFalse);
+    expect(talk.said.last, 'Okay, cancelled. Nothing was saved; what is filled in stays on screen.');
   });
 }
