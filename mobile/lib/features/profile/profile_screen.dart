@@ -13,6 +13,7 @@ import '../customers/credit_screen.dart';
 import '../data/data_screen.dart';
 import '../bills/bills_screen.dart';
 import '../invoices/invoices_screen.dart';
+import '../voice/voice_fill_ui.dart';
 import '../../l10n/l10n.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -100,51 +101,14 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Future<void> _editBusiness(BuildContext context) async {
-    final b = appState.business;
-    final name = TextEditingController(text: b.name);
-    final owner = TextEditingController(text: b.ownerName);
-    final location = TextEditingController(text: b.location);
-    final save = await showModalBottomSheet<bool>(
+    final values = await showModalBottomSheet<(String, String, String)>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (sheet) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(sheet).bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Eyebrow(tr('Your business')),
-            const SizedBox(height: 12),
-            TextField(
-              controller: name,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: tr('Business name')),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: owner,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: tr('Your name')),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: location,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: tr('Location')),
-            ),
-            const SizedBox(height: 16),
-            BizButton(label: tr('Save'), expand: true, onPressed: () => Navigator.of(sheet).pop(true)),
-          ],
-        ),
-      ),
+      builder: (_) => _BusinessSheet(appState: appState),
     );
-    final values = (name.text.trim(), owner.text.trim(), location.text.trim());
-    name.dispose();
-    owner.dispose();
-    location.dispose();
-    if (save != true || !context.mounted) return;
+    if (values == null || !context.mounted) return;
     if (values.$1.isEmpty) return;
     await attempt(
       context,
@@ -420,4 +384,82 @@ class ProfileScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The business's details, typed or said one at a time.
+class _BusinessSheet extends StatefulWidget {
+  const _BusinessSheet({required this.appState});
+  final AppState appState;
+
+  @override
+  State<_BusinessSheet> createState() => _BusinessSheetState();
+}
+
+class _BusinessSheetState extends State<_BusinessSheet> with VoiceFill<_BusinessSheet> {
+  late final _name = TextEditingController(text: widget.appState.business.name);
+  late final _owner = TextEditingController(text: widget.appState.business.ownerName);
+  late final _location = TextEditingController(text: widget.appState.business.location);
+
+  @override
+  AppState get voiceApp => widget.appState;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _owner.dispose();
+    _location.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _save() async {
+    if (_name.text.trim().isEmpty) return false;
+    Navigator.of(context).pop((_name.text.trim(), _owner.text.trim(), _location.text.trim()));
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Eyebrow(tr('Your business')),
+              VoiceFillPanel(session: voice, app: widget.appState),
+              if (canSpeak) ...[
+                const SizedBox(height: 12),
+                VoiceFillButton(
+                  running: voiceRunning,
+                  onStart: () => fillByVoice(SimpleVoiceForm(
+                    () => businessVoiceFields(business: _name, owner: _owner, location: _location, update: setState),
+                    _save,
+                  )),
+                  onStop: stopVoice,
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: tr('Business name')),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _owner,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: tr('Your name')),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _location,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: tr('Location')),
+              ),
+              const SizedBox(height: 16),
+              BizButton(label: tr('Save'), expand: true, onPressed: _save),
+            ],
+          ),
+        ),
+      );
 }

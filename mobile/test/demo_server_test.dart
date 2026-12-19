@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,10 +13,14 @@ import 'package:biz_able_mobile/data/demo/demo_server.dart';
 import 'package:biz_able_mobile/domain/business_transaction.dart';
 import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/domain/transaction_draft.dart';
+import 'package:biz_able_mobile/features/invoices/form_tagger.dart';
+import 'package:biz_able_mobile/features/insights/insights_screen.dart';
+import 'package:biz_able_mobile/features/invoices/invoices_screen.dart' show InvoiceDetailScreen;
 
 /// The demo build answers the app on the phone. These walk it through a shop's day.
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  setUpAll(() => FormTagger.current = FormTagger.fromBytes(ByteData.sublistView(File('assets/nlu/form_tagger.bin').readAsBytesSync())));
   final at = DateTime(2026, 12, 17, 13);
 
   Future<(AppState, DemoServer)> signedIn() async {
@@ -180,6 +187,126 @@ void main() {
     expect(result.messageText, contains('Amount to pay is now'));
     await app.refresh();
     expect(app.products.firstWhere((p) => p.name == 'Woven coin purse').stock, 9 + 2);
+  });
+
+  testWidgets('Credit in the Assistant: written, the owner chooses who paid, who owes lists invoices', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final server = DemoServer(clock: () => at);
+    addTearDown(server.close);
+    final appState = AppState(backend: Backend.demo(server));
+    await tester.pumpWidget(BizAbleApp(appState: appState));
+    await appState.start();
+    await appState.signInWithGoogle();
+    appState.selectTab(MainTab.assistant);
+    await tester.pumpAndSettle();
+
+    Future<void> type(String text) async {
+      await tester.enterText(find.byType(TextField).last, text);
+      await tester.tap(find.bySemanticsLabel(RegExp('Send message')).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapText(String text) async {
+      await tester.ensureVisible(find.text(text).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    final shop = appState.backend!.shop;
+    // "हरि" is Hari Gurung, the one Hari who owes: रु 500 more on his credit, after a yes.
+    await type('हरिलाई ५०० उधारो');
+    expect(find.text('Write रु 500 as credit to Hari Gurung?'), findsOneWidget);
+    await tapText('Save on credit');
+    expect(find.text('रु 500 written as credit to Hari Gurung. They owe रु 6,100 in all.'), findsOneWidget);
+    expect((await shop.owing()).first.owedPaisa, 610000);
+
+    // A customer paid their credit: said with the name and amount, straight to the payment.
+    await type('मायाले २०५ तिरिन्');
+    expect(find.text('Maya Thapa paid रु 205 of the रु 1,205 they owe, in cash?'), findsOneWidget);
+    await tapText('Record payment');
+    expect(find.text('रु 205 received from Maya Thapa in cash. They still owe रु 1,000.'), findsOneWidget);
+    expect((await shop.owing()).firstWhere((c) => c.name == 'Maya Thapa').owedPaisa, 100000);
+
+    // Without a name: the owner chooses who, then changes the amount and the way by voice.
+    await type('someone paid their udharo');
+    expect(find.text('Who paid? Choose the customer: Hari Gurung, रु 6,100; Maya Thapa, रु 1,000.'), findsOneWidget);
+    await type('Hari');
+    expect(find.text('Hari Gurung paid all रु 6,100 they owed, in cash?'), findsOneWidget);
+    await type('2000 esewa');
+    expect(find.text('Hari Gurung paid रु 2,000 of the रु 6,100 they owe, in eSewa?'), findsOneWidget);
+    await type('yes');
+    expect(find.text('रु 2,000 received from Hari Gurung in eSewa. They still owe रु 4,100.'), findsOneWidget);
+
+    // Chosen by a tap: all Maya owes.
+    await type('customer paid');
+    await tapText('Maya Thapa');
+    expect(find.text('Maya Thapa paid all रु 1,000 they owed, in cash?'), findsOneWidget);
+    await tapText('Record payment');
+    expect(find.text('रु 1,000 received from Maya Thapa in cash. They have paid everything they owed.'), findsOneWidget);
+    expect((await shop.owing()).where((c) => c.owedPaisa > 0).map((c) => c.name), ['Hari Gurung']);
+
+    // More than they owe is refused.
+    await type('Hari paid 9000');
+    expect(find.textContaining('Hari Gurung owes only रु 4,100.'), findsOneWidget);
+    await type('no');
+    expect((await shop.owing()).first.owedPaisa, 410000);
+
+    // Who owes: the unpaid invoices, each opening its invoice.
+    await type('कसले कति तिर्न बाँकी छ');
+    expect(find.textContaining('रु 4,100 in all.'), findsOneWidget);
+    await tapText('Hari Gurung');
+    expect(find.byType(InvoiceDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('Advice: on Insights with the figures behind it, and in the Assistant when asked', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final server = DemoServer(clock: () => at);
+    addTearDown(server.close);
+    final appState = AppState(backend: Backend.demo(server));
+    await tester.pumpWidget(BizAbleApp(appState: appState));
+    await appState.start();
+    await appState.signInWithGoogle();
+    await tester.pumpAndSettle();
+
+    final report = await appState.backend!.shop.insights();
+    expect(report.summary, startsWith('In 90 days you sold'));
+    expect(report.insights, isNotEmpty);
+    expect(report.facts.map((f) => f.key), containsAll(['keep', 'top', 'collect']));
+
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => InsightsScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Advice for your shop'), findsOneWidget);
+    expect(find.text(report.summary), findsOneWidget);
+    expect(find.text(report.insights.first.title), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('The figures behind it'), 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Waiting to be paid'), findsOneWidget);
+    expect(find.textContaining('Sample advice from the demo shop'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    // A tall screen, so both answers stay in view.
+    tester.view.physicalSize = const Size(390, 3000);
+    appState.selectTab(MainTab.assistant);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'How can I improve my business?');
+    await tester.tap(find.bySemanticsLabel(RegExp('Send message')).last);
+    await tester.pumpAndSettle();
+    expect(find.text(report.summary), findsOneWidget);
+    expect(find.text('All advice and figures in Insights'), findsOneWidget);
+    // Nepali works too.
+    await tester.enterText(find.byType(TextField).last, 'व्यापार सुधार गर्ने सुझाव दिनुहोस्');
+    await tester.tap(find.bySemanticsLabel(RegExp('Send message')).last);
+    await tester.pumpAndSettle();
+    expect(find.text('व्यापार सुधार गर्ने सुझाव दिनुहोस्'), findsOneWidget);
+    expect(find.text('All advice and figures in Insights'), findsNWidgets(2));
   });
 
   testWidgets('The demo app signs in without Google and opens on Home', (tester) async {

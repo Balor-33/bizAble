@@ -5,16 +5,14 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../domain/business_metrics.dart';
-import '../../domain/business_transaction.dart';
 import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
-import '../../ui/feedback.dart';
-import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
 import '../bills/bills_screen.dart';
 import '../customers/credit_screen.dart';
 import '../invoices/invoices_screen.dart';
+import '../purchases/buy_screen.dart' show openPurchaseOrExpense;
 import '../inventory/inventory_screen.dart' show productTint;
 import '../notifications/notifications_screen.dart';
 import '../orders/order_sheet.dart';
@@ -610,12 +608,6 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Future<void> record(TransactionType type) async {
-      final draft = await showTransactionForm(context, appState: appState, type: type);
-      if (draft == null || !context.mounted) return;
-      await saveRecord(context, appState, draft);
-    }
-
     // Selling makes an invoice when it can (a receipt for cash, sent for eSewa).
     final sell = BizButton(
       label: tr('Sell'),
@@ -628,7 +620,7 @@ class _QuickActions extends StatelessWidget {
       icon: BizIcons.minus,
       style: BizButtonStyle.secondary,
       expand: true,
-      onPressed: () => record(TransactionType.expense),
+      onPressed: () => openPurchaseOrExpense(context, appState),
     );
     // Two plain buttons side by side; one above the other when text is large or simplified.
     if (appState.simple || appState.largeText) {

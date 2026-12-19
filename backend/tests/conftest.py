@@ -20,6 +20,8 @@ os.environ.update({
     "LOG_LEVEL": "warning",
     # Never call the real ElevenLabs from tests (backend/.env may hold a key).
     "ELEVENLABS_API_KEY": "",
+    # Nor a real AI provider.
+    "AI_API_KEY": "",
 })
 os.environ.pop("DATABASE_URL_DIRECT")
 
@@ -33,7 +35,7 @@ from app.db import get_engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import TABLES, seed  # noqa: E402
 from app.routers import speech  # noqa: E402
-from app.services import auth, elevenlabs, esewa, http, ratelimit  # noqa: E402
+from app.services import auth, elevenlabs, esewa, http, insights, ratelimit  # noqa: E402
 
 from .fakes import FakeEsewa, fake_google  # noqa: E402
 
@@ -58,6 +60,7 @@ async def clean(database):
     ratelimit.reset()
     speech.reset()
     elevenlabs.reset()
+    insights.reset()
     auth.google_verifier = fake_google
     yield
 

@@ -19,6 +19,8 @@ import '../../ui/widgets.dart';
 import '../demo/demo_payments.dart';
 import '../invoices/invoices_screen.dart';
 import '../returns/return_screen.dart';
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 import '../../l10n/l10n.dart';
 
 Future<void> openBills(
@@ -193,7 +195,7 @@ class BillDetailScreen extends StatefulWidget {
   State<BillDetailScreen> createState() => _BillDetailScreenState();
 }
 
-class _BillDetailScreenState extends State<BillDetailScreen> {
+class _BillDetailScreenState extends State<BillDetailScreen> with VoiceFill<BillDetailScreen> {
   late Invoice _bill = widget.bill;
   late final Map<String, _LineChoice> _choices = _defaultChoices();
   bool _working = false;
@@ -301,32 +303,92 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (payNow) await _pay();
   }
 
-  Future<void> _reject() async {
-    final reason = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(tr('Reject this bill?')),
-        content: TextField(
-          controller: reason,
-          autofocus: true,
-          decoration: InputDecoration(labelText: tr('Reason for the dealer')),
+  @override
+  AppState get voiceApp => app;
+
+  /// Pay now with eSewa (true) or later (false), as said by voice.
+  bool? _payNow;
+
+  /// Accepting the bill by voice: where each line goes (into which product, a new product,
+  /// or not for stock), how many of the product's unit when the units differ, and whether to
+  /// pay now.
+  List<VoiceField> _voiceFields() => [
+        for (final line in _bill.lines) ...() {
+          final choice = _choices[line.id]!;
+          final product = _productFor(choice.value);
+          return [
+            VoiceField(
+              id: 'put.${line.id}',
+              kind: FieldKind.choice,
+              aliases: [line.description],
+              label: tr('{description} goes into', {'description': line.description}),
+              question: tr('{description}, {qty} {unit}: which product does it go into? Say the product, new product, or not for stock.', {
+                'description': line.description,
+                'qty': Fmt.qty(line.quantity),
+                'unit': tr(line.unit),
+              }),
+              choices: [
+                for (final x in _stockProducts) VoiceChoice<Object?>('p:${x.id}', x.name),
+                VoiceChoice<Object?>('new', 'New product', const ['new', 'naya', 'nayan', 'new product', 'naya saman', 'nayan saman']),
+                VoiceChoice<Object?>('none', 'Not for stock', const ['not for stock', 'no stock', 'stock hoina', 'stock hoin', 'stock chhain']),
+              ],
+              value: () => switch (choice.value) {
+                'new' => tr('New product: {description}', {'description': line.description}),
+                'none' => tr('Not for stock'),
+                final v => _productFor(v)?.name,
+              },
+              apply: (a) {
+                setState(() => choice.value = a.choice! as String);
+                return null;
+              },
+            ),
+            if (product != null && product.unit != line.unit)
+              VoiceField(
+                id: 'qty.${line.id}',
+                kind: FieldKind.quantity,
+                unit: product.unit,
+                label: tr('How many {unit} is that?', {'unit': tr(product.unit)}),
+                question: '${tr('The bill counts in {unit}; {name} is counted in {v3}.', {'unit': tr(line.unit), 'name': product.name, 'v3': tr(product.unit)})} '
+                    '${tr('How many {unit} is that?', {'unit': tr(product.unit)})}',
+                value: () => choice.stockQuantity.trim(),
+                apply: (a) {
+                  if (a.number! <= 0) return tr('Please say a number above zero.');
+                  setState(() => choice.stockQuantity = qtyText(a.number!));
+                  return null;
+                },
+              ),
+          ];
+        }(),
+        VoiceField(
+          id: 'pay',
+          kind: FieldKind.yesNo,
+          label: tr('Pay now'),
+          question: tr('Pay {amount} now with eSewa? Say yes, or no to pay later.', {'amount': Fmt.paisa(_bill.amountDuePaisa)}),
+          value: () => _payNow == null ? null : (_payNow! ? tr('Pay now with eSewa') : tr('Pay later')),
+          apply: (a) {
+            setState(() => _payNow = a.yes);
+            return null;
+          },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(tr('Not now')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(tr('Reject')),
-          ),
-        ],
-      ),
+      ];
+
+  Future<bool> _acceptByVoice() async {
+    if (_acceptLines() == null) return false;
+    await _accept(payNow: _payNow ?? false);
+    return true;
+  }
+
+  Future<void> _reject() async {
+    final text = await askTextWithVoice(
+      context,
+      appState: app,
+      title: tr('Reject this bill?'),
+      label: tr('Reason for the dealer'),
+      question: tr('Why are you rejecting this bill? The dealer is told.'),
+      confirm: tr('Reject'),
+      cancel: tr('Not now'),
     );
-    final text = reason.text.trim();
-    reason.dispose();
-    if (ok != true || !mounted) return;
+    if (text == null || !mounted) return;
     if (text.isEmpty) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(tr('Please give a reason.'))));
@@ -354,6 +416,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       context,
       title: tr('Cash paid to {name}', {'name': _bill.party.name}),
       duePaisa: _bill.amountDuePaisa,
+      appState: widget.appState,
     );
     if (amount == null || !mounted) return;
     final all = amount == _bill.amountDuePaisa;
@@ -477,8 +540,21 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ReturnHistory(invoice: bill, bill: true),
                   if (pending) ...[
                     GroupLabel(tr('Into your stock')),
+                    if (canSpeak) ...[
+                      VoiceFillPanel(session: voice, app: app),
+                      const SizedBox(height: 8),
+                      VoiceFillButton(
+                        running: voiceRunning,
+                        onStart: () => fillByVoice(SimpleVoiceForm(_voiceFields, _acceptByVoice)),
+                        onStop: stopVoice,
+                        help: tr('BizAble asks where each item goes and whether to pay now, reads it back, and accepts when you say yes.'),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     for (final line in bill.lines) ...[
                       _LineChoiceCard(
+                        // A new card when the choice changes by voice, so the dropdown shows it.
+                        key: ValueKey((line.id, _choices[line.id]!.value, _choices[line.id]!.stockQuantity)),
                         line: line,
                         choice: _choices[line.id]!,
                         products: _stockProducts,
@@ -550,6 +626,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
 class _LineChoiceCard extends StatelessWidget {
   const _LineChoiceCard({
+    super.key,
     required this.line,
     required this.choice,
     required this.products,

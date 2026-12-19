@@ -12,6 +12,7 @@ import '../../ui/transaction_form_sheet.dart';
 import '../../ui/transaction_row.dart';
 import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart' show openSell;
+import '../purchases/buy_screen.dart' show openBuy;
 import '../../l10n/l10n.dart';
 
 enum _Kind { all, sales, purchases }
@@ -69,9 +70,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     await attempt(context, () => app.deleteTransaction(t), done: tr('{description} deleted.', {'description': t.description}));
   }
 
-  /// A sale (an invoice when it can be) or a purchase or expense.
+  /// A sale (an invoice when it can be), stock bought, or an expense.
   Future<void> _add() async {
-    final sale = await showModalBottomSheet<bool>(
+    final kind = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
@@ -87,21 +88,28 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 leading: const BizIcon(BizIcons.plus),
                 title: Text(tr('Sale')),
                 minTileHeight: 56,
-                onTap: () => Navigator.of(sheet).pop(true),
+                onTap: () => Navigator.of(sheet).pop('sale'),
+              ),
+              ListTile(
+                leading: const BizIcon(BizIcons.box),
+                title: Text(tr('Buy stock')),
+                minTileHeight: 56,
+                onTap: () => Navigator.of(sheet).pop('stock'),
               ),
               ListTile(
                 leading: const BizIcon(BizIcons.minus),
-                title: Text(tr('Purchase or expense')),
+                title: Text(tr('Expense')),
                 minTileHeight: 56,
-                onTap: () => Navigator.of(sheet).pop(false),
+                onTap: () => Navigator.of(sheet).pop('expense'),
               ),
             ],
           ),
         ),
       ),
     );
-    if (sale == null || !mounted) return;
-    if (sale) return openSell(context, app);
+    if (kind == null || !mounted) return;
+    if (kind == 'sale') return openSell(context, app);
+    if (kind == 'stock') return openBuy(context, app);
     final draft = await showTransactionForm(context, appState: app, type: TransactionType.expense);
     if (draft == null || !mounted) return;
     await saveRecord(context, app, draft);

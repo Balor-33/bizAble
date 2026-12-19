@@ -63,6 +63,21 @@ class Settings(BaseSettings):
     speech_daily_seconds: int = 900
     speech_daily_characters: int = 20000
 
+    # AI business advice (Insights and the Assistant), called only from this server. Any
+    # OpenAI-style chat API: NVIDIA's (build.nvidia.com) by default; for OpenRouter set
+    # AI_BASE_URL=https://openrouter.ai/api/v1 and its model names. The models are tried in
+    # order. Without a key, or when none answers, the server's own rules give the advice. Only
+    # totals are sent (no customer names or phone numbers).
+    ai_api_key: str = ""
+    ai_base_url: str = "https://integrate.api.nvidia.com/v1"
+    ai_models: str = "qwen/qwen4-35b-a3b"
+    # Ask the model to answer straight away, without thinking first (Qwen's chat_template_kwargs).
+    ai_no_thinking: bool = True
+    # What one shop may ask a day, and all shops together, to keep within the provider's free
+    # limits; past either the rules answer.
+    insights_daily_requests: int = 20
+    insights_daily_total: int = 300
+
     demo_mode: bool = False
     jobs_enabled: bool = True
     log_level: str = "info"

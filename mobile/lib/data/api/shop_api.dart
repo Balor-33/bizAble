@@ -320,9 +320,11 @@ class ShopApi {
   Future<Statement> statement(String customerId) async =>
       Statement.fromJson((await api.get('/customers/$customerId/statement') as Map).cast());
 
-  /// Cash toward what the customer owes; pays their oldest bills first.
-  Future<Statement> payToward(String customerId, int amountPaisa) async => Statement.fromJson(
-    (await api.post('/customers/$customerId/payments', {'amountPaisa': amountPaisa, 'method': 'cash'}) as Map)
+  /// Cash (or eSewa sent straight to the shop) toward what the customer owes; pays their
+  /// oldest bills first.
+  Future<Statement> payToward(String customerId, int amountPaisa, {bool esewa = false}) async => Statement.fromJson(
+    (await api.post('/customers/$customerId/payments', {'amountPaisa': amountPaisa, 'method': esewa ? 'esewa' : 'cash'})
+            as Map)
         .cast(),
   );
 
@@ -338,6 +340,23 @@ class ShopApi {
     return [for (final p in data['products'] as List) ProductProfit.fromJson((p as Map).cast())];
   }
 
+  /// Advice on the shop from its own figures: written by an AI model on the server, or by the
+  /// server's rules when no model can. [question]: the owner's own, answered first.
+  Future<InsightReport> insights({String language = 'en', String? question, bool refresh = false}) async {
+    final data = await api.post(
+      '/insights',
+      {
+        'language': language,
+        if (question != null && question.trim().isNotEmpty) 'question': question.trim(),
+        'refresh': refresh,
+      },
+      null,
+      // The server may try more than one model: up to 75 s, plus a sleeping server waking.
+      const Duration(seconds: 100),
+    ) as Map;
+    return InsightReport.fromJson(data.cast());
+  }
+
   /// The CSV text and a file name for it.
   Future<({String filename, String csv, int rows})> export(DataKind kind) async {
     final data = await api.get('/data/export/${kind.path}') as Map;
@@ -349,4 +368,98 @@ class ShopApi {
       ImportResult.fromJson(
         (await api.post('/data/import/${kind.path}', {'csv': csv, 'commit': commit}) as Map).cast(),
       );
+}
+
+
+/// One piece of advice: what the figures show, what to do, what it could bring.
+class Insight {
+  const Insight({
+    required this.kind,
+    required this.priority,
+    required this.title,
+    required this.detail,
+    required this.action,
+    required this.impact,
+  });
+
+  factory Insight.fromJson(Map<String, dynamic> j) => Insight(
+    kind: j['kind'] as String? ?? 'growth',
+    priority: j['priority'] as int? ?? 2,
+    title: j['title'] as String? ?? '',
+    detail: j['detail'] as String? ?? '',
+    action: j['action'] as String? ?? '',
+    impact: j['impact'] as String? ?? '',
+  );
+
+  /// growth, stock, pricing, cost, cash, customers.
+  final String kind;
+
+  /// 1 is the most important.
+  final int priority;
+  final String title;
+  final String detail;
+  final String action;
+  final String impact;
+}
+
+/// A figure behind the advice, worked out exactly by the server.
+class InsightFact {
+  const InsightFact({required this.key, required this.label, required this.value, required this.note});
+
+  factory InsightFact.fromJson(Map<String, dynamic> j) => InsightFact(
+    key: j['key'] as String? ?? '',
+    label: j['label'] as String? ?? '',
+    value: j['value'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+  );
+
+  final String key;
+  final String label;
+  final String value;
+  final String note;
+}
+
+class InsightReport {
+  const InsightReport({
+    required this.source,
+    this.note,
+    required this.summary,
+    required this.health,
+    required this.insights,
+    required this.facts,
+    required this.generatedAt,
+    this.model,
+  });
+
+  factory InsightReport.fromJson(Map<String, dynamic> j) => InsightReport(
+    source: j['source'] as String? ?? 'rules',
+    note: j['note'] as String?,
+    summary: j['summary'] as String? ?? '',
+    health: j['health'] as String? ?? 'watch',
+    insights: [for (final i in j['insights'] as List? ?? const []) Insight.fromJson((i as Map).cast())],
+    facts: [for (final f in j['facts'] as List? ?? const []) InsightFact.fromJson((f as Map).cast())],
+    generatedAt: DateTime.tryParse(j['generatedAt'] as String? ?? '') ?? DateTime.now(),
+    model: j['model'] as String?,
+  );
+
+  /// "ai": written by an AI model; "rules": by BizAble's own checks.
+  final String source;
+
+  /// The model that wrote it ("qwen4-35b-a3b"), with "ai".
+  final String? model;
+
+  /// Why the rules answered: off, limit, unavailable, demo.
+  final String? note;
+  final String summary;
+
+  /// good, watch or act.
+  final String health;
+  final List<Insight> insights;
+  final List<InsightFact> facts;
+  final DateTime generatedAt;
+
+  bool get byAi => source == 'ai';
+
+  /// The summary and each piece of advice, to be read aloud.
+  String get speech => [summary, for (final i in insights) '${i.title}. ${i.action}'].join(' ');
 }

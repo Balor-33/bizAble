@@ -13,6 +13,7 @@ import '../../data/api/api_config.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../voice/voice_fill_ui.dart';
 import '../../l10n/l10n.dart';
 
 /// Three-step welcome: language, accessibility presets, then sign up or
@@ -26,7 +27,7 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen> with VoiceFill<OnboardingScreen> {
   late int _step = widget.appState.needsBusiness ? 2 : 0;
   final _devEmail = TextEditingController(text: 'owner@example.com');
   final _businessForm = GlobalKey<FormState>();
@@ -449,6 +450,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ];
   }
 
+  @override
+  AppState get voiceApp => app;
+
+  Future<bool> _createBusiness() async {
+    if (!_businessForm.currentState!.validate()) return false;
+    _signIn(
+      () => app.createBusiness(
+        name: _businessName.text.trim(),
+        ownerName: _ownerName.text.trim(),
+        location: _location.text.trim(),
+      ),
+    );
+    return true;
+  }
+
   /// After a first Google sign-in: name the business.
   List<Widget> _businessStep(BuildContext context) {
     final p = context.palette;
@@ -460,6 +476,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         tr('About your business'),
         tr('This shows on your invoices and dashboard. You can change it later in Profile.'),
       ),
+      VoiceFillPanel(session: voice, app: app),
+      if (canSpeak) ...[
+        VoiceFillButton(
+          running: voiceRunning,
+          onStart: () => fillByVoice(SimpleVoiceForm(
+            () => businessVoiceFields(business: _businessName, owner: _ownerName, location: _location, update: setState),
+            _createBusiness,
+          )),
+          onStop: stopVoice,
+        ),
+        const SizedBox(height: 14),
+      ],
       Form(
         key: _businessForm,
         child: Column(
@@ -493,16 +521,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         expand: true,
         onPressed: app.busy
             ? null
-            : () {
-                if (!_businessForm.currentState!.validate()) return;
-                _signIn(
-                  () => app.createBusiness(
-                    name: _businessName.text.trim(),
-                    ownerName: _ownerName.text.trim(),
-                    location: _location.text.trim(),
-                  ),
-                );
-              },
+            : _createBusiness,
       ),
       if (app.busy) ...[
         const SizedBox(height: 18),

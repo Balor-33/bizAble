@@ -12,6 +12,8 @@ import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 import '../data/data_screen.dart';
 import '../orders/order_sheet.dart';
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 import '../../l10n/l10n.dart';
 
 /// Placeholder image tint per product, from the design.
@@ -46,7 +48,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       constraints: const BoxConstraints(maxWidth: 480),
-      builder: (_) => _ProductSheet(product: product),
+      builder: (_) => _ProductSheet(product: product, appState: app),
     );
     if (saved == null || !mounted) return;
     await attempt(
@@ -391,15 +393,16 @@ class _ProductCard extends StatelessWidget {
 
 /// Add a product, or change a product's price and stock.
 class _ProductSheet extends StatefulWidget {
-  const _ProductSheet({required this.product});
+  const _ProductSheet({required this.product, required this.appState});
 
   final Product? product;
+  final AppState appState;
 
   @override
   State<_ProductSheet> createState() => _ProductSheetState();
 }
 
-class _ProductSheetState extends State<_ProductSheet> {
+class _ProductSheetState extends State<_ProductSheet> with VoiceFill<_ProductSheet> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _price;
@@ -452,6 +455,118 @@ class _ProductSheetState extends State<_ProductSheet> {
   void _step(int by) {
     final next = (_stockValue ?? 0) + by;
     setState(() => _stock.text = qtyText(next < 0 ? 0 : next));
+  }
+
+  @override
+  AppState get voiceApp => widget.appState;
+
+  /// Ways to say each unit, in English and Nepali.
+  static const _unitWords = <String, List<String>>{
+    'pcs': ['pieces', 'piece', 'pcs', 'wata', 'gota', 'ota', 'than', 'वटा', 'गोटा', 'थान'],
+    'dozen': ['dozen', 'darjan', 'दर्जन'],
+    'packet': ['packet', 'packets', 'poka', 'pyaket', 'प्याकेट', 'पोका'],
+    'kg': ['kg', 'kilo', 'kilos', 'kilogram', 'keji', 'केजी', 'किलो'],
+    'g': ['gram', 'grams', 'ग्राम'],
+    'l': ['litre', 'liter', 'litres', 'liters', 'litar', 'लिटर'],
+    'ml': ['ml', 'millilitre', 'milliliter', 'मिलिलिटर'],
+    'm': ['metre', 'meter', 'metres', 'mitar', 'मिटर'],
+    'hour': ['hour', 'per hour', 'ghanta', 'घण्टा'],
+    'job': ['job', 'per job', 'kaam', 'काम'],
+    'session': ['session', 'per session', 'सेसन'],
+  };
+
+  String _rupees(String text) => tr('{rate} rupees', {'rate': text});
+
+  /// The product's fields in order, as on screen, for filling by voice one at a time.
+  List<VoiceField> _voiceFields() => [
+        VoiceField(
+          id: 'name',
+          kind: FieldKind.text,
+          label: tr('Product name'),
+          question: tr('What is the product called?'),
+          value: () => _name.text.trim(),
+          apply: (a) {
+            setState(() => _name.text = a.text!);
+            return null;
+          },
+        ),
+        if (_isNew)
+          VoiceField(
+            id: 'unit',
+            kind: FieldKind.choice,
+            label: tr('Counted in'),
+            question: tr('How is it counted: pieces, kilos, litres, packets, or is it a service?'),
+            choices: [
+              for (final (value, words) in [...stockUnits, ...serviceUnits])
+                VoiceChoice<Object?>(value, words, _unitWords[value] ?? const []),
+            ],
+            value: () => tr([...stockUnits, ...serviceUnits].firstWhere((u) => u.$1 == _unit).$2),
+            apply: (a) {
+              setState(() => _unit = a.choice! as String);
+              return null;
+            },
+          ),
+        VoiceField(
+          id: 'price',
+          kind: FieldKind.money,
+          optional: true,
+          label: tr('Selling price'),
+          question: _unit == 'pcs'
+              ? tr('What do you sell one for, in rupees? Or say skip to use the cost plus 25%.')
+              : tr('What do you sell one {unit} for, in rupees? Or say skip to use the cost plus 25%.', {'unit': tr(_unit)}),
+          value: () => _price.text.trim().isEmpty ? null : _rupees(_price.text.trim()),
+          apply: (a) {
+            final rupees = a.number!.round();
+            if (rupees <= 0) return tr('Please say the amount in rupees, like 550.');
+            setState(() => _price.text = '$rupees');
+            return null;
+          },
+        ),
+        VoiceField(
+          id: 'cost',
+          kind: FieldKind.money,
+          optional: true,
+          buying: true,
+          label: tr('Cost price'),
+          question: tr('What do you pay for one, in rupees?'),
+          value: () => _cost.text.trim().isEmpty ? null : _rupees(_cost.text.trim()),
+          apply: (a) {
+            final rupees = a.number!.round();
+            if (rupees <= 0) return tr('Please say the amount in rupees, like 550.');
+            setState(() => _cost.text = '$rupees');
+            return null;
+          },
+        ),
+        if (_tracksStock) ...[
+          VoiceField(
+            id: 'stock',
+            kind: FieldKind.quantity,
+            label: tr('In stock'),
+            question: tr('How many {unit} do you have in stock?', {'unit': _unitWord}),
+            value: () => _stockValue == null ? null : '${qtyText(_stockValue!)} $_unitWord',
+            apply: (a) {
+              setState(() => _stock.text = qtyText(roundQty(a.number!)!));
+              return null;
+            },
+          ),
+          VoiceField(
+            id: 'low',
+            kind: FieldKind.quantity,
+            label: tr('Low stock warning'),
+            question: tr('Warn you when the stock is down to how many?'),
+            value: () => _low.text.trim().isEmpty ? null : '${_low.text.trim()} $_unitWord',
+            apply: (a) {
+              setState(() => _low.text = qtyText(roundQty(a.number!)!));
+              return null;
+            },
+          ),
+        ],
+      ];
+
+  Future<bool> _saveByVoice() async {
+    if (!_form.currentState!.validate()) return false;
+    _save();
+    return true;
   }
 
   void _save() {
@@ -515,6 +630,15 @@ class _ProductSheetState extends State<_ProductSheet> {
                 ),
               ],
             ),
+            VoiceFillPanel(session: voice, app: widget.appState),
+            if (canSpeak) ...[
+              const SizedBox(height: 16),
+              VoiceFillButton(
+                running: voiceRunning,
+                onStart: () => fillByVoice(_ProductVoice(this)),
+                onStop: stopVoice,
+              ),
+            ],
             const SizedBox(height: 16),
             TextFormField(
               controller: _name,
@@ -684,4 +808,16 @@ class _ProductSheetState extends State<_ProductSheet> {
       ),
     );
   }
+}
+
+/// The product sheet as a voice form: asked one field at a time ([WaterfallVoice]).
+class _ProductVoice extends VoiceForm {
+  _ProductVoice(this.sheet);
+  final _ProductSheetState sheet;
+
+  @override
+  List<VoiceField> fields() => sheet._voiceFields();
+
+  @override
+  Future<bool> save() => sheet._saveByVoice();
 }

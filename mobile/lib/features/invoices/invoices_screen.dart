@@ -8,7 +8,6 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../app/speech_input.dart';
-import '../../app/voice_session.dart';
 import '../../data/api/api_client.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
@@ -17,11 +16,11 @@ import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/payment_amount.dart';
 import '../../ui/transaction_form_sheet.dart';
-import '../../ui/voice_bar.dart';
 import '../../ui/widgets.dart';
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 import '../returns/return_screen.dart';
 import '../demo/demo_payments.dart';
-import '../assistant/demo_entry_interpreter.dart' show ChoiceReply;
 import 'invoice_paper.dart';
 import 'voice_fill.dart';
 import '../../l10n/l10n.dart';
@@ -445,7 +444,7 @@ class SellScreen extends StatefulWidget {
   State<SellScreen> createState() => _SellScreenState();
 }
 
-class _SellScreenState extends State<SellScreen> {
+class _SellScreenState extends State<SellScreen> with VoiceFill<SellScreen> {
   final _form = GlobalKey<FormState>();
   final _customer = TextEditingController();
   final _phone = TextEditingController();
@@ -459,15 +458,8 @@ class _SellScreenState extends State<SellScreen> {
 
   AppState get app => widget.appState;
 
-  // ---- Filling by voice ----
-  late final _voice = VoiceSession(app);
-  bool _voiceRunning = false;
-
-  /// The owner said how it is paid (else the app asks, for eSewa needs a customer).
-  bool _paidSaid = false;
-
-  /// Speech can be used here at all (not the web demo).
-  bool get _canSpeak => app.speechInput.available || app.speechInput.onlineOn;
+  @override
+  AppState get voiceApp => app;
 
   @override
   void initState() {
@@ -476,15 +468,13 @@ class _SellScreenState extends State<SellScreen> {
     final heard = widget.startWith;
     if (heard != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _fillByVoice(first: heard);
+        if (mounted) fillByVoice(_SellVoice(this), first: heard);
       });
     }
   }
 
   @override
   void dispose() {
-    _voice.stop();
-    _voice.dispose();
     _customer.dispose();
     _phone.dispose();
     _discount.dispose();
@@ -513,179 +503,240 @@ class _SellScreenState extends State<SellScreen> {
 
   bool get _cash => _paidBy == PaidBy.cash;
 
+  /// On credit (उधारो): the customer pays later, so their name is needed, and the bill goes
+  /// to Who owes you. Their number only if the owner has it.
+  bool get _credit => _paidBy == PaidBy.credit;
+
   List<InvoiceLineDraft> get _filled => [for (final l in _lines) if (l.productId != null) l];
 
   Product? _product(String? id) => app.products.where((p) => p.id == id).firstOrNull;
 
-  /// Adds what was heard to the items, a product said twice as one line. Returns what
-  /// could not be added, with the reason.
-  List<String> _addHeard(List<InvoiceLineDraft> heard) {
-    final problems = <String>[];
-    setState(() {
-      _lines.removeWhere((l) => l.productId == null);
-      for (final line in heard) {
-        final i = _lines.indexWhere((l) => l.productId == line.productId);
-        if (i < 0) {
-          _lines.add(line);
-          continue;
-        }
-        final p = _product(line.productId)!;
-        final sum = (num.tryParse(_lines[i].quantity) ?? 0) + (num.tryParse(line.quantity) ?? 0);
-        if (p.tracksStock && sum > p.stock) {
-          problems.add(tr('Only {stock} of {name} in stock.', {'stock': p.stockLabel, 'name': p.name}));
-          continue;
-        }
-        // A new line object, so its fields show the new quantity.
-        _lines[i] = InvoiceLineDraft(
-          productId: line.productId,
-          quantity: sum == sum.roundToDouble() ? '${sum.round()}' : '$sum',
-          unit: line.unit,
-          ratePaisa: _lines[i].ratePaisa,
-        );
-      }
-      if (_lines.isEmpty) _lines.add(InvoiceLineDraft());
-    });
-    return problems;
-  }
 
-  bool get _phoneOk => RegExp(r'^9[78]\d{8}$').hasMatch(_phone.text.replaceAll(RegExp(r'\D'), ''));
-
-  /// The next thing to ask, or null when the sale is complete.
-  String? _nextQuestion(ChoiceReply? choice) {
-    if (choice != null) {
-      return '${choice.text} ${choice.choices.map((p) => p.name).join(', ')}?';
-    }
-    if (_filled.isEmpty) return tr('What did you sell? Say each item and how many.');
-    if (!_paidSaid) return tr('Is it paid in cash, or by eSewa?');
-    if (_cash) return null;
-    if (_customer.text.trim().isEmpty) return tr('What is the customer’s name?');
-    if (!_phoneOk) return tr('What is the customer’s mobile number?');
-    return null;
-  }
-
-  /// "2 Woven coin purse and 1 Dhaka tote bag, 1,900 rupees, paid in cash."
+  /// "2 Woven coin purse, 550 rupees each. 5% off. 1,045 rupees, paid in cash."
   String _readBack() {
     final items = [
       for (final l in _filled)
-        '${_product(l.productId)!.amountLabel(num.tryParse(l.quantity) ?? 0)} ${_product(l.productId)!.name}',
-    ].join(', ');
+        tr('{what}, {rate} rupees each', {
+          'what': '${_product(l.productId)!.amountLabel(num.tryParse(l.quantity) ?? 0)} ${_product(l.productId)!.name}',
+          'rate': Fmt.grouped(((l.ratePaisa ?? 0) / 100).round()),
+        }),
+    ].join('. ');
+    final off = _discountPaisa == 0
+        ? ''
+        : ' ${tr('Discount {amount} rupees.', {'amount': Fmt.grouped((_discountPaisa / 100).round())})}';
     final total = tr('{total} rupees', {'total': Fmt.grouped(((_subtotal - _discountPaisa) / 100).round())});
     final paid = _cash
         ? tr('paid in cash')
+        : _credit
+        ? tr('on credit to {name}', {'name': _customer.text.trim()})
         : tr('by eSewa, sent to {name} at {phone}', {
             'name': _customer.text.trim(),
             // Digit by digit, so the number is read as a phone number.
             'phone': _phone.text.replaceAll(RegExp(r'\D'), '').split('').join(' '),
           });
-    return '$items. $total, $paid.';
+    return '$items.$off $total, $paid.';
   }
 
-  /// Asks for what the sale still needs, one question at a time, fills the form from each
-  /// answer, reads it all back, and saves it when the owner says yes. Everything heard is
-  /// worked out on the phone; only the finished form is sent, as when typed.
-  Future<void> _fillByVoice({Heard? first}) async {
-    if (_voiceRunning) return;
-    setState(() => _voiceRunning = true);
-    final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
-    ChoiceReply? choice;
-    var misses = 0;
-    String? before;
-    var answer = first;
-    // Each question at most twice: then it is left for the screen, never asked on and on.
-    final asked = <String, int>{};
-    try {
-      while (mounted) {
-        final question = _nextQuestion(choice);
-        if (question == null) break;
-        if (answer == null && (asked[question] = (asked[question] ?? 0) + 1) > 2) {
-          if (!_paidSaid && _filled.isNotEmpty) {
-            // Not understood twice: cash, the usual, and the owner can change it.
-            setState(() => _paidSaid = true);
-            before = tr('I’ll keep it as cash. Change it on screen if it was eSewa.');
-            continue;
-          }
-          await _voice.say(tr('Fill in the rest on screen.'));
-          return;
-        }
-        if (answer == null) {
-          answer = await _voice.ask(before == null ? question : '$before $question');
-          before = null;
-          if (!mounted || !_voiceRunning) return;
-          if (answer == null) {
-            final problem = _voice.problem;
-            if (problem == null) return; // Stopped.
-            if (problem == VoiceProblem.nothingHeard && ++misses < 2) continue;
-            await _voice.say('${VoiceSession.explain(problem, app.speechInput)} ${tr('Fill in the rest on screen.')}');
-            return;
-          }
-        }
-        final heard = answer;
-        answer = null;
-        misses = 0;
-        // Any answer may also say how it is paid, or the mobile number.
-        final paidBy = reader.paidBy(heard);
-        final phone = reader.phone(heard);
-        setState(() {
-          if (paidBy != null) {
-            _paidBy = paidBy;
-            _paidSaid = true;
-          }
-          if (phone != null) _phone.text = phone;
-        });
+  static String _qty(num q) => q == q.roundToDouble() ? '${q.round()}' : '$q';
 
-        if (choice != null || _filled.isEmpty) {
-          final got = reader.items(heard, answering: choice);
-          choice = got.choice;
-          final problems = [...got.problems, ..._addHeard(got.lines)];
-          if (got.paidBy != null && paidBy == null) {
-            setState(() {
-              _paidBy = got.paidBy!;
-              _paidSaid = true;
-            });
-          }
-          if (problems.isNotEmpty) before = problems.map((p) => tr('Not added: {what}', {'what': p})).join(' ');
-          continue;
-        }
-        if (!_paidSaid) {
-          if (paidBy == null) before = tr('Please say cash or eSewa.');
-          continue;
-        }
-        if (_customer.text.trim().isEmpty) {
-          final name = reader.name(heard);
-          if (name == null) {
-            before = tr('I didn’t get the name.');
-          } else {
-            setState(() => _customer.text = name);
-          }
-          continue;
-        }
-        if (!_phoneOk && phone == null) {
-          before = tr('I need the 10-digit mobile number, starting with 98 or 97.');
-        }
-      }
-      if (!mounted) return;
-      final reply = await _voice.ask(
-        '${before ?? ''} ${_readBack()} ${tr('Say yes to save, or no to change it on screen.')}'.trim(),
-      );
-      if (!mounted || !_voiceRunning) return;
-      final yes = reply == null ? null : SaleFromSpeech.yesNo(reply);
-      if (yes == true) {
-        if (!await _save()) {
-          await _voice.say(tr('Something needs fixing first. It is marked on screen.'));
-        }
-      } else {
-        await _voice.say(yes == false
-            ? tr('Okay. Change it on screen, then tap the button below to save.')
-            : tr('I’ll leave it on screen. Check it, then tap the button below to save.'));
-      }
-    } finally {
-      if (mounted) setState(() => _voiceRunning = false);
+  // ---- Filling by voice: one field at a time ----
+
+  InvoiceLineDraft? _lineAt(int i) => i < _lines.length ? _lines[i] : null;
+
+  /// Puts [p] on line [i] at its usual price; the quantity and price are asked next.
+  String? _setProduct(int i, Product p) {
+    final line = _lineAt(i);
+    if (line == null) return null;
+    if (p.tracksStock && p.stock <= 0) return tr('None of {name} left in stock.', {'name': p.name});
+    if (line.productId == p.id) return null;
+    if (_lines.indexed.any((e) => e.$1 != i && e.$2.productId == p.id)) {
+      return tr('{name} is already on the bill. Say another item.', {'name': p.name});
     }
+    setState(() => _lines[i] = InvoiceLineDraft(productId: p.id, quantity: '1', unit: p.unit, ratePaisa: p.price * 100));
+    return null;
   }
 
-  Future<void> _stopVoice() async {
-    setState(() => _voiceRunning = false);
-    await _voice.stop();
+  String? _setQuantity(int i, num q) {
+    final line = _lineAt(i);
+    final p = _product(line?.productId);
+    if (line == null || p == null) return null;
+    if (q <= 0) return tr('Please say a number above zero.');
+    if (p.tracksStock && q > p.stock) return tr('Only {stock} of {name} in stock.', {'stock': p.stockLabel, 'name': p.name});
+    setState(() => _lines[i] = InvoiceLineDraft(productId: p.id, quantity: _qty(q), unit: line.unit, ratePaisa: line.ratePaisa));
+    return null;
+  }
+
+  String? _setRate(int i, num rupees, {bool total = false}) {
+    final line = _lineAt(i);
+    if (line == null || line.productId == null) return null;
+    final q = num.tryParse(line.quantity) ?? 1;
+    final each = total && q > 0 ? rupees / q : rupees;
+    setState(() => _lines[i] = InvoiceLineDraft(
+          productId: line.productId,
+          quantity: line.quantity,
+          unit: line.unit,
+          ratePaisa: (each * 100).round(),
+        ));
+    return null;
+  }
+
+  /// More items said in one answer: each on a line of its own, with what was said of it.
+  Set<String> _addSpokenItems(List<SpokenItem> items) {
+    final filled = <String>{};
+    for (final item in items) {
+      final p = _product(item.productId);
+      if (p == null || _lines.any((l) => l.productId == p.id)) continue;
+      if (_lines.isEmpty || _lines.last.productId != null) setState(() => _lines.add(InvoiceLineDraft()));
+      final i = _lines.length - 1;
+      if (_setProduct(i, p) != null) continue;
+      filled.add('l$i.product');
+      final q = item.quantity == null ? null : SaleFromSpeech.inUnit(item.quantity!, item.unit, p.unit);
+      if (q != null && _setQuantity(i, q) == null) filled.add('l$i.qty');
+      if (item.rate != null && _setRate(i, item.rate!, total: item.rateIsTotal) == null) filled.add('l$i.rate');
+    }
+    return filled;
+  }
+
+  /// The sale's fields in order, as the screen shows them: each item (what, how many, the
+  /// price of one, then "anything else?"), how it is paid, the customer, the discount, a note.
+  List<VoiceField> _voiceFields() {
+    final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
+    final paidWords = {PaidBy.cash: tr('Cash'), PaidBy.esewa: 'eSewa', PaidBy.credit: tr('On credit')};
+    return [
+      for (var i = 0; i < _lines.length; i++) ...() {
+        final line = _lines[i];
+        final p = _product(line.productId);
+        final g = 'l$i';
+        return [
+          VoiceField(
+            id: '$g.product',
+            kind: FieldKind.product,
+            group: g,
+            label: tr('Item {n}', {'n': '${i + 1}'}),
+            question: i == 0 ? tr('What did you sell?') : tr('What else did you sell?'),
+            value: () => _product(_lineAt(i)?.productId)?.name,
+            apply: (a) => _setProduct(i, a.product!),
+          ),
+          if (p != null) ...[
+            VoiceField(
+              id: '$g.qty',
+              kind: FieldKind.quantity,
+              group: g,
+              slot: VoiceSlot.quantity,
+              unit: p.unit,
+              aliases: [p.name],
+              label: tr('Quantity of {name}', {'name': p.name}),
+              question: p.tracksStock
+                  ? '${tr('How many {name}?', {'name': p.name})} ${tr('{stock} in stock.', {'stock': p.stockLabel})}'
+                  : tr('How many {name}?', {'name': p.name}),
+              value: () => p.amountLabel(num.tryParse(_lineAt(i)?.quantity ?? '') ?? 0),
+              apply: (a) => _setQuantity(i, a.number!),
+            ),
+            VoiceField(
+              id: '$g.rate',
+              kind: FieldKind.money,
+              group: g,
+              slot: VoiceSlot.rate,
+              aliases: [p.name],
+              label: tr('Price of {name}', {'name': p.name}),
+              question: tr('Price of one {name}, in rupees?', {'name': p.name}),
+              value: () {
+                final paisa = _lineAt(i)?.ratePaisa;
+                return paisa == null ? null : tr('{rate} rupees', {'rate': Fmt.grouped((paisa / 100).round())});
+              },
+              apply: (a) => _setRate(i, a.number!, total: a.total),
+            ),
+            if (i == _lines.length - 1)
+              VoiceField(
+                id: '$g.more',
+                kind: FieldKind.more,
+                label: tr('Anything else'),
+                question: tr('Anything else? Say the next item, or say no.'),
+                apply: (a) {
+                  if (a.yes == true) setState(() => _lines.add(InvoiceLineDraft()));
+                  return null;
+                },
+              ),
+          ],
+        ];
+      }(),
+      VoiceField(
+        id: 'paid',
+        kind: FieldKind.choice,
+        slot: VoiceSlot.paidBy,
+        label: tr('Paid by'),
+        question: tr('Is it paid in cash, by eSewa, or on credit?'),
+        aliases: const ['payment', 'paid', 'cash', 'nagad', 'esewa', 'credit', 'udharo'],
+        choices: const [VoiceChoice(PaidBy.cash, 'Cash'), VoiceChoice(PaidBy.esewa, 'eSewa'), VoiceChoice(PaidBy.credit, 'On credit')],
+        match: reader.paidBy,
+        value: () => paidWords[_paidBy],
+        apply: (a) {
+          setState(() => _paidBy = a.choice! as PaidBy);
+          return null;
+        },
+      ),
+      VoiceField(
+        id: 'name',
+        kind: FieldKind.name,
+        slot: VoiceSlot.name,
+        optional: _cash,
+        label: tr('Customer name'),
+        question: tr('What is the customer’s name?'),
+        value: () => _customer.text.trim(),
+        apply: (a) {
+          setState(() => _customer.text = a.text!);
+          return null;
+        },
+      ),
+      VoiceField(
+        id: 'phone',
+        kind: FieldKind.phone,
+        slot: VoiceSlot.phone,
+        optional: _paidBy != PaidBy.esewa,
+        label: tr('Mobile number'),
+        question: tr('What is the customer’s mobile number?'),
+        value: () => _phone.text.trim().isEmpty ? null : _phone.text.replaceAll(RegExp(r'\D'), '').split('').join(' '),
+        apply: (a) {
+          setState(() => _phone.text = a.text!);
+          return null;
+        },
+      ),
+      VoiceField(
+        id: 'discount',
+        kind: FieldKind.discount,
+        slot: VoiceSlot.discount,
+        optional: true,
+        label: tr('Discount'),
+        question: tr('Any discount? Say a percent, or rupees off.'),
+        value: () {
+          final t = _discount.text.trim();
+          if (t.isEmpty || (double.tryParse(t) ?? 0) == 0) return null;
+          return _discountInRupees ? tr('{n} rupees off', {'n': t}) : tr('{n}% off', {'n': t});
+        },
+        apply: (a) {
+          final n = a.number!;
+          if (a.percent && n > 100) return tr('A discount can be at most 100 percent.');
+          if (!a.percent && n * 100 > _subtotal) return tr('The discount is more than the bill.');
+          setState(() {
+            _discount.text = _qty(n);
+            _discountInRupees = !a.percent;
+          });
+          return null;
+        },
+      ),
+      VoiceField(
+        id: 'note',
+        kind: FieldKind.text,
+        optional: true,
+        label: tr('Note'),
+        question: tr('Any note for the bill?'),
+        value: () => _note.text.trim(),
+        apply: (a) {
+          setState(() => _note.text = a.text!);
+          return null;
+        },
+      ),
+    ];
   }
 
   Future<bool> _save() async {
@@ -709,7 +760,12 @@ class _SellScreenState extends State<SellScreen> {
       return false;
     }
     app.refresh();
-    if (!_cash) await _send(invoice);
+    if (_paidBy == PaidBy.esewa) await _send(invoice);
+    if (_credit && mounted) {
+      final owed = tr('Written as credit to {name}: {amount}.', {'name': invoice.party.name, 'amount': Fmt.paisa(invoice.amountDuePaisa)});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(owed)));
+      if (voiceRunning) await voice.say(owed);
+    }
     if (!mounted) return true;
     setState(() => _saving = false);
     Navigator.of(context).pop(invoice);
@@ -744,7 +800,7 @@ class _SellScreenState extends State<SellScreen> {
             title: tr('Sell'),
             onBack: () => Navigator.of(context).pop(),
           ),
-          VoiceBar(session: _voice, language: app.language.label),
+          VoiceFillPanel(session: voice, app: app),
           Expanded(
             child: Form(
               key: _form,
@@ -763,20 +819,12 @@ class _SellScreenState extends State<SellScreen> {
                         style: TextStyle(color: p.muted, fontSize: BizType.readable),
                       ),
                     ),
-                  if (_canSpeak && app.products.isNotEmpty) ...[
-                    BizButton(
-                      label: _voiceRunning ? tr('Stop voice') : tr('Fill by voice'),
-                      icon: _voiceRunning ? BizIcons.close : BizIcons.mic,
-                      style: BizButtonStyle.secondary,
-                      expand: true,
-                      onPressed: _voiceRunning ? _stopVoice : () => _fillByVoice(),
+                  if (canSpeak && app.products.isNotEmpty)
+                    VoiceFillButton(
+                      running: voiceRunning,
+                      onStart: () => fillByVoice(_SellVoice(this)),
+                      onStop: stopVoice,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr('Say what you sold. BizAble asks for anything missing, reads it back, and saves when you say yes.'),
-                      style: TextStyle(color: p.muted, fontSize: BizType.readable),
-                    ),
-                  ],
                   GroupLabel(tr('Items')),
                   for (final (i, line) in _lines.indexed) ...[
                     if (i > 0) Divider(height: 22, color: p.border),
@@ -802,17 +850,16 @@ class _SellScreenState extends State<SellScreen> {
                   GroupLabel(tr('Paid by')),
                   Segmented<PaidBy>(
                     label: tr('Paid by'),
-                    options: [(PaidBy.cash, tr('Cash')), (PaidBy.esewa, 'eSewa')],
+                    options: [(PaidBy.cash, tr('Cash')), (PaidBy.esewa, 'eSewa'), (PaidBy.credit, tr('On credit'))],
                     selected: _paidBy,
-                    onChanged: (v) => setState(() {
-                      _paidBy = v;
-                      _paidSaid = true;
-                    }),
+                    onChanged: (v) => setState(() => _paidBy = v),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     _cash
                         ? tr('Paid now. You get a receipt to share.')
+                        : _credit
+                        ? tr('Paid later. It goes in Who owes you, and you can send a reminder with a pay link.')
                         : tr('The customer gets the invoice on their phone, with an eSewa pay link.'),
                     style: TextStyle(color: p.muted, fontSize: BizType.readable),
                   ),
@@ -834,11 +881,15 @@ class _SellScreenState extends State<SellScreen> {
                     keyboardType: TextInputType.phone,
                     inputFormatters: const [LatinDigits()],
                     decoration: InputDecoration(
-                      labelText: _cash ? tr('Mobile number (optional)') : tr('Mobile number'),
+                      labelText: _cash || _credit ? tr('Mobile number (optional)') : tr('Mobile number'),
                       hintText: '98XXXXXXXX',
                     ),
                     validator: _cash
                         ? null
+                        : _credit
+                        ? (v) => (v ?? '').trim().isNotEmpty && (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9
+                              ? tr('Enter the mobile number to send it to')
+                              : null
                         : (v) => (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9
                               ? tr('Enter the mobile number to send it to')
                               : null,
@@ -921,8 +972,10 @@ class _SellScreenState extends State<SellScreen> {
                         ? tr('Saving…')
                         : _cash
                         ? tr('Record sale and make receipt')
+                        : _credit
+                        ? tr('Save on credit')
                         : tr('Send invoice'),
-                    icon: _cash ? BizIcons.check : BizIcons.send,
+                    icon: _cash || _credit ? BizIcons.check : BizIcons.send,
                     expand: true,
                     onPressed: _saving || app.products.isEmpty ? null : _save,
                   ),
@@ -934,6 +987,24 @@ class _SellScreenState extends State<SellScreen> {
       ),
     );
   }
+}
+
+/// The Sell screen as a voice form: asked one field at a time ([WaterfallVoice]).
+class _SellVoice extends VoiceForm {
+  _SellVoice(this.screen);
+  final _SellScreenState screen;
+
+  @override
+  List<VoiceField> fields() => screen._voiceFields();
+
+  @override
+  String readBack() => screen._readBack();
+
+  @override
+  Future<bool> save() => screen._save();
+
+  @override
+  Future<Set<String>> addItems(List<SpokenItem> items) async => screen._addSpokenItems(items);
 }
 
 class _LineEditor extends StatefulWidget {
@@ -1341,6 +1412,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                                 context,
                                 title: tr('Cash from {name}', {'name': invoice.party.name}),
                                 duePaisa: invoice.amountDuePaisa,
+                                appState: widget.appState,
                               );
                               if (amount == null || !context.mounted) return;
                               final all = amount == invoice.amountDuePaisa;

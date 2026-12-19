@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/semantics.dart';
@@ -23,12 +24,16 @@ import 'package:biz_able_mobile/app/main_shell.dart';
 import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/features/assistant/demo_entry_interpreter.dart';
 import 'package:biz_able_mobile/features/invoices/invoice_paper.dart';
+import 'package:biz_able_mobile/features/purchases/buy_screen.dart';
 import 'package:biz_able_mobile/features/invoices/invoices_screen.dart' show SellScreen;
+import 'package:biz_able_mobile/features/invoices/form_tagger.dart';
 import 'package:biz_able_mobile/features/invoices/voice_fill.dart';
 
 void main() {
   // A fixed afternoon, so the seeded "today" records are all in the past.
   final now = DateTime(2026, 12, 14, 15);
+  // BizAble's form model, as the app loads it at start-up.
+  setUpAll(() => FormTagger.current = FormTagger.fromBytes(ByteData.sublistView(File('assets/nlu/form_tagger.bin').readAsBytesSync())));
 
   Future<AppState> pumpApp(
     WidgetTester tester,
@@ -167,7 +172,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('Speaking several items: heard words shown, each item checked, all recorded', (tester) async {
+  testWidgets('Speaking several items: heard words shown, each item checked, recorded on a tap', (tester) async {
     final speech = SpeechInput(backend: _FakeSpeech('दुई वटा बटुवा र एउटा झोला बेचें', then: ['हो']));
     final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
     await speech.prepare();
@@ -186,20 +191,32 @@ void main() {
     expect(find.text('दुई वटा बटुवा र एउटा झोला बेचें'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
+    // A guest has no invoices: the sale is recorded here, with buttons. Nothing more is
+    // asked by voice in the Assistant.
     expect(find.text(tr('Record {count} items', {'count': '2'})), findsOneWidget);
-    // Then it asks out loud and listens: "हो" (yes) saves them.
-    expect(find.text(tr('Listening in {language}…', {'language': 'नेपाली'})), findsOneWidget);
-    await tester.tap(find.text(tr('Done')));
-    await tester.pump();
+    expect(find.text(tr('Listening in {language}…', {'language': 'नेपाली'})), findsNothing);
+    await tester.ensureVisible(find.text(tr('Record {count} items', {'count': '2'})));
+    await tester.tap(find.text(tr('Record {count} items', {'count': '2'})));
     await tester.pumpAndSettle();
     expect(find.text(tr('{count} records saved.', {'count': '2'})), findsOneWidget);
     expect(appState.transactions.where((t) => t.productId == 'coin-purse' && t.quantity == 2), isNotEmpty);
     appState.setLanguage(AppLanguage.english);
   });
 
-  testWidgets('Sell fills itself by voice, asking only for what is missing', (tester) async {
+  testWidgets('Sell fills itself by voice, one field at a time', (tester) async {
     final speech = SpeechInput(
-      backend: _FakeSpeech('दुई वटा बटुवा इसेवाबाट बेचें', then: ['हरि गुरुङ', '९८४१२३४५६७', 'होइन']),
+      backend: _FakeSpeech('दुई वटा बटुवा इसेवाबाट बेचें', then: [
+        // The item, its quantity and eSewa came in the first answer: not asked again.
+        '६०० रुपैयाँ', // price of one
+        'छैन', // anything else
+        'हरि गुरुङ', // name
+        '९८४१२३४५६७', // mobile number
+        '५ प्रतिशत छुट', // discount
+        'पर्दैन', // note: skipped
+        // Read back: the price changed by naming it with the new one, then stopped.
+        'बटुवाको दर ६५०',
+        'stop',
+      ]),
     );
     final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
     await speech.prepare();
@@ -209,18 +226,44 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(tr('Fill by voice')));
-    for (var answer = 0; answer < 4; answer++) {
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(tr('Done')));
-      await tester.pump();
-    }
+    await _answerAll(tester, 12);
+    // The conversation stays on screen, each question and answer, until it is hidden.
+    expect(find.text(tr('Conversation')), findsOneWidget);
+    expect(find.text(tr('Okay. Check it on screen, then tap the button below to save.')), findsOneWidget);
+    await tester.tap(find.text(tr('Hide')));
     await tester.pumpAndSettle();
-    // Items and eSewa from the first answer; then the name and number it asked for; "no" leaves it.
-    expect(find.textContaining('Woven coin purse'), findsWidgets);
+    final fields = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text);
+    expect(fields, containsAll(['2', '650', 'हरि गुरुङ', '9841234567']));
     expect(find.widgetWithText(TextFormField, 'हरि गुरुङ'), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, '9841234567'), findsOneWidget);
     expect(find.text(tr('The customer gets the invoice on their phone, with an eSewa pay link.')), findsOneWidget);
     expect(find.text(tr('Fill by voice')), findsOneWidget);
+    // The 5% discount, further down the form.
+    await tester.scrollUntilVisible(find.text(tr('Discount % (optional)')), 300,
+        scrollable: find.descendant(of: find.byType(SellScreen), matching: find.byType(Scrollable)).first);
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text), contains('5'));
+  });
+
+  testWidgets('Sell on credit by voice: the name is needed, the number can be skipped', (tester) async {
+    final speech = SpeechInput(
+      backend: _FakeSpeech('दुई वटा बटुवा उधारोमा बेचें', then: ['हो', 'छैन', 'हरि गुरुङ', 'पर्दैन', 'पर्दैन', 'पर्दैन', 'stop']),
+    );
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => SellScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(tr('Fill by voice')));
+    await _answerAll(tester, 10);
+    await tester.tap(find.text(tr('Hide')));
+    await tester.pumpAndSettle();
+    final fields = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text).toList();
+    expect(fields, containsAll(['2', '550', 'हरि गुरुङ']));
+    expect(fields, isNot(contains('9841234567')));
+    expect(find.text(tr('Paid later. It goes in Who owes you, and you can send a reminder with a pay link.')), findsOneWidget);
+    expect(find.text(tr('Mobile number (optional)')), findsOneWidget);
   });
 
   testWidgets('Swiping changes the page and the bar follows', (tester) async {
@@ -482,6 +525,107 @@ void main() {
     expect(appState.transactions.first.productId, 'coin-purse');
   });
 
+  testWidgets('A purchase said to the Assistant opens Buy stock, which talks it through', (tester) async {
+    final speech = SpeechInput(
+      backend: _FakeSpeech('२० वटा बटुवा ३००० मा किनें', then: ['छैन', 'नगद', 'बटुवाको दर १६०', 'हो']),
+    );
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    // Voice Assisted is off: Buy stock is a conversation all the same.
+    expect(appState.voice, isFalse);
+    final stock = appState.productById('coin-purse')!.stock;
+    await tester.tap(navTooltip('Assistant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(tr('Speak to the assistant')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Done')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(BuyScreen), findsOneWidget);
+    expect(find.text(tr('Conversation')), findsOneWidget);
+    var saw = false;
+    for (var i = 0; i < 10 && find.byType(BuyScreen).evaluate().isNotEmpty; i++) {
+      final done = find.text(tr('Done'));
+      if (done.evaluate().isNotEmpty) {
+        saw |= find.textContaining('Say yes to save').evaluate().isNotEmpty;
+        await tester.tap(done.last);
+        await tester.pump();
+      }
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+    expect(saw, isTrue);
+    // 3,000 for 20 was the total (150 each); changed at the read back to 160 each; saved on
+    // yes; the stock went up 20.
+    final bought = appState.transactions.firstWhere((t) => t.productId == 'coin-purse' && t.type != TransactionType.sale);
+    expect((bought.amount, bought.quantity, bought.category), (3200, 20, 'Stock purchase'));
+    expect(appState.productById('coin-purse')!.stock, stock + 20);
+    expect(find.byType(BuyScreen), findsNothing);
+  });
+
+  testWidgets('Buy stock asks the cost of each item, and finds items none are left of', (tester) async {
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: SpeechInput(
+      backend: _FakeSpeech('५ वटा बटुवा किनें', then: ['जम्मा १००० पर्‍यो', 'छैन', 'नगद', 'हो']),
+    ));
+    await appState.speechInput.prepare();
+    final purse = appState.productById('coin-purse')!;
+    // None left: still a product to buy.
+    await appState.saveProduct(purse.copyWith(stock: 0));
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => BuyScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Fill by voice')));
+    await _answerAll(tester, 8, until: find.byType(BuyScreen));
+    final bought = appState.transactions.firstWhere((t) => t.productId == 'coin-purse' && t.type != TransactionType.sale);
+    expect((bought.amount, bought.quantity, bought.unitPrice), (1000, 5, 200));
+    expect(appState.productById('coin-purse')!.stock, 5);
+  });
+
+  testWidgets('The Assistant composer takes the whole width', (tester) async {
+    await pumpApp(tester, const Size(390, 844));
+    await tester.tap(navTooltip('Assistant'));
+    await tester.pumpAndSettle();
+    final send = tester.getRect(find.bySemanticsLabel(RegExp('Send message')).last);
+    final field = tester.getRect(find.byType(TextField));
+    // The mic at the left edge, send at the right, the field between: no gap kept for a
+    // floating button.
+    expect(field.left, lessThan(90));
+    expect(send.right, greaterThan(390 - 30));
+    expect(field.width, greaterThan(200));
+  });
+
+  testWidgets('A voice form can be paused and resumed with large buttons', (tester) async {
+    final speech = SpeechInput(backend: _FakeSpeech('दुई वटा बटुवा बेचें'));
+    final appState = await pumpApp(tester, const Size(390, 844), speechInput: speech);
+    await speech.prepare();
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => SellScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Fill by voice')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Done')), findsOneWidget);
+    expect(tester.getSize(find.ancestor(of: find.text(tr('Done')), matching: find.byType(InkWell)).first).height,
+        greaterThanOrEqualTo(56));
+    await tester.tap(find.text(tr('Pause')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Paused. Nothing is heard until you resume.')), findsOneWidget);
+    expect(find.text(tr('Done')), findsNothing);
+    await tester.tap(find.text(tr('Resume')));
+    await tester.pumpAndSettle();
+    // Listening again, from where it was: the first answer fills the items.
+    expect(find.text(tr('Done')), findsOneWidget);
+    await tester.tap(find.text(tr('Done')));
+    await tester.pumpAndSettle();
+    // It goes on to the next field: the price of the purse.
+    expect(find.textContaining(tr('Price of one {name}, in rupees?', {'name': 'Woven coin purse'})), findsWidgets);
+    await tester.tap(find.text(tr('Stop')));
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Fill by voice')), findsOneWidget);
+  });
+
   testWidgets('Assistant records a typed sale within stock', (tester) async {
     final appState = await pumpApp(tester, const Size(390, 844));
     final before = appState.transactions.length;
@@ -582,6 +726,101 @@ void main() {
     final repo = DemoBusinessRepository(now: now);
     final reader = SaleFromSpeech(products: repo.products, metrics: BusinessMetrics(repo.transactions, now: now));
     Heard said(String words) => Heard(words, toBizAbleCommand(words));
+
+    test('BizAble’s own model reads each field, without the rules', () {
+      FormSaid model(String words, [String? asked]) => reader.readByModel(FormTagger.current!, said(words), asked: asked);
+      String items(FormSaid f) =>
+          [for (final i in f.items) '${i.productId}|${i.quantity}|${i.unit}|${i.rate}${i.rateIsTotal ? ' total' : ''}${i.remove ? '|off' : ''}'].join(', ');
+      // Items, with quantity, rate (each or in total) and how it was paid.
+      var f = model('दुई वटा बटुवा इसेवाबाट बेचें');
+      expect((items(f), f.paidBy), ('coin-purse|2|pcs|null', PaidBy.esewa));
+      f = model('तीन वटा झोला एउटाको ८०० रुपैयाँ नगदमा');
+      expect((items(f), f.paidBy), ('dhaka-tote|3|pcs|800', PaidBy.cash));
+      f = model('sold 2 coin purses at 600 each by e-sewa, 5 percent discount');
+      expect((items(f), f.paidBy, f.discountPercent), ('coin-purse|2|null|600', PaidBy.esewa, 5));
+      expect(items(model('दुई वटा बटुवा र एउटा झोला')), 'coin-purse|2|pcs|null, dhaka-tote|1|null|null');
+      expect(items(model('jhola 2 wata jamma 1600')), 'dhaka-tote|2|pcs|1600 total');
+      // A change, to a named item or the one being talked about; an item taken off.
+      const change = 'What should I change? Say the item and the new quantity or rate, the discount, or the payment.';
+      expect(items(model('बटुवाको दर ६०० बनाउ', change)), 'coin-purse|null|null|600');
+      expect(items(model('दर छ सय', change)), 'null|null|null|600');
+      expect(items(model('तीन वटा बनाउनुहोस्', change)), 'null|3|pcs|null');
+      expect(items(model('झोला हटाउनुहोस्', change)), 'dhaka-tote|null|null|null|off');
+      // Discounts, payment, name and number, yes and no.
+      expect(model('५० रुपे छुट दिनुस्', change).discountRupees, 50);
+      expect(model('५ प्रतिशत छुट', change).discountPercent, 5);
+      expect(model('ई-सेवा', tr('Is it paid in cash, by eSewa, or on credit?')).paidBy, PaidBy.esewa);
+      expect(model('ई सेवा बाट').paidBy, PaidBy.esewa);
+      expect(model('नगद', tr('Is it paid in cash, by eSewa, or on credit?')).paidBy, PaidBy.cash);
+      expect(model('हरि गुरुङ', tr('What is the customer’s name?')).name, 'हरि गुरुङ');
+      expect(model('९८४१२३४५६७', tr('What is the customer’s mobile number?')).phone, '9841234567');
+      f = model('ग्राहक सीता शर्मा ९८०१२३४५६७', change);
+      expect((f.name, f.phone), ('सीता शर्मा', '9801234567'));
+      const readBack = '2 Woven coin purse, 550 rupees each. Say yes to save, or say what to change.';
+      expect(model('होइन', readBack).answer, isFalse);
+      expect(model('हो', readBack).answer, isTrue);
+      // What a first sentence is for.
+      expect(model('बटुवा कति बाँकी छ').intent, SpokenIntent.stock);
+      expect(model('आज कति बिक्री भयो').intent, SpokenIntent.question);
+      expect(model('दुई वटा बटुवा बेचें').intent, SpokenIntent.sell);
+      expect(model('बिजुली बिल ५०० तिरें').intent, SpokenIntent.expense);
+      // Credit (उधारो): rupees with no goods, goods on credit, money paid back, who owes, reminders.
+      f = model('हरिलाई ५०० उधारो');
+      expect((f.intent, f.paidBy, f.name, f.amount), (SpokenIntent.sell, PaidBy.credit, 'हरि', 500));
+      f = model('दुई वटा बटुवा उधारोमा बेचें');
+      expect((f.intent, f.paidBy, items(f)), (SpokenIntent.sell, PaidBy.credit, 'coin-purse|2|pcs|null'));
+      expect(model('उधारो', tr('Is it paid in cash, by eSewa, or on credit?')).paidBy, PaidBy.credit);
+      f = model('सीताले ३०० तिरिन्');
+      expect((f.intent, f.name, f.amount), (SpokenIntent.collect, 'सीता', 300));
+      f = model('Hari paid 500 by esewa');
+      expect((f.intent, f.name, f.amount, f.paidBy), (SpokenIntent.collect, 'Hari', 500, PaidBy.esewa));
+      expect(model('कसले कति तिर्न बाँकी छ').intent, SpokenIntent.owing);
+      f = model('हरिको उधारो कति छ');
+      expect((f.intent, f.name), (SpokenIntent.owing, 'हरि'));
+      f = model('हरिलाई सम्झाउनुहोस्');
+      expect((f.intent, f.name), (SpokenIntent.remind, 'हरि'));
+      expect(model('३००', tr('How much did {name} pay?', {'name': 'Hari'})).amount, 300);
+      // Buying and ordering stock.
+      f = model('२० वटा बटुवा ३००० मा किनें');
+      expect((f.intent, items(f)), (SpokenIntent.buy, 'coin-purse|20|pcs|3000 total'));
+      f = model('बटुवा २० वटा मगाउनुहोस्');
+      expect((f.intent, items(f)), (SpokenIntent.order, 'coin-purse|20|pcs|null'));
+    });
+
+    test('any field from any answer, in Nepali or English', () {
+      FormSaid read(String words, [String? asked]) => reader.read(said(words), asked: asked);
+      // Discounts: percent, or rupees.
+      expect(read('५० प्रतिशत छुट').discountPercent, 50);
+      expect(read('5 percent discount').discountPercent, 5);
+      expect(read('५०% छुट').discountPercent, 50);
+      expect(read('छुट ५० रुपैयाँ').discountRupees, 50);
+      expect(read('५ रुपे छुट दिनुस्').discountRupees, 5);
+      // A new rate for a product, or for the item being talked about; a new quantity.
+      final rate = read('बटुवाको दर ६०० बनाउ').items.single;
+      expect((rate.productId, rate.rate, rate.quantity), ('coin-purse', 600, null));
+      final bare = read('दर छ सय').items.single;
+      expect((bare.productId, bare.rate), (null, 600));
+      final qty = read('तीन वटा बनाउनुहोस्').items.single;
+      expect((qty.productId, qty.quantity), (null, 3));
+      // Taken off.
+      final off = read('झोला हटाउनुहोस्').items.single;
+      expect((off.productId, off.remove), ('dhaka-tote', true));
+      // Cash or e-Sewa, however written; a name said in passing; a number; yes and no.
+      expect(read('ई-सेवा').paidBy, PaidBy.esewa);
+      expect(read('इसेवा बाट तिर्यो').paidBy, PaidBy.esewa);
+      expect(read('नगद').paidBy, PaidBy.cash);
+      expect(read('ग्राहक हरि गुरुङ').name, 'हरि गुरुङ');
+      expect(read('हरि गुरुङ', tr('What is the customer’s name?')).name, 'हरि गुरुङ');
+      final number = read('९८४१२३४५६७', tr('What is the customer’s mobile number?'));
+      expect((number.phone, number.items.length, number.choice), ('9841234567', 0, null));
+      expect(read('होइन').answer, isFalse);
+      expect(read('हो').answer, isTrue);
+      expect(read('होइन').choice, isNull);
+      // All at once.
+      final all = read('दुई वटा बटुवा दर ६०० ई-सेवाबाट, ५ प्रतिशत छुट, ग्राहक हरि गुरुङ ९८४१२३४५६७');
+      expect((all.items.single.quantity, all.items.single.rate), (2, 600));
+      expect((all.paidBy, all.discountPercent, all.phone), (PaidBy.esewa, 5, '9841234567'));
+    });
 
     test('several items, each checked, with the payment', () {
       final got = reader.items(said('दुई वटा बटुवा र एउटा झोला इसेवाबाट बेचें'));
@@ -808,6 +1047,20 @@ class _Loudness extends _FakeSpeech {
 
   @override
   Stream<double> levels() => Stream.periodic(const Duration(milliseconds: 50), (i) => i).take(sound.length).map((i) => sound[i]);
+}
+
+/// Taps Done for each question of a voice conversation, up to [most] times, while [until]
+/// (if given) is on screen.
+Future<void> _answerAll(WidgetTester tester, int most, {Finder? until}) async {
+  for (var i = 0; i < most; i++) {
+    await tester.pumpAndSettle();
+    if (until != null && until.evaluate().isEmpty) break;
+    final done = find.text(tr('Done'));
+    if (done.evaluate().isEmpty) break;
+    await tester.tap(done.last);
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
 }
 
 class _FakeSpeech implements SpeechBackend {

@@ -1,0 +1,24 @@
+{"products":[
+ {"id":"g-rice","name":"Basmati rice","price":160,"cost":135,"unit":"kg"},
+ {"id":"g-sugar","name":"Sugar","price":110,"cost":95,"unit":"kg"},
+ {"id":"g-oil","name":"Mustard oil","price":320,"cost":280,"unit":"l"},
+ {"id":"g-noodle","name":"Wai Wai noodles","price":25,"cost":20,"unit":"pcs"},
+ {"id":"g-soap","name":"Dettol soap","price":60,"cost":48,"unit":"pcs"},
+ {"id":"g-tea","name":"Tokla tea","price":240,"cost":200,"unit":"packet"},
+ {"id":"g-egg","name":"Eggs","price":18,"cost":14,"unit":"pcs"}],
+"cases":[
+ {"form":"sell","said":"५ केजी चामल ८०० मा बेचें, नगद","want":{"items":[["g-rice",5,160]],"paid":"cash"}},
+ {"form":"sell","said":"sold 2 kg sugar and 1 litre mustard oil, cash","want":{"items":[["g-sugar",2,null],["g-oil",1,null]],"paid":"cash"}},
+ {"form":"sell","said":"दस वटा वाइवाइ पच्चीस रुपैयाँका दरले, इसेवा, ग्राहक गीता शर्मा, ९८४५५६६७७८","want":{"items":[["g-noodle",10,25]],"paid":"esewa","name":"गीता शर्मा","phone":"9845566778"}},
+ {"form":"sell","said":"a dettol soap and 12 eggs cash","want":{"items":[["g-soap",1,null],["g-egg",12,null]],"paid":"cash"}},
+ {"form":"sell","said":"तीन प्याकेट टोक्ला चिया जम्मा सात सय बीसमा, उधारो, रामलाई","want":{"items":[["g-tea",3,240]],"paid":"credit","name":"राम"}},
+ {"form":"sell","said":"dui litre tel 640 ma nagad","want":{"items":[["g-oil",2,320]],"paid":"cash"}},
+ {"form":"sell","said":"एक दर्जन अण्डा बेचें","want":{"items":[["g-egg",12,null]]}},
+ {"form":"sell","asked":"What is the customer’s mobile number?","said":"नौ आठ चार पाँच पाँच छ छ सात सात आठ","want":{"phone":"9845566778"}},
+ {"form":"sell","asked":"What is the customer’s name?","said":"customer ko naam Gita Sharma","want":{"name":"Gita Sharma"}},
+ {"form":"buy","said":"पच्चीस केजी चामल एक सय पैंतीसमा किनें, नगद","want":{"items":[["g-rice",25,135]],"paid":"cash"}},
+ {"form":"buy","said":"bought 50 kg sugar for 4750 in total, esewa","want":{"items":[["g-sugar",50,95]],"paid":"esewa"}},
+ {"form":"buy","said":"२ बाकस साबुन, एक बाकसमा ४८ वटा, ४८ रुपैयाँका दरले","want":{"items":[["g-soap",null,48]]}},
+ {"form":"buy","said":"kineko 100 ota wai wai 20 ko dar le","want":{"items":[["g-noodle",100,20]]}},
+ {"form":"buy","said":"दस लिटर तोरीको तेल किनें दुई हजार आठ सयमा","want":{"items":[["g-oil",10,280]]}}
+]}

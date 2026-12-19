@@ -305,11 +305,16 @@ class AppState extends ChangeNotifier {
   /// Says [text] to the owner and waits until it has been said, before the app listens
   /// for the answer: in the ElevenLabs voice when online voice is on, else in the phone's
   /// voice. With TalkBack on, TalkBack says it instead (a second voice would talk over it),
-  /// and this waits about as long as that takes. Only for owners who chose Voice Assisted
-  /// (or use TalkBack): for everyone else the words are on screen and nothing is said.
+  /// and this waits about as long as that takes. Only for owners who chose Voice Assisted:
+  /// for everyone else (TalkBack users too) the words are on screen and nothing is said.
   /// True if something was said.
-  Future<bool> talk(String text) async {
+  ///
+  /// [always]: said even without Voice Assisted. Only for a conversation the owner started
+  /// themselves (filling Sell or a purchase by voice), where the questions are the point.
+  Future<bool> talk(String text, {bool always = false}) async {
     await speech.stop();
+    // Only for owners who chose Voice Assisted: not through TalkBack either.
+    if (!_voice && !always) return false;
     final screenReader =
         WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
     if (screenReader) {
@@ -318,7 +323,6 @@ class AppState extends ChangeNotifier {
       await Future<void>.delayed(Duration(milliseconds: ms.clamp(1200, 15000)));
       return true;
     }
-    if (!_voice) return false;
     final file = await speechInput.voiceFile(text);
     if (file == null || !await speech.playAndWait(file)) {
       await speech.speakAndWait(text, rate: _speechRate, language: _language.code);

@@ -219,7 +219,12 @@ class _StatementScreenState extends State<StatementScreen> {
 
   Future<void> _pay() async {
     final s = _statement!;
-    final amount = await askPaymentAmount(context, title: tr('Cash from {name}', {'name': s.customer.name}), duePaisa: s.balancePaisa);
+    final amount = await askPaymentAmount(
+      context,
+      title: tr('Cash from {name}', {'name': s.customer.name}),
+      duePaisa: s.balancePaisa,
+      appState: app,
+    );
     if (amount == null || !mounted) return;
     setState(() => _working = true);
     final saved = await savePayment(
