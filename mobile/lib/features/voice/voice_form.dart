@@ -13,7 +13,10 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../app/speech_input.dart';
+import '../../data/api/api_client.dart' show ApiException;
 import '../../app/voice_session.dart';
 import '../../domain/business_metrics.dart';
 import '../../domain/product.dart';
@@ -227,10 +230,28 @@ class WaterfallVoice {
     _carry = first;
     if (!await _fillAll()) return;
     if (!form.confirmFirst) {
-      if (running() && !await form.save()) await talk.say(tr('Something needs fixing first. It is marked on screen.'));
+      await _save();
       return;
     }
     await _confirm();
+  }
+
+  /// Saves the form. When it can't be (something to fix, no connection, the server said no),
+  /// says so; what was filled in stays on screen to save with the button.
+  Future<void> _save() async {
+    String? why;
+    try {
+      if (await form.save()) return;
+    } on ApiException catch (e) {
+      why = e.message;
+    } catch (e) {
+      debugPrint('Saving by voice failed: $e');
+      why = tr('Something went wrong.');
+    }
+    if (!running()) return;
+    await talk.say(why == null
+        ? tr('It isn’t saved yet. Check what is marked on screen, then tap the button below to save.')
+        : tr('It couldn’t be saved: {reason} What you said stays on screen; tap the button below to try again.', {'reason': why}));
   }
 
   VoiceField? get _next => form
@@ -457,7 +478,7 @@ class WaterfallVoice {
       final yes = reader.yesNo(heard);
       if (target == null) {
         if (yes == true) {
-          if (!await form.save()) await talk.say(tr('Something needs fixing first. It is marked on screen.'));
+          await _save();
           return;
         }
         if (_says(heard, _stopWords)) {
@@ -764,8 +785,10 @@ class FieldReader {
     final said = formSaid(field, heard)!;
     final item = said.items.where((i) => i.productId != null).firstOrNull;
     if (item != null) return FieldAnswer(yes: true, product: products.firstWhere((p) => p.id == item.productId), said: said);
-    if (said.choice != null) return FieldAnswer(yes: true, product: said.choice!.choices.first, said: said);
+    // A plain "no" ("छैन", "पुग्यो") is no, even where it sounds a little like a product.
     final yes = yesNo(heard);
+    if (yes == false) return FieldAnswer(yes: false);
+    if (said.choice != null) return FieldAnswer(yes: true, product: said.choice!.choices.first, said: said);
     return yes == null ? null : FieldAnswer(yes: yes);
   }
 }

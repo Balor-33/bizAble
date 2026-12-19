@@ -399,6 +399,12 @@ class AppState extends ChangeNotifier {
         _status = AppStatus.failed;
         _startError = e.message;
       }
+    } catch (e) {
+      // Anything else (the phone's storage, a plugin): the screen to try again, never a
+      // spinner that doesn't end.
+      debugPrint('Start failed: $e');
+      _status = AppStatus.failed;
+      _startError = tr('BizAble couldn’t open your account. Try again.');
     }
     notifyListeners();
   }

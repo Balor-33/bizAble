@@ -41,6 +41,14 @@ mixin VoiceFill<T extends StatefulWidget> on State<T> {
         form: form,
         running: () => mounted && voiceRunning,
       ).run(first: first);
+    } catch (e, stack) {
+      // Never lost: the form stays as filled, and the owner is told.
+      debugPrint('Voice form stopped: $e\n$stack');
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text(tr('Voice stopped because something went wrong. What is filled in stays on screen.')),
+        ));
+      }
     } finally {
       if (mounted) setState(() => voiceRunning = false);
     }

@@ -2409,4 +2409,14 @@ const ne = <String, String>{
       'बोलेर सोध्नुहोस्',
   'New product':
       'नयाँ सामान',
+  'It isn’t saved yet. Check what is marked on screen, then tap the button below to save.':
+      'अझै सेभ भएको छैन। स्क्रिनमा चिन्ह लगाइएको कुरा हेर्नुहोस्, अनि तलको बटन थिचेर सेभ गर्नुहोस्।',
+  'It couldn’t be saved: {reason} What you said stays on screen; tap the button below to try again.':
+      'सेभ हुन सकेन: {reason} तपाईंले भनेको कुरा स्क्रिनमै छ; फेरि प्रयास गर्न तलको बटन थिच्नुहोस्।',
+  'Something went wrong.':
+      'केही गडबड भयो।',
+  'Voice stopped because something went wrong. What is filled in stays on screen.':
+      'केही गडबड भएकाले बोलेर भर्ने काम रोकियो। भरिएको कुरा स्क्रिनमै छ।',
+  'BizAble couldn’t open your account. Try again.':
+      'BizAble ले तपाईंको खाता खोल्न सकेन। फेरि प्रयास गर्नुहोस्।',
 };
