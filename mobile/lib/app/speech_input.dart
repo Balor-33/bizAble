@@ -195,7 +195,13 @@ class SpeechInput extends ChangeNotifier {
   /// Starts listening. False if nothing can listen now or the microphone was refused.
   Future<bool> start() async {
     if (!canListen || _listening) return false;
-    final started = await _backend.startRecording();
+    bool started;
+    try {
+      started = await _backend.startRecording();
+    } catch (e) {
+      debugPrint('The microphone could not start: $e');
+      started = false;
+    }
     _listening = started;
     notifyListeners();
     return started;
@@ -235,6 +241,10 @@ class SpeechInput extends ChangeNotifier {
         done.complete();
         sub.cancel();
       }
+    }, onError: (Object e) {
+      // Loudness can't be read: wait for Done (or the time limit) instead.
+      debugPrint('Microphone level unavailable: $e');
+      sub.cancel();
     });
     return done.future;
   }

@@ -190,3 +190,13 @@ async def test_a_refused_key_stops_at_once(monkeypatch):
 def test_rupees_in_nepali_grouping():
     assert insights.rs(123456789) == "रु 12,34,568"
     assert insights.rs(-50000) == "रु -500"
+
+
+def test_an_empty_model_list_means_the_default(monkeypatch):
+    # An env file with "AI_MODELS=" left empty must not switch the AI off.
+    from app.services import ai
+
+    monkeypatch.setattr(get_settings(), "ai_models", "")
+    assert ai.models() == [ai.DEFAULT_MODELS]
+    monkeypatch.setattr(get_settings(), "ai_models", " , ")
+    assert ai.models() == [ai.DEFAULT_MODELS]

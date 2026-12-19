@@ -38,3 +38,11 @@ services:
         sync: false
       - key: ELEVENLABS_VOICE_ID
         sync: false
+      # Optional: AI business advice (Insights and the Assistant). Any OpenAI-style chat API;
+      # NVIDIA's by default. Without a key the server's own rules give the advice.
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: AI_MODELS
+        sync: false

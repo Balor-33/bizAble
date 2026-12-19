@@ -29,8 +29,13 @@ def configured() -> bool:
     return bool(get_settings().ai_api_key) and bool(models())
 
 
+DEFAULT_MODELS = "qwen/qwen4-35b-a3b"
+
+
 def models() -> list[str]:
-    return [m.strip() for m in get_settings().ai_models.split(",") if m.strip()]
+    """The models to try, in order. An empty AI_MODELS (as an env file may leave it) means the default."""
+    names = [m.strip() for m in get_settings().ai_models.split(",") if m.strip()]
+    return names or [DEFAULT_MODELS]
 
 
 def short_name(model: str) -> str:

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -13,6 +14,11 @@ const _demo = bool.fromEnvironment('DEMO');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // An error nothing caught is written to the log; the app keeps running.
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Uncaught: $error\n$stack');
+    return true;
+  };
   final appState = _demo
       ? AppState(backend: Backend.demo())
       : AppState(backend: Backend.connect());
