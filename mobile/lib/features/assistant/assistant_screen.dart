@@ -23,6 +23,10 @@ import '../../ui/widgets.dart';
 import '../invoices/invoices_screen.dart' show InvoiceDetailScreen, openSell;
 import '../invoices/form_tagger.dart' show FormTagger;
 import '../invoices/voice_fill.dart' show FormSaid, PaidBy, SaleFromSpeech, SpokenIntent;
+import '../../data/api/api_client.dart' show ApiException;
+import '../../data/api/shop_api.dart' show InsightReport;
+import '../insights/advice_view.dart';
+import '../insights/insights_screen.dart';
 import '../orders/order_sheet.dart' show openOrder;
 import '../purchases/buy_screen.dart' show openBuy;
 import 'demo_entry_interpreter.dart';
@@ -98,6 +102,14 @@ class _InvoicesTurn extends _Turn {
   final List<Invoice> invoices;
 }
 
+/// Advice on the shop (an AI model on the server, or its rules), while it loads and after.
+class _AdviceTurn extends _Turn {
+  _AdviceTurn(this.question);
+  final String question;
+  InsightReport? report;
+  String? failed;
+}
+
 /// The mic: idle, listening to the owner, or working out what they said.
 enum _Voice { idle, listening, working }
 
@@ -140,6 +152,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       if (turn is _ItemsTurn) return _itemsSpeech(turn);
       if (turn is _ActionTurn) return turn.text;
       if (turn is _InvoicesTurn) return turn.text;
+      if (turn is _AdviceTurn) return turn.report?.summary ?? '';
     }
     return _greeting;
   }
@@ -233,6 +246,41 @@ class _AssistantScreenState extends State<AssistantScreen> {
           .hasMatch(message) ||
           RegExp(r'बिल बनाउ|बिल पठाउ|बिल काट|इनभ्वाइस|बिजक').hasMatch(message));
 
+  /// "How can I improve my business?", "business insight", "सुझाव दिनुहोस्": advice.
+  static bool _wantsAdvice(String message) =>
+      RegExp(r'\b(insights?|advice|advise|suggest(?:ion)?s?|tips?|improve|grow(?:th)?|strategy)\b|'
+              r'how (?:can|do|should) i (?:sell|earn|make|do) (?:more|better)|business (?:analysis|review)|'
+              r'\b(sujhav|salah|sudhar)\w*',
+              caseSensitive: false)
+          .hasMatch(message) ||
+      RegExp(r'सुझाव|सल्लाह|सुधार|व्यापार बढाउ|व्यापार कसरी|कसरी बढी (?:बेच|कमाउ)|बढी नाफा कसरी').hasMatch(message);
+
+  /// Advice on the shop: from the server (an AI model, or its rules), shown here in short with
+  /// the way to Insights for the rest. Without the server, the Insights screen's own tips.
+  Future<void> _advise(String message) async {
+    setState(() => _turns.add(_UserTurn(message)));
+    _scrollToEnd();
+    final b = app.backend;
+    if (b == null) {
+      _say(tr('Open Insights for tips from your records. Sign in to get advice written for your shop.'));
+      return;
+    }
+    final turn = _AdviceTurn(message);
+    setState(() => _turns.add(turn));
+    _scrollToEnd();
+    try {
+      final report = await b.shop.insights(language: app.language.code, question: message);
+      if (!mounted) return;
+      setState(() => turn.report = report);
+      if (app.voice) app.speak(report.speech);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => turn.failed = e.message);
+    } catch (_) {
+      if (mounted) setState(() => turn.failed = tr('Advice could not be loaded. Check the connection and try again.'));
+    }
+    _scrollToEnd();
+  }
+
   /// A spoken bill goes to the Sell screen, which fills itself from what was said and
   /// asks for the rest (the customer, their number) by voice.
   void _toSell(Heard heard) {
@@ -268,6 +316,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _ItemsTurn() => _itemsSpeech(turn),
     _ActionTurn(:final text) => text,
     _InvoicesTurn(:final text) => text,
+    _AdviceTurn() => turn.report?.speech ?? '',
     _UserTurn(:final text) => text,
   };
 
@@ -364,6 +413,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   /// - an expense, stock or a question: the answer (an expense is confirmed on screen);
   /// - not clear: what it can do.
   Future<void> _route(Heard heard) async {
+    if (_wantsAdvice('${heard.said} ${heard.command}')) return _advise(heard.said);
     final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
     final said = reader.read(heard);
     final intent = said.intent == SpokenIntent.other && said.namesItems ? SpokenIntent.sell : said.intent;
@@ -404,6 +454,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
   void _typed(String text) {
     final message = text.trim();
     if (message.isEmpty || _processing) return;
+    if (_wantsAdvice(message)) {
+      _input.clear();
+      _advise(message);
+      return;
+    }
     if (FormTagger.current != null) {
       final heard = Heard(message, message);
       final said = SaleFromSpeech(products: app.products, metrics: app.metrics).read(heard);
@@ -905,6 +960,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           onEdit: (i) => _editItem(turn, i),
                           onCancel: () => setState(() => turn.status = _DraftStatus.cancelled),
                         ),
+                        _AdviceTurn() => _AdviceCard(
+                          turn: turn,
+                          onReadAloud: () => app.speak(turn.report?.speech ?? ''),
+                          onMore: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => InsightsScreen(appState: app),
+                          )),
+                        ),
                         _InvoicesTurn() => _InvoicesCard(
                           turn: turn,
                           onReadAloud: () => app.speak(turn.text),
@@ -1133,6 +1195,51 @@ class _ActionCard extends StatelessWidget {
 
 /// The unpaid invoices: who, which invoice, how much is still owed, and if it is overdue.
 /// Each opens its invoice, with the pay link and reminder.
+/// Advice in the chat: loading, then the summary and the first three, with the rest in
+/// Insights.
+class _AdviceCard extends StatelessWidget {
+  const _AdviceCard({required this.turn, required this.onReadAloud, required this.onMore});
+
+  final _AdviceTurn turn;
+  final VoidCallback onReadAloud;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = turn.report;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AssistantAvatar(),
+          const SizedBox(width: 8),
+          Expanded(
+            child: report != null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AdviceView(report: report, compact: true, onReadAloud: onReadAloud),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: BizTextButton(
+                          label: tr('All advice and figures in Insights'),
+                          icon: BizIcons.insights,
+                          onPressed: onMore,
+                        ),
+                      ),
+                    ],
+                  )
+                : _BubbleBox(
+                    text: turn.failed ?? tr('Reading your figures… this takes a few seconds.'),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _InvoicesCard extends StatelessWidget {
   const _InvoicesCard({required this.turn, required this.onReadAloud, required this.onOpen});
 

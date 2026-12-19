@@ -170,6 +170,8 @@ class DemoServer extends http.BaseClient {
       case 'DELETE transactions':
         _deleteRecord(at(1));
         return (204, null);
+      case 'POST insights':
+        return (200, _insights(b()));
       case 'GET reports':
         if (at(1) == 'dashboard') return (200, _dashboard());
         if (at(1) == 'products') return (200, _productReport(query['from'], query['to']));
@@ -1060,6 +1062,102 @@ class DemoServer extends http.BaseClient {
   }
 
   /// Profit per product: typed-in sales and invoice lines, from [from] to [to] (days, inclusive).
+  /// Advice for the demo shop, worked out here from its own figures (the real server asks
+  /// an AI model). Marked "demo" so the app says where it came from.
+  Map<String, dynamic> _insights(Map<String, dynamic> body) {
+    final ne = body['language'] == 'ne';
+    String t(String en, String np) => ne ? np : en;
+    final from = _today.subtract(const Duration(days: 89));
+    String day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final rows = (_productReport(day(from), day(_today))['products'] as List).cast<Map<String, dynamic>>();
+    final recent = _txns.where((x) => !x.occurredAt.isBefore(from));
+    final sales = recent.where((x) => x.type == 'sale').fold<int>(0, (a, x) => a + x.amountPaisa);
+    final cost = recent.where((x) => x.type == 'sale').fold<int>(0, (a, x) => a + (x.costPaisa ?? 0));
+    final running = recent
+        .where((x) => x.type == 'expense' && x.productId == null)
+        .fold<int>(0, (a, x) => a + x.amountPaisa);
+    final profit = sales - cost - running;
+    final keep = sales == 0 ? 0 : (profit * 100 / sales).round();
+    final earners = rows.where((r) => (r['profitPaisa'] as int? ?? 0) > 0).toList()
+      ..sort((a, b) => (b['profitPaisa'] as int).compareTo(a['profitPaisa'] as int));
+    final soldIds = {for (final r in rows) r['productId']};
+    final low = _products.where((p) => p.tracksStock && p.low != null && p.stock <= p.low!).toList();
+    final slow = _products.where((p) => p.tracksStock && p.stock > 0 && !soldIds.contains(p.id)).toList();
+    final collect = (_dashboard()['toCollect'] as Map).cast<String, dynamic>();
+    final overdue = collect['overduePaisa'] as int;
+    final top = earners.firstOrNull;
+    final insights = [
+      if (top != null)
+        {
+          'kind': 'growth', 'priority': 1,
+          'title': t('${top['name']} earns you the most', '${top['name']} ले सबैभन्दा धेरै कमाउँछ'),
+          'detail': t('It made ${Fmt.paisa(top['profitPaisa'] as int)} profit in 90 days.',
+              '९० दिनमा ${Fmt.paisa(top['profitPaisa'] as int)} नाफा भयो।'),
+          'action': t('Keep it in stock and put it at the front, where tourists see it first.',
+              'यसलाई सधैँ स्टकमा राख्नुहोस् र पर्यटकले पहिले देख्ने ठाउँमा राख्नुहोस्।'),
+          'impact': t('Fewer lost sales of your best earner.', 'धेरै कमाउने सामानको बिक्री नछुट्ने।'),
+        },
+      if (low.isNotEmpty)
+        {
+          'kind': 'stock', 'priority': 1,
+          'title': t('Order before you run out', 'सकिनुअघि मगाउनुहोस्'),
+          'detail': low.take(4).map((p) => p.name).join(', '),
+          'action': t('Order these from your dealer this week.', 'यो हप्ता डिलरबाट मगाउनुहोस्।'),
+          'impact': t('No empty shelf when customers ask.', 'ग्राहकले माग्दा सामान हुने।'),
+        },
+      if (overdue > 0)
+        {
+          'kind': 'cash', 'priority': 1,
+          'title': t('Money overdue', 'म्याद नाघेको पैसा'),
+          'detail': t('${Fmt.paisa(overdue)} is past its due date.', '${Fmt.paisa(overdue)} को म्याद नाघेको छ।'),
+          'action': t('Send a reminder with the eSewa pay link from Who owes you.',
+              'उधारोबाट eSewa भुक्तानी लिङ्कसहित सम्झना पठाउनुहोस्।'),
+          'impact': t('Cash back in the shop sooner.', 'नगद चाँडो पसलमा।'),
+        },
+      if (slow.isNotEmpty)
+        {
+          'kind': 'stock', 'priority': 2,
+          'title': t('Stock that is not selling', 'नबिकेको स्टक'),
+          'detail': t('${slow.take(3).map((p) => p.name).join(', ')}: not sold in 90 days.',
+              '${slow.take(3).map((p) => p.name).join(', ')}: ९० दिनमा बिकेन।'),
+          'action': t('Offer them with a best seller as a gift set before the festival season.',
+              'चाडपर्वअघि धेरै बिक्ने सामानसँग उपहार सेटका रूपमा बेच्नुहोस्।'),
+          'impact': t('Money tied up in stock comes back as cash.', 'स्टकमा अड्किएको पैसा नगद बन्ने।'),
+        },
+      {
+        'kind': 'pricing', 'priority': 2,
+        'title': t('Profit per sale', 'हरेक बिक्रीको नाफा'),
+        'detail': t('You keep $keep% of sales as profit.', 'बिक्रीको $keep% नाफा।'),
+        'action': t('Raise the price a little on items that sell out fastest.', 'छिटो सकिने सामानको मूल्य अलिकति बढाउनुहोस्।'),
+        'impact': t('Each 5% on price is 5% more of every sale kept.', 'मूल्यमा ५% ले हरेक बिक्रीमा ५% बढी नाफा।'),
+      },
+    ];
+    return {
+      'source': 'rules',
+      'note': 'demo',
+      'generatedAt': _now.toIso8601String(),
+      'language': ne ? 'ne' : 'en',
+      'summary': t('In 90 days you sold ${Fmt.paisa(sales)} and kept ${Fmt.paisa(profit)} ($keep%) as profit.',
+          '९० दिनमा ${Fmt.paisa(sales)} बिक्री र ${Fmt.paisa(profit)} ($keep%) नाफा।'),
+      'health': keep < 5 ? 'act' : (keep < 15 || low.isNotEmpty ? 'watch' : 'good'),
+      'insights': insights.take(5).toList(),
+      'facts': [
+        {'key': 'keep', 'label': t('You keep', 'नाफा'), 'value': Fmt.paisa(profit),
+          'note': t('$keep% of sales as profit (90 days)', 'बिक्रीको $keep% नाफा (९० दिन)')},
+        if (top != null)
+          {'key': 'top', 'label': t('Earns the most', 'धेरै कमाउने'), 'value': top['name'],
+            'note': t('${Fmt.paisa(top['profitPaisa'] as int)} profit in 90 days', '९० दिनमा ${Fmt.paisa(top['profitPaisa'] as int)} नाफा')},
+        if (low.isNotEmpty)
+          {'key': 'low', 'label': t('Running low', 'सकिन लागेको'), 'value': low.take(4).map((p) => p.name).join(', '),
+            'note': t('order soon', 'चाँडै मगाउनुहोस्')},
+        if ((collect['amountPaisa'] as int) > 0)
+          {'key': 'collect', 'label': t('Waiting to be paid', 'उठ्न बाँकी'), 'value': Fmt.paisa(collect['amountPaisa'] as int),
+            'note': t('${collect['invoiceCount']} unpaid invoices, ${Fmt.paisa(overdue)} overdue',
+                '${collect['invoiceCount']} नतिरेका बिल, ${Fmt.paisa(overdue)} म्याद नाघेको')},
+      ],
+    };
+  }
+
   Map<String, dynamic> _productReport(String? from, String? to) {
     final start = from == null ? DateTime(2000) : DateTime.parse(from);
     final end = to == null ? _now : DateTime.parse(to).add(const Duration(days: 1));

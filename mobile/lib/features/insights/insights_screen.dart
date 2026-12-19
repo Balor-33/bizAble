@@ -11,6 +11,8 @@ import '../../ui/biz_icon.dart';
 import '../../ui/widgets.dart';
 import '../../data/api/shop_api.dart';
 import '../../l10n/l10n.dart';
+import '../../data/api/api_client.dart' show ApiException;
+import 'advice_view.dart';
 
 enum _Focus { overview, revenue, expenses }
 
@@ -29,13 +31,47 @@ class _InsightsScreenState extends State<InsightsScreen> {
   /// Profit per product this month, from the server (signed-in shops only).
   List<ProductProfit>? _byProduct;
 
+  /// Advice on the shop, from the server (an AI model, or its rules).
+  InsightReport? _advice;
+  bool _loadingAdvice = false;
+  String? _adviceFailed;
+  final _question = TextEditingController();
+
   AppState get app => widget.appState;
+
+  @override
+  void dispose() {
+    _question.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAdvice({bool refresh = false, String? question}) async {
+    final b = app.backend;
+    if (b == null || _loadingAdvice) return;
+    setState(() {
+      _loadingAdvice = true;
+      _adviceFailed = null;
+    });
+    try {
+      final report = await b.shop.insights(language: app.language.code, question: question, refresh: refresh);
+      if (!mounted) return;
+      setState(() => _advice = report);
+      if (app.voice) app.speak(report.speech);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _adviceFailed = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _adviceFailed = tr('Advice could not be loaded. Check the connection and try again.'));
+    } finally {
+      if (mounted) setState(() => _loadingAdvice = false);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     final b = app.backend;
     if (b != null) {
+      _loadAdvice();
       b.shop.productProfit().then((list) {
         if (mounted) setState(() => _byProduct = list);
       }).catchError((Object e) => debugPrint('Profit by product not loaded: $e'));
@@ -84,6 +120,62 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       selected: _focus,
                       onChanged: (focus) => setState(() => _focus = focus),
                     ),
+                    if (app.backend != null) ...[
+                      SectionHeading(
+                        title: tr('Advice for your shop'),
+                        subtitle: tr('How to improve, from your last 90 days'),
+                        trailing: _advice == null || _loadingAdvice
+                            ? null
+                            : BizTextButton(
+                                label: tr('Ask again'),
+                                onPressed: () => _loadAdvice(refresh: true),
+                              ),
+                      ),
+                      if (_loadingAdvice)
+                        BizCard(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Row(
+                              children: [
+                                if (!MediaQuery.disableAnimationsOf(context))
+                                  const SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                                  ),
+                                const SizedBox(width: 12),
+                                Expanded(child: Text(tr('Reading your figures… this takes a few seconds.'))),
+                              ],
+                            ),
+                          ),
+                        )
+                      else if (_adviceFailed != null)
+                        BizCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_adviceFailed!),
+                              BizTextButton(label: tr('Try again'), onPressed: () => _loadAdvice()),
+                            ],
+                          ),
+                        )
+                      else if (_advice != null)
+                        AdviceView(report: _advice!, onReadAloud: () => app.speak(_advice!.speech)),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _question,
+                        textInputAction: TextInputAction.send,
+                        decoration: InputDecoration(
+                          labelText: tr('Ask about your business'),
+                          hintText: tr('How can I sell more shawls?'),
+                          suffixIcon: IconButton(
+                            tooltip: tr('Ask'),
+                            icon: const BizIcon(BizIcons.send),
+                            onPressed: _loadingAdvice ? null : () => _loadAdvice(question: _question.text),
+                          ),
+                        ),
+                        onSubmitted: (q) => _loadAdvice(question: q),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     _Highlight(
                       title: _highlightTitle(profitChange),

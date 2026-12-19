@@ -14,6 +14,7 @@ import 'package:biz_able_mobile/domain/business_transaction.dart';
 import 'package:biz_able_mobile/domain/invoice.dart';
 import 'package:biz_able_mobile/domain/transaction_draft.dart';
 import 'package:biz_able_mobile/features/invoices/form_tagger.dart';
+import 'package:biz_able_mobile/features/insights/insights_screen.dart';
 import 'package:biz_able_mobile/features/invoices/invoices_screen.dart' show InvoiceDetailScreen;
 
 /// The demo build answers the app on the phone. These walk it through a shop's day.
@@ -236,6 +237,54 @@ void main() {
     expect(find.text('3 unpaid invoices from 2 customers: रु 7,305 in all. One of them is overdue. Customers pay them by eSewa with the pay link.'), findsOneWidget);
     await tapText('Maya Thapa');
     expect(find.byType(InvoiceDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('Advice: on Insights with the figures behind it, and in the Assistant when asked', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final server = DemoServer(clock: () => at);
+    addTearDown(server.close);
+    final appState = AppState(backend: Backend.demo(server));
+    await tester.pumpWidget(BizAbleApp(appState: appState));
+    await appState.start();
+    await appState.signInWithGoogle();
+    await tester.pumpAndSettle();
+
+    final report = await appState.backend!.shop.insights();
+    expect(report.summary, startsWith('In 90 days you sold'));
+    expect(report.insights, isNotEmpty);
+    expect(report.facts.map((f) => f.key), containsAll(['keep', 'top', 'collect']));
+
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(builder: (_) => InsightsScreen(appState: appState)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Advice for your shop'), findsOneWidget);
+    expect(find.text(report.summary), findsOneWidget);
+    expect(find.text(report.insights.first.title), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('The figures behind it'), 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Waiting to be paid'), findsOneWidget);
+    expect(find.textContaining('Sample advice from the demo shop'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    // A tall screen, so both answers stay in view.
+    tester.view.physicalSize = const Size(390, 3000);
+    appState.selectTab(MainTab.assistant);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'How can I improve my business?');
+    await tester.tap(find.bySemanticsLabel(RegExp('Send message')).last);
+    await tester.pumpAndSettle();
+    expect(find.text(report.summary), findsOneWidget);
+    expect(find.text('All advice and figures in Insights'), findsOneWidget);
+    // Nepali works too.
+    await tester.enterText(find.byType(TextField).last, 'व्यापार सुधार गर्ने सुझाव दिनुहोस्');
+    await tester.tap(find.bySemanticsLabel(RegExp('Send message')).last);
+    await tester.pumpAndSettle();
+    expect(find.text('व्यापार सुधार गर्ने सुझाव दिनुहोस्'), findsOneWidget);
+    expect(find.text('All advice and figures in Insights'), findsNWidgets(2));
   });
 
   testWidgets('The demo app signs in without Google and opens on Home', (tester) async {

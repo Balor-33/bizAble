@@ -2154,4 +2154,54 @@ const ne = <String, String>{
       'लुकाउनुहोस्',
   'You: {text}':
       'तपाईं: {text}',
+  'Open Insights for tips from your records. Sign in to get advice written for your shop.':
+      'तपाईंको रेकर्डबाट सुझावका लागि विश्लेषण खोल्नुहोस्। तपाईंको पसलका लागि लेखिएको सल्लाह पाउन साइन इन गर्नुहोस्।',
+  'Advice could not be loaded. Check the connection and try again.':
+      'सल्लाह ल्याउन सकिएन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।',
+  'All advice and figures in Insights':
+      'सबै सल्लाह र अङ्क विश्लेषणमा',
+  'From BizAble’s own checks: today’s AI advice is used up. Try again tomorrow.':
+      'BizAble को आफ्नै जाँचबाट: आजको AI सल्लाह सकियो। भोलि फेरि प्रयास गर्नुहोस्।',
+  'From BizAble’s own checks: AI advice is not available right now.':
+      'BizAble को आफ्नै जाँचबाट: AI सल्लाह अहिले उपलब्ध छैन।',
+  'From BizAble’s own checks: AI advice is not switched on for this server.':
+      'BizAble को आफ्नै जाँचबाट: यो सर्भरमा AI सल्लाह खुलेको छैन।',
+  'From BizAble’s own checks.':
+      'BizAble को आफ्नै जाँचबाट।',
+  'Doing well':
+      'राम्रो चलिरहेको',
+  'Needs action':
+      'केही गर्नुपर्ने',
+  'Keep an eye on it':
+      'ध्यान दिनुपर्ने',
+  'The figures behind it':
+      'यसका आधार अङ्क',
+  'Advice {n}: {title}.':
+      'सल्लाह {n}: {title}।',
+  'What to do: {text}':
+      'के गर्ने: {text}',
+  'What it could bring: {text}':
+      'के फाइदा हुन सक्छ: {text}',
+  'What to do:':
+      'के गर्ने:',
+  'What it could bring:':
+      'के फाइदा हुन सक्छ:',
+  'Advice for your shop':
+      'तपाईंको पसलका लागि सल्लाह',
+  'How to improve, from your last 90 days':
+      'पछिल्ला ९० दिनको आधारमा कसरी सुधार गर्ने',
+  'Ask again':
+      'फेरि सोध्नुहोस्',
+  'Ask about your business':
+      'आफ्नो व्यापारबारे सोध्नुहोस्',
+  'How can I sell more shawls?':
+      'सल कसरी धेरै बेच्ने?',
+  'Ask':
+      'सोध्नुहोस्',
+  'Written by AI ({model}) from your shop’s totals. No customer names are sent. Check before acting.':
+      'तपाईंको पसलको जम्मा अङ्कबाट AI ({model}) ले लेखेको। ग्राहकको नाम पठाइँदैन। गर्नुअघि जाँच्नुहोस्।',
+  'Sample advice from the demo shop’s figures. The real app asks an AI model.':
+      'डेमो पसलको अङ्कबाट नमुना सल्लाह। वास्तविक एपले AI लाई सोध्छ।',
+  'Reading your figures… this takes a few seconds.':
+      'तपाईंका अङ्क पढ्दै… केही सेकेन्ड लाग्छ।',
 };
