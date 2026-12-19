@@ -585,7 +585,7 @@ class SaleFromSpeech {
     if (has(r'\b(?:bought|buy|kin\w*|purchase|kharid\w*)\b')) return SpokenIntent.buy;
     if (has(r'\b(?:order|reorder|magau\w*|magaun\w*)\b')) return SpokenIntent.order;
     // Someone else paid ("tiryo", "tirin", "paid back"): money in. "tiren", "I paid": an expense.
-    if (has(r'\b(?:tiryo|tirin|tirnubhayo|pathayo|pathain|bujhayo|paid back|paid me|received|got \d+ from)\b')) {
+    if (has(r'\b(?:tiryo|tirin|tirnubhayo|tiridiyo|pathayo|pathain|bujhayo|paid back|paid me|paid (?:his|her|their|the) (?:udharo|credit|due|dues|bill)|(?:customer|someone|somebody) paid|received|got \d+ from|paisa aay\w*|payment aay\w*|udharo (?:clear|chukt\w*|tir\w*))\b')) {
       return SpokenIntent.collect;
     }
     if (has(r'\b(?:paid|spent|kharcha|tir\w*|bhada|rent)\b')) return SpokenIntent.expense;

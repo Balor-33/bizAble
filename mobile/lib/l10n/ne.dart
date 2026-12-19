@@ -2094,8 +2094,6 @@ const ne = <String, String>{
       'तीमध्ये {count} वटाको म्याद नाघेको छ।',
   'Customers pay them by eSewa with the pay link.':
       'ग्राहकले भुक्तानी लिङ्कबाट eSewa मा तिर्छन्।',
-  'Payments aren’t written here. Customers pay their invoice by eSewa with its pay link, and it is marked paid by itself. Ask “who owes me” to see the unpaid invoices, or say “remind {name}” to send the link again.':
-      'भुक्तानी यहाँ लेखिँदैन। ग्राहकले बिलको भुक्तानी लिङ्कबाट eSewa मा तिर्छन्, अनि बिल आफैँ तिरेको हुन्छ। नतिरेका बिल हेर्न “कसले तिर्न बाँकी छ” सोध्नुहोस्, वा लिङ्क फेरि पठाउन “{name}लाई सम्झाउ” भन्नुहोस्।',
   '{amount} still to pay':
       '{amount} तिर्न बाँकी',
   '{count} more in Invoices.':
@@ -2204,4 +2202,38 @@ const ne = <String, String>{
       'डेमो पसलको अङ्कबाट नमुना सल्लाह। वास्तविक एपले AI लाई सोध्छ।',
   'Reading your figures… this takes a few seconds.':
       'तपाईंका अङ्क पढ्दै… केही सेकेन्ड लाग्छ।',
+  '{name} paid all {amount} they owed, in {method}?':
+      '{name}ले तिर्न बाँकी सबै {amount} {method}मा तिर्नुभयो?',
+  '{name} paid {amount} of the {owed} they owe, in {method}?':
+      '{name}ले तिर्न बाँकी {owed} मध्ये {amount} {method}मा तिर्नुभयो?',
+  'Who paid? Choose the customer: {list}.':
+      'कसले तिर्नुभयो? ग्राहक छान्नुहोस्: {list}।',
+  'Which {name}? {list}.':
+      'कुन {name}? {list}।',
+  '{name} owes only {amount}.':
+      '{name}ले {amount} मात्र तिर्न बाँकी छ।',
+  'Say yes to record it, or say the amount.':
+      'लेख्न “हो” भन्नुहोस्, वा रकम भन्नुहोस्।',
+  '{amount} received from {name} in {method}. They still owe {left}.':
+      '{name}बाट {method}मा {amount} पाइयो। अझै {left} तिर्न बाँकी छ।',
+  '{amount} received from {name} in {method}. They have paid everything they owed.':
+      '{name}बाट {method}मा {amount} पाइयो। तिर्न बाँकी सबै तिर्नुभयो।',
+  '{name} paid':
+      '{name}ले तिर्नुभयो',
+  'owes {amount}':
+      '{amount} बाँकी',
+  '{count} unpaid · Overdue':
+      '{count} वटा बाँकी · म्याद नाघेको',
+  '{count} unpaid':
+      '{count} वटा बाँकी',
+  '{name} paid.':
+      '{name}ले तिर्नुभयो।',
+  'Change amount':
+      'रकम बदल्नुहोस्',
+  'Change the amount {name} paid':
+      '{name}ले तिरेको रकम बदल्नुहोस्',
+  'Paid by {name}':
+      '{name}ले तिरेको',
+  'Use this amount':
+      'यो रकम राख्नुहोस्',
 };

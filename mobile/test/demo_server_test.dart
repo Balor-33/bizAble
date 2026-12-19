@@ -189,7 +189,7 @@ void main() {
     expect(app.products.firstWhere((p) => p.name == 'Woven coin purse').stock, 9 + 2);
   });
 
-  testWidgets('Credit in the Assistant: written, payments declined, who owes lists invoices', (tester) async {
+  testWidgets('Credit in the Assistant: written, the owner chooses who paid, who owes lists invoices', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -223,19 +223,41 @@ void main() {
     expect(find.text('रु 500 written as credit to Hari Gurung. They owe रु 6,100 in all.'), findsOneWidget);
     expect((await shop.owing()).first.owedPaisa, 610000);
 
-    // A customer paying is not written here: they pay the invoice by eSewa.
-    final before = (await shop.owing()).fold<int>(0, (a, c) => a + c.owedPaisa);
+    // A customer paid their credit: said with the name and amount, straight to the payment.
     await type('मायाले २०५ तिरिन्');
-    expect(find.textContaining('Customers pay their invoice by eSewa with its pay link'), findsOneWidget);
-    expect(find.text('Record payment'), findsNothing);
-    await type('Maya paid 5000');
-    expect(find.textContaining('Customers pay their invoice by eSewa with its pay link'), findsNWidgets(2));
-    expect((await shop.owing()).fold<int>(0, (a, c) => a + c.owedPaisa), before);
+    expect(find.text('Maya Thapa paid रु 205 of the रु 1,205 they owe, in cash?'), findsOneWidget);
+    await tapText('Record payment');
+    expect(find.text('रु 205 received from Maya Thapa in cash. They still owe रु 1,000.'), findsOneWidget);
+    expect((await shop.owing()).firstWhere((c) => c.name == 'Maya Thapa').owedPaisa, 100000);
+
+    // Without a name: the owner chooses who, then changes the amount and the way by voice.
+    await type('someone paid their udharo');
+    expect(find.text('Who paid? Choose the customer: Hari Gurung, रु 6,100; Maya Thapa, रु 1,000.'), findsOneWidget);
+    await type('Hari');
+    expect(find.text('Hari Gurung paid all रु 6,100 they owed, in cash?'), findsOneWidget);
+    await type('2000 esewa');
+    expect(find.text('Hari Gurung paid रु 2,000 of the रु 6,100 they owe, in eSewa?'), findsOneWidget);
+    await type('yes');
+    expect(find.text('रु 2,000 received from Hari Gurung in eSewa. They still owe रु 4,100.'), findsOneWidget);
+
+    // Chosen by a tap: all Maya owes.
+    await type('customer paid');
+    await tapText('Maya Thapa');
+    expect(find.text('Maya Thapa paid all रु 1,000 they owed, in cash?'), findsOneWidget);
+    await tapText('Record payment');
+    expect(find.text('रु 1,000 received from Maya Thapa in cash. They have paid everything they owed.'), findsOneWidget);
+    expect((await shop.owing()).where((c) => c.owedPaisa > 0).map((c) => c.name), ['Hari Gurung']);
+
+    // More than they owe is refused.
+    await type('Hari paid 9000');
+    expect(find.textContaining('Hari Gurung owes only रु 4,100.'), findsOneWidget);
+    await type('no');
+    expect((await shop.owing()).first.owedPaisa, 410000);
 
     // Who owes: the unpaid invoices, each opening its invoice.
     await type('कसले कति तिर्न बाँकी छ');
-    expect(find.text('3 unpaid invoices from 2 customers: रु 7,305 in all. One of them is overdue. Customers pay them by eSewa with the pay link.'), findsOneWidget);
-    await tapText('Maya Thapa');
+    expect(find.textContaining('रु 4,100 in all.'), findsOneWidget);
+    await tapText('Hari Gurung');
     expect(find.byType(InvoiceDetailScreen), findsOneWidget);
   });
 
