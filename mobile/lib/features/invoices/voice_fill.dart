@@ -223,7 +223,7 @@ class SaleFromSpeech {
   /// The words [heard] as the model reads them, marked by it ([readByModel] and the
   /// Assistant use this).
   Tagged tag(FormTagger tagger, Heard heard, {String? asked}) => tagger.tag(
-        toRomanTranscript(heard.said.trim().isEmpty ? heard.command : heard.said),
+        toRomanTranscript((heard.said.trim().isEmpty ? heard.command : heard.said).replaceAll(RegExp('[\u200c\u200d]'), '')),
         asked: askedOf(asked),
         productWords: _productWords,
       );
@@ -241,8 +241,48 @@ class SaleFromSpeech {
   /// with the quantity, unit and rate said nearest to it.
   FormSaid readByModel(FormTagger tagger, Heard heard, {String? asked, bool buying = false}) {
     final t = tag(tagger, heard, asked: asked);
-    final words = t.words, tags = t.tags;
+    final words = [...t.words], tags = [...t.tags];
     num? value(int i) => num.tryParse(words[i]);
+
+    // A mobile number said digit by digit ("नौ आठ चार एक ... छ सात"): one number, even
+    // where the model split it. "छ" (six, also "is") is a digit inside it.
+    bool digit(int i) => RegExp(r'^\d{1,4}$').hasMatch(words[i]);
+    bool six(int i) => const {'chh', 'chha', 'cha'}.contains(words[i]);
+    for (var i = 0; i < words.length; i++) {
+      if (!digit(i)) continue;
+      var j = i, length = 0;
+      final run = <int>[];
+      bool sixInside(int j) => six(j) && run.isNotEmpty && j + 1 < words.length && (digit(j + 1) || six(j + 1));
+      while (j < words.length && (digit(j) || sixInside(j))) {
+        length += digit(j) ? words[j].length : 1;
+        run.add(j);
+        j++;
+      }
+      // "... पाँच छ" at the very end: the tenth digit.
+      if (length == 9 && j < words.length && six(j)) {
+        length++;
+        run.add(j);
+        j++;
+      }
+      final joined = [for (final k in run) six(k) ? '6' : words[k]].join();
+      if (run.length >= 3 && length >= 10 && RegExp(r'^(?:977)?9[78]\d{8}$').hasMatch(joined)) {
+        for (final (n, k) in run.indexed) {
+          tags[k] = n == 0 ? 'B-PHONE' : 'I-PHONE';
+          if (six(k)) words[k] = '6';
+        }
+      }
+      i = j;
+    }
+
+    // Product names said the English way in Nepali ("ल्यापटप स्लिभ", "गिफ्ट र्‍यापिङ") that the
+    // model left unmarked, next to a marked item or alone: marked as part of the item.
+    for (var i = 0; i < words.length; i++) {
+      if (tags[i] != 'O' || _soundProduct(words[i]) == null) continue;
+      final joins = i > 0 && tags[i - 1].endsWith('ITEM');
+      tags[i] = joins ? 'I-ITEM' : 'B-ITEM';
+      // "gipht ryaping": the item marked next is the same one.
+      if (i + 1 < words.length && tags[i + 1] == 'B-ITEM') tags[i + 1] = 'I-ITEM';
+    }
 
     // Spans: a label and the words it covers.
     final spans = <(String, int, int)>[];
@@ -298,13 +338,19 @@ class SaleFromSpeech {
       }
     }
     final removing = all('REMOVE').isNotEmpty;
+    // "५५० मा" is each or for all: a total only when it is said ("जम्मा", "in all"); else
+    // whichever is nearer the usual price.
+    final joinedWords = ' ${words.join(' ')} ';
+    final totalSaid = RegExp(r' (?:jamma|jammai|total|kul|altogether|sabaiko|sabai ko|in all|for all|for both|dubai ko|dubaiko) ')
+        .hasMatch(joinedWords);
 
     final items = <SpokenItem>[];
     final problems = <String>[];
     ChoiceReply? choice;
     final brain = AssistantBrain(products: products, metrics: metrics);
     SpokenItem item(Product? product, String said, int k) {
-      final q = qty[k];
+      final before = k >= 0 && itemSpans[k].$2 > 0 ? words[itemSpans[k].$2 - 1] : '';
+      final q = qty[k] ?? (const {'a', 'an', 'one'}.contains(before) ? 1 : null);
       final m = money[k];
       num? rate;
       var total = false;
@@ -312,7 +358,7 @@ class SaleFromSpeech {
         final (v, kind) = m;
         if (kind == 'RATE') {
           rate = v;
-        } else if (kind == 'TOTAL') {
+        } else if (kind == 'TOTAL' && totalSaid) {
           (rate, total) = (v, q != null && q != 1);
         } else {
           // Rupees said with no "each" or "in total": whichever is nearer the usual price.
@@ -349,10 +395,12 @@ class SaleFromSpeech {
       switch (reply) {
         case DraftReply(:final draft) when draft.productId != null:
           items.add(item(products.firstWhere((p) => p.id == draft.productId), said, k));
-        case ChoiceReply():
+        // Not one product by its spelling: by how it sounds, when that is one product.
+        case ChoiceReply() when _soundProduct(said) == null:
           choice ??= reply;
         default:
-          items.add(item(null, bare, k));
+          final heardAs = _soundProduct(said);
+          items.add(heardAs != null ? item(heardAs, said, k) : item(null, bare, k));
       }
     }
     if (itemSpans.isEmpty && (qty.containsKey(-1) || money.containsKey(-1) || removing)) {
@@ -376,8 +424,24 @@ class SaleFromSpeech {
       mobile = RegExp(r'^9[78]\d{8}$').hasMatch(digits) ? digits : phone(heard);
     }
 
-    final nameSpan = all('NAME').firstOrNull;
-    final named = nameSpan == null ? null : _nameAsSaid(heard, words, nameSpan.$2, nameSpan.$3);
+    // "उनको नाम सीता राई": "his/her", "name", "customer" are not part of it.
+    const filler = {'unako', 'uniko', 'usako', 'usko', 'mero', 'his', 'her', 'their', 'name', 'nam', 'naam', 'customer',
+        'grahak', 'grahakako', 'grahakko', 'is', 'ho', 'the', 'mr', 'mrs', 'ji'};
+    String? named;
+    for (final s in all('NAME')) {
+      var from = s.$2, to = s.$3;
+      while (from < to && filler.contains(words[from])) {
+        from++;
+      }
+      while (to > from && filler.contains(words[to - 1])) {
+        to--;
+      }
+      if (from < to) {
+        named = _nameAsSaid(heard, words, from, to);
+        if (named != null) break;
+      }
+    }
+    named ??= customerNamed(heard);
 
     final yes = all('YES').isNotEmpty, no = all('NO').isNotEmpty;
     final fills = items.isNotEmpty || paid != null || pct != null || rs != null || named != null || mobile != null;
@@ -394,6 +458,60 @@ class SaleFromSpeech {
       answer: fills ? null : (no ? false : (yes ? true : null)),
       amount: itemSpans.isEmpty ? money[-1]?.$1 : null,
     );
+  }
+
+  /// A word's consonants, as it sounds: "lyapatap" and "laptop" are both "lptp",
+  /// "slibh" and "sleeve" "slv", "gipht" and "gift" "gft".
+  static String soundKey(String word) {
+    var w = word.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+    if (w.startsWith('wr')) w = w.substring(1);
+    w = w
+        .replaceAll('ph', 'f')
+        .replaceAll('bh', 'v')
+        .replaceAll('chh', 'c')
+        .replaceAll('ch', 'c')
+        .replaceAll('sh', 's')
+        .replaceAll(RegExp('([tdkg])h'), r'$1')
+        .replaceAll('w', 'v')
+        .replaceAll('z', 'j')
+        .replaceAll('q', 'k')
+        .replaceAll('x', 'ks');
+    final first = w.isNotEmpty ? w[0] : '';
+    final rest = w.length > 1 ? w.substring(1).replaceAll(RegExp('[aeiouy]'), '') : '';
+    final key = (RegExp('[aeiouy]').hasMatch(first) ? '' : first) + rest;
+    return key.replaceAllMapped(RegExp(r'(.)\1+'), (m) => m.group(1)!);
+  }
+
+  late final Map<String, Set<Product>> _bySound = () {
+    final map = <String, Set<Product>>{};
+    for (final p in products) {
+      for (final w in p.name.split(RegExp(r'[\s()/-]+'))) {
+        final key = soundKey(w);
+        if (key.length >= 3) (map[key] ??= {}).add(p);
+      }
+    }
+    return map;
+  }();
+
+  static const _notProducts = {'sold', 'sell', 'bought', 'cash', 'nagad', 'esewa', 'isewa', 'rupees', 'rupaiyan', 'number',
+      'nambar', 'bechen', 'kinen', 'becheko', 'kineko', 'paid', 'total', 'jamma', 'customer', 'grahak', 'udharo'};
+
+  /// The one product [said] sounds like, by its words' consonants (at least three of them);
+  /// null when none or more than one.
+  Product? _soundProduct(String said) {
+    final found = <Product, int>{};
+    for (final w in said.split(RegExp(r'\s+'))) {
+      if (_notProducts.contains(w) || RegExp(r'\d').hasMatch(w)) continue;
+      final hits = _bySound[soundKey(w)];
+      if (hits == null) continue;
+      for (final p in hits) {
+        found[p] = (found[p] ?? 0) + 1;
+      }
+    }
+    if (found.isEmpty) return null;
+    final best = found.values.reduce((a, b) => a > b ? a : b);
+    final top = found.entries.where((e) => e.value == best).toList();
+    return top.length == 1 ? top.single.key : null;
   }
 
   /// The name the model marked (words [from] to [to] of [words]), as it was said: in
@@ -572,8 +690,14 @@ class SaleFromSpeech {
             .firstMatch(heard.said) ??
         RegExp(r'([^\d,।.!?\s][^\d,।.!?]{1,30})(?:को लागि|लाई बिल)').firstMatch(heard.said);
     if (m == null) return null;
-    final words = m.group(1)!.trim().split(RegExp(r'\s+')).take(3).join(' ');
-    return name(Heard(words, words));
+    final words = m
+        .group(1)!
+        .trim()
+        .split(RegExp(r'\s+'))
+        .takeWhile((w) => !RegExp(r'^(?:bought|buys|took|takes|paid|pays|ordered|wants|ne|ले|लाई|को|किन्नुभयो|लिनुभयो)$', caseSensitive: false).hasMatch(w))
+        .take(3)
+        .join(' ');
+    return words.isEmpty ? null : name(Heard(words, words));
   }
 
   /// What a sentence is for, by its words.

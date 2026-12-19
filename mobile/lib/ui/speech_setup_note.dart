@@ -24,7 +24,7 @@ class SpeechSetupNote extends StatelessWidget {
       final percent = (input.progress * 100).floor();
       final (String text, Color background, Color accent, BizIcons icon) = switch (setup) {
         SpeechSetup.done => (
-          tr('Voice input is ready. In the Assistant, tap the mic and speak in the app’s language.'),
+          tr('Voice input is ready. Tap the mic in the Assistant, Sell or Buy stock, and speak in Nepali or English.'),
           p.successLight,
           p.success,
           BizIcons.check,

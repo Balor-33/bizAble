@@ -1886,8 +1886,6 @@ const ne = <String, String>{
       'कति {name} किन्नुभयो, {unit} मा भन्नुहोस्।',
   'Say what you paid for the {name}.':
       '{name} का लागि कति तिर्नुभयो भन्नुहोस्।',
-  'Voice input is ready. In the Assistant, tap the mic and speak in the app’s language.':
-      'बोलेर लेख्ने सुविधा तयार छ। सहायकमा माइकमा ट्याप गरी एपको भाषामा बोल्नुहोस्।',
   'Voice input could not be set up on this phone. You can still type.':
       'यो फोनमा बोलेर लेख्ने सुविधा तयार हुन सकेन। तपाईं अझै टाइप गर्न सक्नुहुन्छ।',
   'Setting up voice input on this phone: {percent}%. You can keep going.':
@@ -2236,4 +2234,6 @@ const ne = <String, String>{
       '{name}ले तिरेको',
   'Use this amount':
       'यो रकम राख्नुहोस्',
+  'Voice input is ready. Tap the mic in the Assistant, Sell or Buy stock, and speak in Nepali or English.':
+      'बोलेर लेख्ने सुविधा तयार छ। सहायक, बेच्नुहोस् वा स्टक खरिदमा माइकमा ट्याप गरी नेपाली वा अंग्रेजीमा बोल्नुहोस्।',
 };
