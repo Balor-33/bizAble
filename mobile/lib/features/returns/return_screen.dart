@@ -11,6 +11,8 @@ import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 import '../../l10n/l10n.dart';
 
 /// What a saved return sends back to the invoice or bill screen.
@@ -51,7 +53,7 @@ class ReturnScreen extends StatefulWidget {
   State<ReturnScreen> createState() => _ReturnScreenState();
 }
 
-class _ReturnScreenState extends State<ReturnScreen> {
+class _ReturnScreenState extends State<ReturnScreen> with VoiceFill<ReturnScreen> {
   final _form = GlobalKey<FormState>();
   final _reason = TextEditingController();
   late final List<InvoiceLine> _lines = widget.invoice.lines
@@ -123,6 +125,72 @@ class _ReturnScreenState extends State<ReturnScreen> {
               'The items leave your stock and {who} is told.', args);
   }
 
+  @override
+  AppState get voiceApp => widget.appState;
+
+  /// The return's fields in order: how much of each item comes back, how the money goes
+  /// back (when it was paid), and why.
+  List<VoiceField> _voiceFields() => [
+        for (final l in _lines)
+          VoiceField(
+            id: 'line.${l.id}',
+            kind: FieldKind.quantity,
+            unit: l.unit,
+            max: l.returnableQty,
+            aliases: [l.description],
+            label: tr('{name} back', {'name': l.description}),
+            question: widget.bill
+                ? tr('How many {name} go back? Up to {max}. Say a number, all, or none.', {'name': l.description, 'max': qtyText(l.returnableQty)})
+                : tr('How many {name} came back? Up to {max}. Say a number, all, or none.', {'name': l.description, 'max': qtyText(l.returnableQty)}),
+            value: () => _q(l) == 0 ? null : qtyText(_q(l)),
+            apply: (a) {
+              if (a.number! > l.returnableQty) return tr('At most {max}.', {'max': qtyText(l.returnableQty)});
+              _set(l, a.number!);
+              return null;
+            },
+          ),
+        if (_paid)
+          VoiceField(
+            id: 'method',
+            kind: FieldKind.choice,
+            label: tr('Refund method'),
+            question: widget.bill ? tr('Does the dealer pay you back in cash or by eSewa?') : tr('Do you pay them back in cash or by eSewa?'),
+            aliases: const ['refund', 'cash', 'esewa'],
+            choices: const [VoiceChoice('Cash', 'Cash', ['nagad', 'नगद']), VoiceChoice('eSewa', 'eSewa', ['esewa', 'isewa', 'इसेवा'])],
+            value: () => _method == 'eSewa' ? 'eSewa' : tr('Cash'),
+            apply: (a) {
+              setState(() => _method = a.choice! as String);
+              return null;
+            },
+          ),
+        VoiceField(
+          id: 'reason',
+          kind: FieldKind.text,
+          optional: true,
+          label: tr('Reason'),
+          question: widget.bill ? tr('Why is it going back?') : tr('Why is it coming back?'),
+          value: () => _reason.text.trim(),
+          apply: (a) {
+            setState(() => _reason.text = a.text!);
+            return null;
+          },
+        ),
+      ];
+
+  String _returnReadBack() => [
+        for (final l in _lines)
+          if (_q(l) > 0) '${qtyText(_q(l))} ${l.description}',
+        '${_paid ? tr('Refund') : tr('Comes off the bill')}: ${Fmt.paisa(_amount)}',
+        if (_paid) _method == 'eSewa' ? tr('by eSewa') : tr('in cash'),
+        if (_reason.text.trim().isNotEmpty) _reason.text.trim(),
+      ].join('. ');
+
+  Future<bool> _saveByVoice() async {
+    if (!_anything) return false;
+    await _save();
+    return true;
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     if (!_anything) {
@@ -167,6 +235,7 @@ class _ReturnScreenState extends State<ReturnScreen> {
             subtitle: tr('{title} · {_who}', {'title': _inv.title, '_who': _who}),
             onBack: () => Navigator.of(context).pop(),
           ),
+          VoiceFillPanel(session: voice, app: widget.appState),
           Expanded(
             child: Form(
               key: _form,
@@ -178,6 +247,14 @@ class _ReturnScreenState extends State<ReturnScreen> {
                   scrollBottomPadding(context),
                 ),
                 children: [
+                  if (canSpeak) ...[
+                    VoiceFillButton(
+                      running: voiceRunning,
+                      onStart: () => fillByVoice(_ReturnVoice(this)),
+                      onStop: stopVoice,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   GroupLabel(widget.bill ? tr('What goes back') : tr('What came back')),
                   for (final l in _lines) ...[
                     _LineCard(
@@ -273,6 +350,21 @@ class _ReturnScreenState extends State<ReturnScreen> {
       ),
     );
   }
+}
+
+/// The return form as a voice form: asked one field at a time ([WaterfallVoice]).
+class _ReturnVoice extends VoiceForm {
+  _ReturnVoice(this.screen);
+  final _ReturnScreenState screen;
+
+  @override
+  List<VoiceField> fields() => screen._voiceFields();
+
+  @override
+  String readBack() => screen._returnReadBack();
+
+  @override
+  Future<bool> save() => screen._saveByVoice();
 }
 
 class _LineCard extends StatelessWidget {

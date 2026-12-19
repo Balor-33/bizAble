@@ -2236,4 +2236,177 @@ const ne = <String, String>{
       'यो रकम राख्नुहोस्',
   'Voice input is ready. Tap the mic in the Assistant, Sell or Buy stock, and speak in Nepali or English.':
       'बोलेर लेख्ने सुविधा तयार छ। सहायक, बेच्नुहोस् वा स्टक खरिदमा माइकमा ट्याप गरी नेपाली वा अंग्रेजीमा बोल्नुहोस्।',
+  // Filling forms by voice, one field at a time.
+  'Okay, stopped. What is filled in stays on screen.':
+      'ठिक छ, रोकियो। भरिएको कुरा स्क्रिनमै रहन्छ।',
+  'Now: {value}. Say a new one, or yes to keep it.':
+      'अहिले: {value}। नयाँ भन्नुहोस्, वा यही राख्न “हो” भन्नुहोस्।',
+  'Or say skip.':
+      'वा “पर्दैन” भन्नुहोस्।',
+  'Going back.':
+      'अघिल्लो प्रश्नमा फर्कंदै।',
+  'This is the first question.':
+      'यो पहिलो प्रश्न हो।',
+  'Skipped.':
+      'छोडियो।',
+  'I’ll leave {field} for you to fill in on screen.':
+      '{field} स्क्रिनमा आफैं भर्नुहोस्।',
+  '{a} or {b}?':
+      '{a} कि {b}?',
+  'or':
+      'कि',
+  'Which one:':
+      'कुन चाहिँ:',
+  'I didn’t get which one.':
+      'कुन चाहिँ भन्ने बुझिनँ।',
+  'Say the name of a product from your inventory.':
+      'तपाईंको सामानको सूचीमा भएको सामानको नाम भन्नुहोस्।',
+  'Please say a number, like 2 or 1.5.':
+      'कृपया संख्या भन्नुहोस्, जस्तै दुई वा डेढ।',
+  'Please say the amount in rupees, like 550.':
+      'कृपया रकम रुपैयाँमा भन्नुहोस्, जस्तै पाँच सय पचास।',
+  'Say a percent, like 10 percent, or rupees, like 50 rupees.':
+      'प्रतिशत भन्नुहोस्, जस्तै दस प्रतिशत, वा रुपैयाँ, जस्तै पचास रुपैयाँ।',
+  'Please say one of: {choices}.':
+      'कृपया यीमध्ये एउटा भन्नुहोस्: {choices}।',
+  'Please say yes or no.':
+      'कृपया “हो” वा “होइन” भन्नुहोस्।',
+  'What should I change? Say its name, like quantity, price or payment.':
+      'के बदल्ने? त्यसको नाम भन्नुहोस्, जस्तै संख्या, दर वा भुक्तानी।',
+  'BizAble asks for each field in turn. Answer each one; say skip to leave one empty. It reads the form back and saves when you say yes.':
+      'BizAble ले एक-एक गरी हरेक कुरा सोध्छ। हरेकको जवाफ दिनुहोस्; खाली छोड्न “पर्दैन” भन्नुहोस्। अन्तमा पढेर सुनाउँछ, र “हो” भनेपछि सेभ गर्छ।',
+  'What is your business called?':
+      'तपाईंको व्यवसायको नाम के हो?',
+  'What is your name?':
+      'तपाईंको नाम के हो?',
+  'Where is your business? Say the town or area.':
+      'तपाईंको व्यवसाय कहाँ छ? सहर वा ठाउँको नाम भन्नुहोस्।',
+  'Say it':
+      'बोलेर भन्नुहोस्',
+  'None of {name} left in stock.':
+      '{name} स्टकमा बाँकी छैन।',
+  '{name} is already on the bill. Say another item.':
+      '{name} बिलमा पहिले नै छ। अर्को सामान भन्नुहोस्।',
+  'Please say a number above zero.':
+      'कृपया शून्यभन्दा माथिको संख्या भन्नुहोस्।',
+  'Item {n}':
+      'सामान {n}',
+  'What else did you sell?':
+      'अरू के बेच्नुभयो?',
+  'Quantity of {name}':
+      '{name}को संख्या',
+  'How many {name}?':
+      '{name} कति?',
+  '{stock} in stock.':
+      'स्टकमा {stock} छ।',
+  'Price of {name}':
+      '{name}को दर',
+  'Price of one {name}, in rupees?':
+      'एउटा {name}को दर कति रुपैयाँ?',
+  '{rate} rupees':
+      '{rate} रुपैयाँ',
+  'Anything else':
+      'अरू केही',
+  'Anything else? Say the next item, or say no.':
+      'अरू केही? अर्को सामान भन्नुहोस्, वा “छैन” भन्नुहोस्।',
+  'Any discount? Say a percent, or rupees off.':
+      'केही छुट? प्रतिशत वा रुपैयाँमा भन्नुहोस्।',
+  'A discount can be at most 100 percent.':
+      'छुट बढीमा सय प्रतिशत हुन सक्छ।',
+  'The discount is more than the bill.':
+      'छुट बिलभन्दा बढी भयो।',
+  'Any note for the bill?':
+      'बिलमा केही टिप्पणी?',
+  '{name} is already on the list. Say another item.':
+      '{name} सूचीमा पहिले नै छ। अर्को सामान भन्नुहोस्।',
+  'What did you buy?':
+      'के किन्नुभयो?',
+  'What else did you buy?':
+      'अरू के किन्नुभयो?',
+  'How many {name} did you buy?':
+      '{name} कति किन्नुभयो?',
+  'Cost of {name}':
+      '{name}को लागत',
+  'What did one {name} cost, in rupees? Or say the total.':
+      'एउटा {name} कति रुपैयाँ पर्‍यो? वा जम्मा भन्नुहोस्।',
+  'Did you pay in cash or by eSewa?':
+      'नगद तिर्नुभयो कि इसेवाबाट?',
+  'Is it a sale, or a purchase or expense?':
+      'यो बिक्री हो, कि खरिद वा खर्च?',
+  'What did you buy or pay for? Say a product, or what else it was, like shop rent.':
+      'के किन्नुभयो वा केको लागि तिर्नुभयो? सामानको नाम, वा अरू के थियो भन्नुहोस्, जस्तै पसलको भाडा।',
+  'How much was it, in rupees?':
+      'कति रुपैयाँ थियो?',
+  'Was it paid in cash or by eSewa?':
+      'नगदमा तिरियो कि इसेवाबाट?',
+  'What is the product called?':
+      'सामानको नाम के हो?',
+  'How is it counted: pieces, kilos, litres, packets, or is it a service?':
+      'यो कसरी गनिन्छ: वटा, किलो, लिटर, प्याकेट, कि यो सेवा हो?',
+  'Selling price':
+      'बिक्री मूल्य',
+  'What do you sell one for, in rupees? Or say skip to use the cost plus 25%.':
+      'एउटा कतिमा बेच्नुहुन्छ, रुपैयाँमा? वा लागतमा २५% थपेर राख्न “पर्दैन” भन्नुहोस्।',
+  'What do you sell one {unit} for, in rupees? Or say skip to use the cost plus 25%.':
+      'एक {unit} कतिमा बेच्नुहुन्छ, रुपैयाँमा? वा लागतमा २५% थपेर राख्न “पर्दैन” भन्नुहोस्।',
+  'What do you pay for one, in rupees?':
+      'एउटाको कति तिर्नुहुन्छ, रुपैयाँमा?',
+  'How many {unit} do you have in stock?':
+      'स्टकमा कति {unit} छ?',
+  'Low stock warning':
+      'स्टक कमको सूचना',
+  'Warn you when the stock is down to how many?':
+      'स्टक कति बाँकी हुँदा सूचना दिऊँ?',
+  'Which dealer should it go to: {dealers}?':
+      'कुन डिलरलाई पठाउने: {dealers}?',
+  'How many {name} should I order?':
+      '{name} कति मगाउने?',
+  'How many {unit} of {name} should I order?':
+      '{name} कति {unit} मगाउने?',
+  'Note for the dealer':
+      'डिलरलाई टिप्पणी',
+  'Any note for the dealer?':
+      'डिलरलाई केही टिप्पणी?',
+  '{name} back':
+      '{name} फिर्ता',
+  'How many {name} go back? Up to {max}. Say a number, all, or none.':
+      '{name} कति फिर्ता जान्छ? बढीमा {max}। संख्या, “सबै”, वा “छैन” भन्नुहोस्।',
+  'How many {name} came back? Up to {max}. Say a number, all, or none.':
+      '{name} कति फिर्ता आयो? बढीमा {max}। संख्या, “सबै”, वा “छैन” भन्नुहोस्।',
+  'At most {max}.':
+      'बढीमा {max}।',
+  'Does the dealer pay you back in cash or by eSewa?':
+      'डिलरले नगदमा फिर्ता दिन्छ कि इसेवाबाट?',
+  'Do you pay them back in cash or by eSewa?':
+      'तपाईंले नगदमा फिर्ता दिनुहुन्छ कि इसेवाबाट?',
+  'Reason':
+      'कारण',
+  'Amount paid':
+      'तिरेको रकम',
+  'How much was paid? Up to {amount}. Say a number, or all.':
+      'कति तिरियो? बढीमा {amount}। रकम वा “सबै” भन्नुहोस्।',
+  'Say the amount':
+      'रकम बोलेर भन्नुहोस्',
+  '{description} goes into':
+      '{description} कहाँ जान्छ',
+  '{description}, {qty} {unit}: which product does it go into? Say the product, new product, or not for stock.':
+      '{description}, {qty} {unit}: कुन सामानमा थप्ने? सामानको नाम, “नयाँ सामान”, वा “स्टकको लागि होइन” भन्नुहोस्।',
+  'Pay now':
+      'अहिले तिर्ने',
+  'Pay {amount} now with eSewa? Say yes, or no to pay later.':
+      '{amount} अहिले इसेवाबाट तिर्ने? “हो” भन्नुहोस्, वा पछि तिर्न “होइन” भन्नुहोस्।',
+  'Pay now with eSewa':
+      'अहिले इसेवाबाट तिर्ने',
+  'Pay later':
+      'पछि तिर्ने',
+  'Why are you rejecting this bill? The dealer is told.':
+      'यो बिल किन अस्वीकार गर्दै हुनुहुन्छ? डिलरलाई भनिन्छ।',
+  'BizAble asks where each item goes and whether to pay now, reads it back, and accepts when you say yes.':
+      'BizAble ले हरेक सामान कहाँ जान्छ र अहिले तिर्ने कि भनेर सोध्छ, पढेर सुनाउँछ, र “हो” भनेपछि स्वीकार गर्छ।',
+  'What would you like to know about your business?':
+      'आफ्नो व्यवसायबारे के जान्न चाहनुहुन्छ?',
+  'Ask by voice':
+      'बोलेर सोध्नुहोस्',
+  'New product':
+      'नयाँ सामान',
 };

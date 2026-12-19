@@ -12,6 +12,8 @@ import '../../ui/widgets.dart';
 import '../../data/api/shop_api.dart';
 import '../../l10n/l10n.dart';
 import '../../data/api/api_client.dart' show ApiException;
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 import 'advice_view.dart';
 
 enum _Focus { overview, revenue, expenses }
@@ -25,7 +27,7 @@ class InsightsScreen extends StatefulWidget {
   State<InsightsScreen> createState() => _InsightsScreenState();
 }
 
-class _InsightsScreenState extends State<InsightsScreen> {
+class _InsightsScreenState extends State<InsightsScreen> with VoiceFill<InsightsScreen> {
   _Focus _focus = _Focus.overview;
 
   /// Profit per product this month, from the server (signed-in shops only).
@@ -38,6 +40,32 @@ class _InsightsScreenState extends State<InsightsScreen> {
   final _question = TextEditingController();
 
   AppState get app => widget.appState;
+
+  @override
+  AppState get voiceApp => app;
+
+  /// The question, said: asked once, then sent.
+  VoiceForm get _askByVoice => SimpleVoiceForm(
+        () => [
+          VoiceField(
+            id: 'question',
+            kind: FieldKind.text,
+            label: tr('Ask about your business'),
+            question: tr('What would you like to know about your business?'),
+            value: () => _question.text.trim(),
+            apply: (a) {
+              setState(() => _question.text = a.text!);
+              return null;
+            },
+          ),
+        ],
+        () async {
+          if (_question.text.trim().isEmpty) return false;
+          await _loadAdvice(question: _question.text);
+          return true;
+        },
+        confirm: false,
+      );
 
   @override
   void dispose() {
@@ -175,6 +203,17 @@ class _InsightsScreenState extends State<InsightsScreen> {
                         ),
                         onSubmitted: (q) => _loadAdvice(question: q),
                       ),
+                      if (canSpeak) ...[
+                        VoiceFillPanel(session: voice, app: app, maxHeight: 120),
+                        const SizedBox(height: 8),
+                        BizButton(
+                          label: voiceRunning ? tr('Stop voice') : tr('Ask by voice'),
+                          icon: voiceRunning ? BizIcons.close : BizIcons.mic,
+                          style: BizButtonStyle.secondary,
+                          expand: true,
+                          onPressed: voiceRunning ? stopVoice : () => fillByVoice(_askByVoice),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 14),
                     _Highlight(

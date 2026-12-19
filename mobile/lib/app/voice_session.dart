@@ -20,10 +20,23 @@ class VoiceLine {
 /// Why listening gave nothing.
 enum VoiceProblem { notReady, microphone, failed, nothingHeard }
 
+/// What a voice form needs of a conversation: say something, ask and hear the answer, and
+/// why nothing was heard. [VoiceSession] is the real one; tests script their own.
+abstract class VoiceTalk {
+  Future<void> say(String text);
+  Future<Heard?> ask(String question);
+
+  /// Why the last [ask] gave nothing (null: it was stopped).
+  VoiceProblem? get problem;
+
+  /// What to tell the owner about [problem].
+  String explainProblem(VoiceProblem problem);
+}
+
 /// A spoken conversation: the app says something, then listens for the answer, which
 /// ends when the owner taps Done, stops talking for a moment, or after [maxSeconds].
 /// The owner can pause it (nothing is heard until Resume) or stop it.
-class VoiceSession extends ChangeNotifier {
+class VoiceSession extends ChangeNotifier implements VoiceTalk {
   VoiceSession(this.app, {this.conversation = false});
 
   final AppState app;
@@ -55,6 +68,7 @@ class VoiceSession extends ChangeNotifier {
   String? _prompt;
 
   /// Why the last [listen] gave nothing.
+  @override
   VoiceProblem? get problem => _problem;
   bool get active => _step != VoiceStep.idle;
 
@@ -66,6 +80,7 @@ class VoiceSession extends ChangeNotifier {
   }
 
   /// Says [text] and waits until it has been said.
+  @override
   Future<void> say(String text) async {
     _stopped = false;
     _prompt = text;
@@ -78,6 +93,7 @@ class VoiceSession extends ChangeNotifier {
   }
 
   /// Says [question], then listens for the answer.
+  @override
   Future<Heard?> ask(String question) async {
     await say(question);
     if (_stopped) return null;
@@ -195,6 +211,9 @@ class VoiceSession extends ChangeNotifier {
     await app.speech.stop();
     await app.speechInput.cancel();
   }
+
+  @override
+  String explainProblem(VoiceProblem problem) => explain(problem, app.speechInput);
 
   /// What to tell the owner about [problem].
   static String explain(VoiceProblem problem, SpeechInput input) => switch (problem) {

@@ -19,8 +19,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// What the app asked just before the sentence: it changes what an answer means ("Hari"
-/// after "What is the customer's name?").
-enum Asked { none, items, name, phone, payment, confirm, change, what, amount }
+/// after "What is the customer's name?"). The last three are the one-field questions of a
+/// voice form: how many (qty), the price of one (rate), and whether there is anything more
+/// to add (more).
+enum Asked { none, items, name, phone, payment, confirm, change, what, amount, qty, rate, more }
 
 /// The marks the model gives words. `B-` starts a span, `I-` continues it.
 const formTags = [
@@ -70,7 +72,7 @@ const nepaliGoods = <String, String>{
   'lungdar': 'flags', 'dhup': 'incense', 'agarbatti': 'incense', 'gyas': 'gas', 'alu': 'potato', 'aalu': 'potato',
   'pyaj': 'onion', 'golabheda': 'tomato', 'golbheda': 'tomato', 'chiken': 'chicken', 'kukhura': 'chicken',
   'pauroti': 'bread', 'charjar': 'charger', 'chhata': 'umbrella', 'mala': 'garland', 'chhurpi': 'cheese', 'mam': 'momo',
-  'masala': 'spice', 'topi': 'topi cap hat',
+  'masala': 'spice', 'topi': 'topi cap hat', 'tori': 'mustard',
 };
 
 /// The words of the shop's product names, and the Nepali words for them, so the model can

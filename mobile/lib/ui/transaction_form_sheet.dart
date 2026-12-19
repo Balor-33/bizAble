@@ -8,6 +8,9 @@ import '../app/format.dart';
 import '../domain/business_transaction.dart';
 import '../domain/product.dart';
 import '../domain/transaction_draft.dart';
+import '../features/invoices/voice_fill.dart' show PaidBy, SaleFromSpeech;
+import '../features/voice/voice_fill_ui.dart';
+import '../features/voice/voice_form.dart';
 import 'biz_icon.dart';
 import 'widgets.dart';
 import '../l10n/l10n.dart';
@@ -75,7 +78,7 @@ class _TransactionForm extends StatefulWidget {
   State<_TransactionForm> createState() => _TransactionFormState();
 }
 
-class _TransactionFormState extends State<_TransactionForm> {
+class _TransactionFormState extends State<_TransactionForm> with VoiceFill<_TransactionForm> {
   final _form = GlobalKey<FormState>();
   late TransactionType _type;
 
@@ -152,6 +155,149 @@ class _TransactionFormState extends State<_TransactionForm> {
   String? _positive(String? value) {
     final n = int.tryParse((value ?? '').trim());
     return n == null || n <= 0 ? tr('Enter a whole number above zero.') : null;
+  }
+
+  @override
+  AppState get voiceApp => widget.appState;
+
+  /// Can switch between a sale and a purchase or expense (else opened for one).
+  bool get _switchable => widget.type == null || widget.initial != null;
+
+  /// The record's fields in order, as on screen, for filling by voice one at a time.
+  List<VoiceField> _voiceFields() {
+    final p = _product;
+    final reader = SaleFromSpeech(products: _products, metrics: widget.appState.metrics);
+    return [
+      if (_switchable)
+        VoiceField(
+          id: 'type',
+          kind: FieldKind.choice,
+          label: tr('Record type'),
+          question: tr('Is it a sale, or a purchase or expense?'),
+          choices: const [
+            VoiceChoice(TransactionType.sale, 'Sale', ['sold', 'sell', 'bikri', 'bechen', 'becheko', 'बिक्री', 'बेचें']),
+            VoiceChoice(TransactionType.expense, 'Purchase or expense',
+                ['expense', 'purchase', 'bought', 'kharcha', 'kineko', 'kinen', 'खर्च', 'किनें', 'kharid']),
+          ],
+          value: () => _isSale ? tr('Sale') : tr('Purchase or expense'),
+          apply: (a) {
+            _switchType(a.choice! as TransactionType);
+            return null;
+          },
+        ),
+      VoiceField(
+        id: 'what',
+        kind: _isSale ? FieldKind.product : FieldKind.productOrText,
+        buying: !_isSale,
+        group: 'item',
+        label: _isSale ? tr('What did you sell?') : tr('What did you buy or pay for?'),
+        question: _isSale
+            ? tr('What did you sell?')
+            : tr('What did you buy or pay for? Say a product, or what else it was, like shop rent.'),
+        value: () => _product?.name ?? (_choice == _other ? _description.text.trim() : null),
+        apply: (a) {
+          final product = a.product;
+          if (product != null) {
+            if (_isSale && product.tracksStock && product.stock <= 0) {
+              return tr('None of {name} left in stock.', {'name': product.name});
+            }
+            if (_choice != product.id) _choose(product.id);
+            return null;
+          }
+          if (_isSale) return tr('Say the name of a product from your inventory.');
+          _choose(_other);
+          setState(() => _description.text = a.text ?? '');
+          return null;
+        },
+      ),
+      if (p != null) ...[
+        VoiceField(
+          id: 'qty',
+          kind: FieldKind.quantity,
+          group: 'item',
+          slot: VoiceSlot.quantity,
+          unit: p.unit,
+          label: tr('Quantity'),
+          question: _isSale && p.tracksStock
+              ? '${tr('How many {name}?', {'name': p.name})} ${tr('{stock} in stock.', {'stock': p.stockLabel})}'
+              : tr('How many {name}?', {'name': p.name}),
+          value: () => _qty == null ? null : p.amountLabel(_qty!),
+          apply: (a) {
+            final error = _quantityError(qtyText(a.number!));
+            if (error != null) return error;
+            setState(() => _quantity.text = qtyText(a.number!));
+            return null;
+          },
+        ),
+        VoiceField(
+          id: 'price',
+          kind: FieldKind.money,
+          group: 'item',
+          slot: VoiceSlot.rate,
+          buying: !_isSale,
+          label: _isSale ? tr('Price') : tr('Cost'),
+          question: _isSale
+              ? tr('Price of one {name}, in rupees?', {'name': p.name})
+              : tr('What did one {name} cost, in rupees? Or say the total.', {'name': p.name}),
+          value: () => _price.text.trim().isEmpty ? null : tr('{rate} rupees', {'rate': _price.text.trim()}),
+          apply: (a) {
+            final q = _qty ?? 1;
+            final each = (a.total && q > 0 ? a.number! / q : a.number!).round();
+            if (each <= 0) return tr('Please say the amount in rupees, like 550.');
+            setState(() => _price.text = '$each');
+            return null;
+          },
+        ),
+      ] else if (_choice == _other) ...[
+        VoiceField(
+          id: 'description',
+          kind: FieldKind.text,
+          label: tr('What was it for?'),
+          question: tr('What was it for?'),
+          value: () => _description.text.trim(),
+          apply: (a) {
+            setState(() => _description.text = a.text!);
+            return null;
+          },
+        ),
+        VoiceField(
+          id: 'amount',
+          kind: FieldKind.money,
+          label: tr('Amount'),
+          question: tr('How much was it, in rupees?'),
+          value: () => _amount.text.trim().isEmpty ? null : tr('{rate} rupees', {'rate': _amount.text.trim()}),
+          apply: (a) {
+            final rupees = a.number!.round();
+            if (rupees <= 0) return tr('Please say the amount in rupees, like 550.');
+            setState(() => _amount.text = '$rupees');
+            return null;
+          },
+        ),
+      ],
+      VoiceField(
+        id: 'method',
+        kind: FieldKind.choice,
+        slot: VoiceSlot.paidBy,
+        label: _isSale ? tr('Paid by') : tr('You paid by'),
+        question: _isSale ? tr('Was it paid in cash or by eSewa?') : tr('Did you pay in cash or by eSewa?'),
+        aliases: const ['payment', 'paid', 'cash', 'nagad', 'esewa'],
+        choices: const [VoiceChoice('Cash', 'Cash'), VoiceChoice('eSewa', 'eSewa')],
+        match: (h) => switch (reader.paidBy(h)) { PaidBy.esewa => 'eSewa', PaidBy.cash => 'Cash', _ => null },
+        value: () => _method == 'eSewa' ? 'eSewa' : tr('Cash'),
+        apply: (a) {
+          final v = a.choice;
+          if (v == PaidBy.credit) return tr('Please say cash or eSewa.');
+          setState(() => _method = v == PaidBy.esewa || v == 'eSewa' ? 'eSewa' : 'Cash');
+          return null;
+        },
+      ),
+    ];
+  }
+
+  Future<bool> _saveByVoice() async {
+    if (!_form.currentState!.validate()) return false;
+    _submit();
+    return true;
   }
 
   void _submit() {
@@ -232,7 +378,16 @@ class _TransactionFormState extends State<_TransactionForm> {
                 onChanged: _switchType,
               ),
             ],
+            VoiceFillPanel(session: voice, app: widget.appState),
             const SizedBox(height: 16),
+            if (!noProducts && canSpeak) ...[
+              VoiceFillButton(
+                running: voiceRunning,
+                onStart: () => fillByVoice(_RecordVoice(this)),
+                onStop: stopVoice,
+              ),
+              const SizedBox(height: 14),
+            ],
             if (noProducts)
               BizCard(
                 child: Column(
@@ -384,6 +539,18 @@ class _TransactionFormState extends State<_TransactionForm> {
       ),
     );
   }
+}
+
+/// The record form as a voice form: asked one field at a time ([WaterfallVoice]).
+class _RecordVoice extends VoiceForm {
+  _RecordVoice(this.sheet);
+  final _TransactionFormState sheet;
+
+  @override
+  List<VoiceField> fields() => sheet._voiceFields();
+
+  @override
+  Future<bool> save() => sheet._saveByVoice();
 }
 
 /// "Usually: 2 kg, 1 kg" chips from past sales, and for a purchase the

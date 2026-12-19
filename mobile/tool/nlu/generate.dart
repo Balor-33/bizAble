@@ -833,8 +833,104 @@ Example answer(Shop shop) {
   return Example(pick([Asked.change, Asked.confirm, Asked.change]), change(shop, s), 'other');
 }
 
+// ---- One field at a time (a voice form's questions) ----
+
+/// What people say before an answer, as speech to text writes it: "हजुर", "अँ", "um".
+List<Seg> filler(Style s) => chance(0.2)
+    ? [Seg(dev(s) ? pick(['हजुर', 'अँ', 'उम्', 'ए', 'ल', 'हेर्नुस्', 'अब']) : s == Style.en ? pick(['um', 'uh', 'ok', 'so', 'well', 'hmm']) : pick(['hajur', 'la', 'aba', 'um']))]
+    : const [];
+
+/// "How many?": "दुई वटा", "३ केजी", "just one", "एउटा मात्र", sometimes with the item or its
+/// price too ("दुई वटा, एउटाको ५५०").
+Example qtyAnswer(Shop shop) {
+  final s = style();
+  final q = quantity();
+  final u = unitFor(q);
+  final qty = Seg(q == 1 && dev(s) && chance(0.4) ? pick(['एउटा', 'एक']) : number(q, s), 'QTY');
+  final unit = chance(dev(s) || s == Style.rn ? 0.6 : 0.35) ? [Seg(unitWord(u, s), 'UNIT')] : <Seg>[];
+  final after = chance(0.25)
+      ? [Seg(dev(s) ? pick(['मात्र', 'दिनुहोस्', 'हो', 'वटा मात्र']) : s == Style.en ? pick(['only', 'please', 'just that']) : pick(['matra', 'dinus']))]
+      : <Seg>[];
+  final before = s == Style.en && chance(0.2) ? [Seg(pick(['just', 'make it', 'i need']))] : <Seg>[];
+  final item = chance(0.15) ? [Seg(mention(itemFrom(shop), s), 'ITEM')] : <Seg>[];
+  final money = chance(0.12) ? rate(price(), q, s) : <Seg>[];
+  return Example(Asked.qty, [...filler(s), ...before, qty, ...unit, ...item, ...after, ...money], 'other');
+}
+
+/// "Price of one?": "५५०", "एउटाको ५५० रुपैयाँ", "rs 550 each", "जम्मा ११००" (for all of them).
+Example rateAnswer() {
+  final s = style();
+  final n = price();
+  final r = rnd.nextDouble();
+  List<Seg> segs;
+  if (r < 0.35) {
+    segs = [Seg(number(n, s), 'RATE')];
+  } else if (r < 0.75) {
+    final t = dev(s)
+        ? pick(['{n} रुपैयाँ', 'रु {n}', 'एउटाको {n}', 'एउटाको {n} रुपैयाँ', '{n} पर्छ', '{n} रुपैयाँ पर्छ', 'गोटाको {n}', '{n} को दरले', 'दर {n}', '{n} रुपैयाँ हो'])
+        : s == Style.en
+            ? pick(['{n} rupees', 'rs {n}', '{n} each', '{n} rupees each', 'it is {n}', '{n} a piece', 'price {n}', '{n} rs'])
+            : pick(['{n} rs', '{n} rupaiya', 'eutako {n}', '{n} parchha', 'dar {n}']);
+    segs = phrase(t, 'RATE', n, s);
+  } else {
+    final t = dev(s)
+        ? pick(['जम्मा {n}', 'सबैको {n}', 'जम्मा {n} रुपैयाँ', 'सबै गरेर {n}', 'दुवैको {n}', '{n} जम्मा'])
+        : s == Style.en
+            ? pick(['{n} in total', 'total {n}', '{n} for all', '{n} altogether', 'all for {n}'])
+            : pick(['jamma {n}', 'sabaiko {n}', 'sabai garera {n}']);
+    segs = phrase(t, 'TOTAL', n * pick([2, 3, 4, 5, 10]), s);
+  }
+  return Example(Asked.rate, [...filler(s), ...segs], 'other');
+}
+
+/// "Anything else?": no ("छैन", "that's all"), yes, or the next item said straight away.
+Example moreAnswer(Shop shop) {
+  final s = style();
+  final r = rnd.nextDouble();
+  if (r < 0.45) {
+    final t = dev(s)
+        ? pick(['[छैन]', 'अरू [छैन]', '[पुग्यो]', '[सकियो]', '[होइन]', 'अरू केही [छैन]', '[छैन] अरू', 'बस [पुग्यो]', '[होइन] त्यति नै हो', '[छैन] धन्यवाद'])
+        : s == Style.en
+            ? pick(['[no]', '[nothing] else', "that's [all]", '[no] that is all', '[none]', '[no] thanks', '[done]', '[nope]'])
+            : pick(['[chhaina]', 'aru [chhaina]', '[pugyo]', '[sakiyo]', '[hoina]']);
+    return Example(Asked.more, marked(t, 'NO'), 'other');
+  }
+  if (r < 0.6) return Example(Asked.more, [...filler(s), ...yes(s)], 'other');
+  final lead = chance(0.5)
+      ? marked(dev(s) ? pick(['[हो]', '[हजुर]', '[छ]', '[हो] अनि']) : s == Style.en ? pick(['[yes]', '[yes] also', '[yeah]', 'and']) : pick(['[ho]', '[cha]']), 'YES')
+      : <Seg>[];
+  final also = chance(0.3) ? [Seg(dev(s) ? pick(['पनि', 'पनि थियो']) : s == Style.en ? pick(['too', 'as well']) : 'pani')] : <Seg>[];
+  return Example(Asked.more, [...lead, ...itemClause(shop, s), ...also], 'sell');
+}
+
+/// The item asked for alone: "बटुवा", "the tote bag", "झोला नि", "एउटा झोला".
+Example productAnswer(Shop shop) {
+  final s = style();
+  final g = itemFrom(shop);
+  // "एउटा झोला" / "one bag" is still a quantity; "यो", "the" are not.
+  final before = chance(0.15)
+      ? [Seg(dev(s) && chance(0.5) ? 'एउटा' : number(1, s), 'QTY')]
+      : chance(0.2)
+          ? [Seg(dev(s) ? pick(['यो', 'त्यो']) : s == Style.en ? 'the' : pick(['yo', 'tyo']))]
+          : <Seg>[];
+  final after = chance(0.25) ? [Seg(dev(s) ? pick(['नि', 'हो', 'बेचें', 'दिनुहोस्']) : s == Style.en ? pick(['please', 'sold']) : pick(['ho', 'ni']))] : <Seg>[];
+  return Example(Asked.items, [...filler(s), ...before, Seg(mention(g, s), 'ITEM'), ...after], 'sell');
+}
+
 Example example() {
   final shop = Shop((goods.toList()..shuffle(rnd)).take(3 + rnd.nextInt(7)).toList());
+  // One-field answers (a voice form asking one field at a time): about a fifth.
+  final f = rnd.nextDouble();
+  if (f < 0.2) {
+    final e = f < 0.07
+        ? qtyAnswer(shop)
+        : f < 0.13
+            ? rateAnswer()
+            : f < 0.17
+                ? moreAnswer(shop)
+                : productAnswer(shop);
+    return e..shop = shop;
+  }
   final r = rnd.nextDouble();
   final e = r < 0.24
       ? sale(shop, Asked.none)

@@ -168,12 +168,15 @@ class SaleFromSpeech {
   ///
   /// [buying]: for a purchase: products are found whether or not any are in stock, and
   /// rupees are weighed against the cost price.
-  FormSaid read(Heard heard, {String? asked, ChoiceReply? answering, bool buying = false}) {
+  ///
+  /// [askedAs]: what was asked, for the model, when it is not one of the questions [askedOf]
+  /// knows (a voice form's one-field questions).
+  FormSaid read(Heard heard, {String? asked, Asked? askedAs, ChoiceReply? answering, bool buying = false}) {
     final tagger = FormTagger.current;
     if (tagger == null || answering != null) {
       return readByRules(heard, asked: asked, answering: answering, buying: buying);
     }
-    final byModel = readByModel(tagger, heard, asked: asked, buying: buying);
+    final byModel = readByModel(tagger, heard, asked: asked, askedAs: askedAs, buying: buying);
     const aboutCredit = {SpokenIntent.collect, SpokenIntent.owing, SpokenIntent.remind, SpokenIntent.order};
     if (aboutCredit.contains(byModel.intent) && asked == null) return byModel;
     if (byModel.fills || byModel.answer != null || byModel.choice != null || byModel.problems.isNotEmpty) return byModel;
@@ -222,9 +225,9 @@ class SaleFromSpeech {
 
   /// The words [heard] as the model reads them, marked by it ([readByModel] and the
   /// Assistant use this).
-  Tagged tag(FormTagger tagger, Heard heard, {String? asked}) => tagger.tag(
+  Tagged tag(FormTagger tagger, Heard heard, {String? asked, Asked? askedAs}) => tagger.tag(
         toRomanTranscript((heard.said.trim().isEmpty ? heard.command : heard.said).replaceAll(RegExp('[\u200c\u200d]'), '')),
-        asked: askedOf(asked),
+        asked: askedAs ?? askedOf(asked),
         productWords: _productWords,
       );
 
@@ -239,8 +242,8 @@ class SaleFromSpeech {
   /// What the model marked in [heard], turned into the form's fields: each item matched to
   /// the inventory (by the assistant's matching, which knows Nepali names and small typos),
   /// with the quantity, unit and rate said nearest to it.
-  FormSaid readByModel(FormTagger tagger, Heard heard, {String? asked, bool buying = false}) {
-    final t = tag(tagger, heard, asked: asked);
+  FormSaid readByModel(FormTagger tagger, Heard heard, {String? asked, Asked? askedAs, bool buying = false}) {
+    final t = tag(tagger, heard, asked: asked, askedAs: askedAs);
     final words = [...t.words], tags = [...t.tags];
     num? value(int i) => num.tryParse(words[i]);
 

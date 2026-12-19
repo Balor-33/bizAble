@@ -5,7 +5,6 @@ import '../../app/biz_able_theme.dart';
 import '../../app/biz_scaffold.dart';
 import '../../app/format.dart';
 import '../../app/speech_input.dart';
-import '../../app/voice_session.dart';
 import '../../domain/business_transaction.dart';
 import '../../domain/invoice.dart';
 import '../../domain/product.dart';
@@ -15,11 +14,10 @@ import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/latin_digits.dart';
 import '../../ui/transaction_form_sheet.dart';
-import '../../ui/voice_bar.dart';
-import '../../ui/voice_conversation.dart';
 import '../../ui/widgets.dart';
-import '../assistant/demo_entry_interpreter.dart' show ChoiceReply;
 import '../invoices/voice_fill.dart';
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 
 /// Buying stock: [BuyScreen], filling itself from [heard] when the owner said it in the
 /// Assistant.
@@ -45,7 +43,7 @@ class BuyScreen extends StatefulWidget {
   State<BuyScreen> createState() => _BuyScreenState();
 }
 
-class _BuyScreenState extends State<BuyScreen> {
+class _BuyScreenState extends State<BuyScreen> with VoiceFill<BuyScreen> {
   final _form = GlobalKey<FormState>();
 
   /// Each line: the product, quantity in its unit, and the cost of one ([InvoiceLineDraft.ratePaisa]).
@@ -53,12 +51,10 @@ class _BuyScreenState extends State<BuyScreen> {
   bool _esewa = false;
   bool _saving = false;
 
-  /// A conversation: its questions are said even without Voice Assisted, and shown.
-  late final _voice = VoiceSession(app, conversation: true);
-  bool _voiceRunning = false;
-
   AppState get app => widget.appState;
-  bool get _canSpeak => app.speechInput.available || app.speechInput.onlineOn;
+
+  @override
+  AppState get voiceApp => app;
 
   @override
   void initState() {
@@ -66,16 +62,9 @@ class _BuyScreenState extends State<BuyScreen> {
     final heard = widget.startWith;
     if (heard != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _fillByVoice(first: heard);
+        if (mounted) fillByVoice(_BuyVoice(this), first: heard);
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _voice.stop();
-    _voice.dispose();
-    super.dispose();
   }
 
   Product? _product(String? id) => app.products.where((p) => p.id == id).firstOrNull;
@@ -121,35 +110,12 @@ class _BuyScreenState extends State<BuyScreen> {
         ? tr('Purchase saved on this phone. It will be sent when you are back online.')
         : tr('Purchase saved: {total}. The stock and cost prices are updated.', {'total': Fmt.paisa(_totalPaisa)});
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-    if (_voiceRunning) await _voice.say(text);
+    if (voiceRunning) await voice.say(text);
     if (mounted) Navigator.of(context).pop(true);
     return true;
   }
 
-  // ---- Filling by voice ----
-
-  static String get _itemsQuestion => tr('What did you buy? Say each item, how many, and the price.');
-  static String get _changeQuestion => tr('What should I change? Say the item and the new quantity or price, or the payment.');
-  static String get _yesOrChange => tr('Say yes to save, or say what to change.');
-
-  /// The line whose cost was asked for.
-  String? _costOf;
-
-  /// The line a change without a product name is about.
-  String? _talkingAbout;
-
-  String? _nextQuestion(ChoiceReply? choice) {
-    if (choice != null) return '${choice.text} ${choice.choices.map((p) => p.name).join(', ')}?';
-    if (_filled.isEmpty) return _itemsQuestion;
-    final noCost = _filled.where((l) => l.ratePaisa == null).firstOrNull;
-    if (noCost != null) {
-      final p = _product(noCost.productId)!;
-      _costOf = p.id;
-      return tr('How much did {what} cost, in all?', {'what': '${p.amountLabel(num.parse(noCost.quantity))} ${p.name}'});
-    }
-    _costOf = null;
-    return null;
-  }
+  // ---- Filling by voice: one field at a time ----
 
   String _readBack() {
     final items = [
@@ -162,192 +128,141 @@ class _BuyScreenState extends State<BuyScreen> {
     final total = tr('{total} rupees', {'total': Fmt.grouped((_totalPaisa / 100).round())});
     return '$items. ${tr('Total {total}, paid {how}.', {'total': total, 'how': _esewa ? tr('by eSewa') : tr('in cash')})}';
   }
+  InvoiceLineDraft? _lineAt(int i) => i < _lines.length ? _lines[i] : null;
 
-  Future<bool> _confirm(String question) async {
-    final heard = await _voice.ask(question);
-    return heard != null && SaleFromSpeech.yesNo(heard) == true;
-  }
-
-  /// Puts what was said into the form; a filled field is changed only after a yes.
-  Future<List<String>> _apply(FormSaid said) async {
-    final told = <String>[];
-    // The answer to "How much did it cost?": rupees for that line, in all.
-    if (_costOf != null && !said.namesItems && said.amount != null) {
-      final i = _lines.indexWhere((l) => l.productId == _costOf);
-      if (i >= 0) {
-        final q = num.parse(_lines[i].quantity);
-        final each = (said.amount! * 100 / (q > 0 ? q : 1)).round();
-        setState(() => _lines[i] = InvoiceLineDraft(
-              productId: _lines[i].productId, quantity: _lines[i].quantity, unit: _lines[i].unit, ratePaisa: each));
-        told.add(tr('{rate} rupees each.', {'rate': Fmt.grouped((each / 100).round())}));
-      }
-    } else {
-      for (final item in said.items) {
-        if (!mounted || !_voiceRunning) return told;
-        if (item.productId == null && item.said.isNotEmpty) {
-          told.add(tr('“{name}” is not in your inventory. Add it in Inventory first.', {'name': item.said}));
-          continue;
-        }
-        final id = item.productId ??
-            (_filled.any((l) => l.productId == _talkingAbout)
-                ? _talkingAbout
-                : (_filled.length == 1 ? _filled.single.productId : null));
-        if (id == null) {
-          if (_filled.isNotEmpty) told.add(tr('Say which item to change.'));
-          continue;
-        }
-        final p = _product(id);
-        if (p == null) continue;
-        _talkingAbout = id;
-        final i = _lines.indexWhere((l) => l.productId == id);
-        final quantity = item.quantity == null ? null : SaleFromSpeech.inUnit(item.quantity!, item.unit, p.unit);
-        if (item.quantity != null && quantity == null) {
-          told.add(tr('{name} is counted in {unit}.', {'name': p.name, 'unit': tr(p.unit)}));
-          continue;
-        }
-        if (item.remove) {
-          if (i >= 0 && await _confirm(tr('Take {name} off the purchase?', {'name': p.name}))) {
-            setState(() {
-              _lines.removeAt(i);
-              if (_lines.isEmpty) _lines.add(InvoiceLineDraft());
-            });
-            told.add(tr('{name} taken off.', {'name': p.name}));
-          }
-          continue;
-        }
-        final have = i < 0 ? null : num.tryParse(_lines[i].quantity);
-        final count = quantity ?? have ?? 1;
-        int? each;
-        final rate = item.rate;
-        if (rate != null) {
-          final lineTotal = i < 0 ? null : _lines[i].totalPaisa / 100;
-          final oldEach = i < 0 || _lines[i].ratePaisa == null ? null : _lines[i].ratePaisa! / 100;
-          // Rupees alone, for a line already there: the total if nearer the old total than the old price each.
-          final total = item.rateIsTotal ||
-              (item.quantity == null &&
-                  count > 1 &&
-                  lineTotal != null &&
-                  oldEach != null &&
-                  (rate - lineTotal).abs() < (rate - oldEach).abs());
-          each = ((total ? rate / count : rate) * 100).round();
-        }
-        if (i < 0) {
-          setState(() {
-            _lines.removeWhere((l) => l.productId == null);
-            _lines.add(InvoiceLineDraft(productId: id, quantity: _qty(count), unit: p.unit, ratePaisa: each));
-          });
-          told.add(each == null
-              ? tr('Added {what}.', {'what': '${p.amountLabel(count)} ${p.name}'})
-              : tr('Added {what}, {rate} rupees each.', {
-                  'what': '${p.amountLabel(count)} ${p.name}',
-                  'rate': Fmt.grouped((each / 100).round()),
-                }));
-          continue;
-        }
-        var line = _lines[i];
-        if (quantity != null && quantity != have) {
-          if (await _confirm(tr('Change the quantity of {name} from {from} to {to}?',
-              {'name': p.name, 'from': p.amountLabel(have ?? 0), 'to': p.amountLabel(quantity)}))) {
-            line = InvoiceLineDraft(productId: id, quantity: _qty(quantity), unit: line.unit, ratePaisa: line.ratePaisa);
-            told.add(tr('{name}: {amount}.', {'name': p.name, 'amount': p.amountLabel(quantity)}));
-          }
-        }
-        if (each != null && each != line.ratePaisa && mounted && _voiceRunning) {
-          final from = line.ratePaisa == null ? null : Fmt.grouped((line.ratePaisa! / 100).round());
-          if (from == null ||
-              await _confirm(tr('Change the price of {name} from {from} to {to} rupees each?',
-                  {'name': p.name, 'from': from, 'to': Fmt.grouped((each / 100).round())}))) {
-            line = InvoiceLineDraft(productId: id, quantity: line.quantity, unit: line.unit, ratePaisa: each);
-            told.add(tr('{name}: {rate} rupees each.', {'name': p.name, 'rate': Fmt.grouped((each / 100).round())}));
-          }
-        }
-        if (!identical(line, _lines[i])) setState(() => _lines[i] = line);
-      }
+  String? _setProduct(int i, Product p) {
+    final line = _lineAt(i);
+    if (line == null || line.productId == p.id) return null;
+    if (_lines.indexed.any((e) => e.$1 != i && e.$2.productId == p.id)) {
+      return tr('{name} is already on the list. Say another item.', {'name': p.name});
     }
-    if (!mounted || !_voiceRunning) return told;
-    final paid = said.paidBy;
-    if (paid == PaidBy.cash || paid == PaidBy.esewa) {
-      final esewa = paid == PaidBy.esewa;
-      if (esewa != _esewa) {
-        setState(() => _esewa = esewa);
-        told.add(esewa ? 'eSewa' : tr('Cash'));
-      }
-    }
-    return told;
+    setState(() => _lines[i] = InvoiceLineDraft(
+          productId: p.id,
+          quantity: '1',
+          unit: p.unit,
+          ratePaisa: p.costPrice == null ? null : p.costPrice! * 100,
+        ));
+    return null;
   }
 
-  /// Fills the purchase from what the owner says, as a conversation: asks for what is
-  /// missing (the items, then any cost not said), reads it back, takes changes, and saves
-  /// on yes.
-  Future<void> _fillByVoice({Heard? first}) async {
-    if (_voiceRunning) return;
-    setState(() => _voiceRunning = true);
-    final reader = SaleFromSpeech(products: app.products, metrics: app.metrics);
-    ChoiceReply? choice;
-    var answer = first;
-    var changing = false;
-    var misses = 0;
-    String? before;
-    final asked = <String, int>{};
-    try {
-      while (mounted && _voiceRunning) {
-        final question = _nextQuestion(choice);
-        final last = question == null;
-        final prompt = last ? (changing ? _changeQuestion : '${_readBack()} $_yesOrChange') : question;
-        if (answer == null && (asked[prompt] = (asked[prompt] ?? 0) + 1) > 2) {
-          await _voice.say(last
-              ? tr('I’ll leave it on screen. Check it, then tap the button below to save.')
-              : tr('Fill in the rest on screen.'));
-          return;
-        }
-        if (answer == null) {
-          answer = await _voice.ask(before == null ? prompt : '$before $prompt');
-          before = null;
-          if (!mounted || !_voiceRunning) return;
-          if (answer == null) {
-            final problem = _voice.problem;
-            if (problem == null) return; // Stopped.
-            if (problem == VoiceProblem.nothingHeard && ++misses < 2) continue;
-            await _voice.say('${VoiceSession.explain(problem, app.speechInput)} ${tr('Fill in the rest on screen.')}');
-            return;
-          }
-        }
-        final heard = answer;
-        answer = null;
-        misses = 0;
-        final said = reader.read(heard, asked: prompt, answering: choice, buying: true);
-        if (!mounted || !_voiceRunning) return;
-        choice = said.choice;
-        if (last && !said.fills) {
-          if (said.answer == true && !changing) {
-            if (!await _save() && mounted) await _voice.say(tr('Something needs fixing first. It is marked on screen.'));
-            return;
-          }
-          if (said.answer == false && !changing) {
-            changing = true;
-            continue;
-          }
-          if (changing && said.answer == false) {
-            await _voice.say(tr('Okay. Check it on screen, then tap the button below to save.'));
-            return;
-          }
-          before = tr('I didn’t get that.');
-          continue;
-        }
-        final told = await _apply(said);
-        if (!mounted || !_voiceRunning) return;
-        changing = false;
-        before = told.isEmpty && choice == null ? tr('I didn’t get that.') : (told.isEmpty ? null : told.join(' '));
-      }
-    } finally {
-      if (mounted) setState(() => _voiceRunning = false);
-    }
+  String? _setQuantity(int i, num q) {
+    final line = _lineAt(i);
+    if (line == null || line.productId == null) return null;
+    if (q <= 0) return tr('Please say a number above zero.');
+    setState(() => _lines[i] = InvoiceLineDraft(productId: line.productId, quantity: _qty(q), unit: line.unit, ratePaisa: line.ratePaisa));
+    return null;
   }
 
-  Future<void> _stopVoice() async {
-    setState(() => _voiceRunning = false);
-    await _voice.stop();
+  String? _setCost(int i, num rupees, {bool total = false}) {
+    final line = _lineAt(i);
+    if (line == null || line.productId == null) return null;
+    final q = num.tryParse(line.quantity) ?? 1;
+    final each = total && q > 0 ? rupees / q : rupees;
+    setState(() => _lines[i] = InvoiceLineDraft(
+          productId: line.productId, quantity: line.quantity, unit: line.unit, ratePaisa: (each * 100).round()));
+    return null;
   }
+
+  Set<String> _addSpokenItems(List<SpokenItem> items) {
+    final filled = <String>{};
+    for (final item in items) {
+      final p = _product(item.productId);
+      if (p == null || _lines.any((l) => l.productId == p.id)) continue;
+      if (_lines.isEmpty || _lines.last.productId != null) setState(() => _lines.add(InvoiceLineDraft()));
+      final i = _lines.length - 1;
+      if (_setProduct(i, p) != null) continue;
+      filled.add('l$i.product');
+      final q = item.quantity == null ? null : SaleFromSpeech.inUnit(item.quantity!, item.unit, p.unit);
+      if (q != null && _setQuantity(i, q) == null) filled.add('l$i.qty');
+      if (item.rate != null && _setCost(i, item.rate!, total: item.rateIsTotal) == null) filled.add('l$i.rate');
+    }
+    return filled;
+  }
+
+  /// The purchase's fields in order: each item (what, how many, the cost of one, then
+  /// "anything else?"), and how it was paid.
+  List<VoiceField> _voiceFields() => [
+        for (var i = 0; i < _lines.length; i++) ...() {
+          final p = _product(_lines[i].productId);
+          final g = 'l$i';
+          return [
+            VoiceField(
+              id: '$g.product',
+              kind: FieldKind.product,
+              group: g,
+              buying: true,
+              label: tr('Item {n}', {'n': '${i + 1}'}),
+              question: i == 0 ? tr('What did you buy?') : tr('What else did you buy?'),
+              value: () => _product(_lineAt(i)?.productId)?.name,
+              apply: (a) => _setProduct(i, a.product!),
+            ),
+            if (p != null) ...[
+              VoiceField(
+                id: '$g.qty',
+                kind: FieldKind.quantity,
+                group: g,
+                slot: VoiceSlot.quantity,
+                unit: p.unit,
+                aliases: [p.name],
+                label: tr('Quantity of {name}', {'name': p.name}),
+                question: tr('How many {name} did you buy?', {'name': p.name}),
+                value: () => p.amountLabel(num.tryParse(_lineAt(i)?.quantity ?? '') ?? 0),
+                apply: (a) => _setQuantity(i, a.number!),
+              ),
+              VoiceField(
+                id: '$g.rate',
+                kind: FieldKind.money,
+                group: g,
+                slot: VoiceSlot.rate,
+                buying: true,
+                aliases: [p.name],
+                label: tr('Cost of {name}', {'name': p.name}),
+                question: tr('What did one {name} cost, in rupees? Or say the total.', {'name': p.name}),
+                value: () {
+                  final paisa = _lineAt(i)?.ratePaisa;
+                  return paisa == null ? null : tr('{rate} rupees', {'rate': Fmt.grouped((paisa / 100).round())});
+                },
+                apply: (a) => _setCost(i, a.number!, total: a.total),
+              ),
+              if (i == _lines.length - 1)
+                VoiceField(
+                  id: '$g.more',
+                  kind: FieldKind.more,
+                  label: tr('Anything else'),
+                  question: tr('Anything else? Say the next item, or say no.'),
+                  apply: (a) {
+                    if (a.yes == true) setState(() => _lines.add(InvoiceLineDraft()));
+                    return null;
+                  },
+                ),
+            ],
+          ];
+        }(),
+        VoiceField(
+          id: 'paid',
+          kind: FieldKind.choice,
+          slot: VoiceSlot.paidBy,
+          label: tr('Paid by'),
+          question: tr('Did you pay in cash or by eSewa?'),
+          aliases: const ['payment', 'paid', 'cash', 'nagad', 'esewa'],
+          choices: const [VoiceChoice(false, 'Cash'), VoiceChoice(true, 'eSewa')],
+          match: (h) => switch (SaleFromSpeech(products: app.products, metrics: app.metrics).paidBy(h)) {
+            PaidBy.esewa => true,
+            PaidBy.cash => false,
+            _ => null,
+          },
+          value: () => _esewa ? 'eSewa' : tr('Cash'),
+          apply: (a) {
+            if (a.choice is PaidBy) {
+              if (a.choice == PaidBy.credit) return tr('Please say cash or eSewa.');
+              setState(() => _esewa = a.choice == PaidBy.esewa);
+            } else {
+              setState(() => _esewa = a.choice == true);
+            }
+            return null;
+          },
+        ),
+      ];
 
   // ---- Screen ----
 
@@ -360,8 +275,7 @@ class _BuyScreenState extends State<BuyScreen> {
       body: Column(
         children: [
           PageHeader(title: tr('Buy stock'), onBack: () => Navigator.of(context).pop()),
-          VoiceConversation(session: _voice, maxHeight: 200),
-          VoiceBar(session: _voice, language: app.language.label, showPrompt: false),
+          VoiceFillPanel(session: voice, app: app),
           Expanded(
             child: Form(
               key: _form,
@@ -375,20 +289,12 @@ class _BuyScreenState extends State<BuyScreen> {
                         style: TextStyle(color: p.muted, fontSize: BizType.readable),
                       ),
                     ),
-                  if (_canSpeak && app.products.isNotEmpty) ...[
-                    BizButton(
-                      label: _voiceRunning ? tr('Stop voice') : tr('Fill by voice'),
-                      icon: _voiceRunning ? BizIcons.close : BizIcons.mic,
-                      style: BizButtonStyle.secondary,
-                      expand: true,
-                      onPressed: _voiceRunning ? _stopVoice : () => _fillByVoice(),
+                  if (canSpeak && app.products.isNotEmpty)
+                    VoiceFillButton(
+                      running: voiceRunning,
+                      onStart: () => fillByVoice(_BuyVoice(this)),
+                      onStop: stopVoice,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr('Say what you bought and what it cost. BizAble asks for anything missing, reads it back, and saves when you say yes.'),
-                      style: TextStyle(color: p.muted, fontSize: BizType.readable),
-                    ),
-                  ],
                   GroupLabel(tr('Items')),
                   for (final (i, line) in _lines.indexed) ...[
                     if (i > 0) Divider(height: 22, color: p.border),
@@ -443,6 +349,24 @@ class _BuyScreenState extends State<BuyScreen> {
       ),
     );
   }
+}
+
+/// The Buy stock screen as a voice form: asked one field at a time ([WaterfallVoice]).
+class _BuyVoice extends VoiceForm {
+  _BuyVoice(this.screen);
+  final _BuyScreenState screen;
+
+  @override
+  List<VoiceField> fields() => screen._voiceFields();
+
+  @override
+  String readBack() => screen._readBack();
+
+  @override
+  Future<bool> save() => screen._save();
+
+  @override
+  Future<Set<String>> addItems(List<SpokenItem> items) async => screen._addSpokenItems(items);
 }
 
 /// One item bought: the product, how many, and the cost of one.

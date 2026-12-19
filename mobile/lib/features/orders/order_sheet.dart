@@ -11,6 +11,8 @@ import '../../domain/product.dart';
 import '../../ui/biz_icon.dart';
 import '../../ui/feedback.dart';
 import '../../ui/widgets.dart';
+import '../voice/voice_fill_ui.dart';
+import '../voice/voice_form.dart';
 import '../../l10n/l10n.dart';
 
 /// Order more of [product] from a dealer. With a Google account the order
@@ -66,7 +68,7 @@ class _OrderSheet extends StatefulWidget {
   State<_OrderSheet> createState() => _OrderSheetState();
 }
 
-class _OrderSheetState extends State<_OrderSheet> {
+class _OrderSheetState extends State<_OrderSheet> with VoiceFill<_OrderSheet> {
   final _form = GlobalKey<FormState>();
   late final _quantity = TextEditingController(text: qtyText(widget.quantity ?? suggestedAmount(widget.product)));
   final _note = TextEditingController();
@@ -114,6 +116,65 @@ class _OrderSheetState extends State<_OrderSheet> {
       if (note.isNotEmpty) note,
       tr('Please send the bill. Thank you.'),
     ].join('\n');
+  }
+
+  @override
+  AppState get voiceApp => app;
+
+  bool get _canSend => app.canInvoice && (_dealers?.isNotEmpty ?? false);
+
+  /// The order's fields in order, for filling by voice one at a time.
+  List<VoiceField> _voiceFields() => [
+        if (_canSend)
+          VoiceField(
+            id: 'dealer',
+            kind: FieldKind.choice,
+            label: tr('Order from'),
+            question: tr('Which dealer should it go to: {dealers}?', {'dealers': [for (final d in _dealers!) d.name].join(', ')}),
+            choices: [for (final d in _dealers!) VoiceChoice<Object?>(d.id, d.name)],
+            value: () => _dealers!.where((d) => d.id == _dealerId).firstOrNull?.name,
+            apply: (a) {
+              setState(() => _dealerId = a.choice! as String);
+              return null;
+            },
+          ),
+        VoiceField(
+          id: 'qty',
+          kind: FieldKind.quantity,
+          unit: product.unit,
+          label: tr('Quantity'),
+          question: product.unit == 'pcs'
+              ? tr('How many {name} should I order?', {'name': product.name})
+              : tr('How many {unit} of {name} should I order?', {'unit': tr(product.unit), 'name': product.name}),
+          value: () => product.amountLabel(num.tryParse(_quantity.text.trim()) ?? 0),
+          apply: (a) {
+            if (a.number! <= 0) return tr('Please say a number above zero.');
+            setState(() => _quantity.text = qtyText(roundQty(a.number!)!));
+            return null;
+          },
+        ),
+        VoiceField(
+          id: 'note',
+          kind: FieldKind.text,
+          optional: true,
+          label: tr('Note for the dealer'),
+          question: tr('Any note for the dealer?'),
+          value: () => _note.text.trim(),
+          apply: (a) {
+            setState(() => _note.text = a.text!);
+            return null;
+          },
+        ),
+      ];
+
+  Future<bool> _saveByVoice() async {
+    if (!_form.currentState!.validate()) return false;
+    if (_canSend) {
+      await _send();
+    } else {
+      await SharePlus.instance.share(ShareParams(text: _message()));
+    }
+    return true;
   }
 
   Future<void> _send() async {
@@ -168,6 +229,15 @@ class _OrderSheetState extends State<_OrderSheet> {
               ].join(' · '),
               style: TextStyle(color: p.muted, fontSize: BizType.readable),
             ),
+            VoiceFillPanel(session: voice, app: app),
+            if (canSpeak) ...[
+              const SizedBox(height: 12),
+              VoiceFillButton(
+                running: voiceRunning,
+                onStart: () => fillByVoice(_OrderVoice(this)),
+                onStop: stopVoice,
+              ),
+            ],
             const SizedBox(height: 16),
             if (app.canInvoice) ...[
               if (_error != null)
@@ -255,4 +325,16 @@ class _OrderSheetState extends State<_OrderSheet> {
   }
 
   static num _round(num n) => n >= 10 ? n.round() : (n * 10).round() / 10;
+}
+
+/// The order sheet as a voice form: asked one field at a time ([WaterfallVoice]).
+class _OrderVoice extends VoiceForm {
+  _OrderVoice(this.sheet);
+  final _OrderSheetState sheet;
+
+  @override
+  List<VoiceField> fields() => sheet._voiceFields();
+
+  @override
+  Future<bool> save() => sheet._saveByVoice();
 }
