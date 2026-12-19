@@ -222,12 +222,17 @@ class WaterfallVoice {
   Heard? _carry;
 
   var _misses = 0;
+
+  /// Cancelled in a question asked inside an answer ("Which one:").
+  var _over = false;
   final _tries = <String, int>{};
 
   /// Runs the conversation to the end: saved, left on screen, or stopped. [first]: something
   /// already said, taken as the answer to the first question.
   Future<void> run({Heard? first}) async {
     _carry = first;
+    // Once, before the first question: how to stop at any time.
+    if (first == null) _before = tr('To stop at any time, say cancel.');
     if (!await _fillAll()) return;
     if (!form.confirmFirst) {
       await _save();
@@ -261,7 +266,7 @@ class WaterfallVoice {
 
   /// Asks every field not yet asked, in order. False when the conversation ended.
   Future<bool> _fillAll() async {
-    while (running()) {
+    while (running() && !_over) {
       final field = _next;
       if (field == null) return true;
       final heard = _carry ?? await _hear(_question(field));
@@ -273,8 +278,8 @@ class WaterfallVoice {
         return false;
       }
       _misses = 0;
-      if (_says(heard, _stopWords) && _words(heard).length <= 2) {
-        await talk.say(tr('Okay, stopped. What is filled in stays on screen.'));
+      if (_cancels(heard)) {
+        await _cancelled();
         return false;
       }
       if (_says(heard, _backWords) && _words(heard).length <= 3) {
@@ -387,6 +392,11 @@ class WaterfallVoice {
         : '${names.sublist(0, names.length - 1).join(', ')} ${tr('or')} ${names.last}?';
     final heard = await _hear('${tr('Which one:')} $list');
     if (heard == null) return null;
+    if (_cancels(heard)) {
+      _over = true;
+      await _cancelled();
+      return null;
+    }
     final picked = reader.sale.pick(choices, heard) ?? reader.read(field, heard)?.product;
     if (picked == null || !choices.contains(picked)) {
       _missed(field, tr('I didn’t get which one.'));
@@ -474,15 +484,17 @@ class WaterfallVoice {
         return;
       }
       _misses = 0;
+      if (_cancels(heard)) {
+        await _cancelled();
+        return;
+      }
       final target = _named(heard);
-      final yes = reader.yesNo(heard);
+      // "केही चेन्ज गर्नु पर्छ", "मिलेन", "ठिक छैन": something to change, never a yes.
+      final change = _says(heard, _changeWords);
+      final yes = change ? false : reader.yesNo(heard);
       if (target == null) {
         if (yes == true) {
           await _save();
-          return;
-        }
-        if (_says(heard, _stopWords)) {
-          await talk.say(tr('Okay. Check it on screen, then tap the button below to save.'));
           return;
         }
         if (yes == false) {
@@ -553,7 +565,21 @@ class WaterfallVoice {
   static const _skipWords = ['skip', 'next', 'pardaina', 'pardain', 'chaidaina', 'chahidaina', 'chahindain', 'chaindaina',
       'chaindain', 'chhaina', 'chhain', 'kehi chhaina', 'kei chhaina', 'kunai pani chhain', 'nothing', 'none', 'no need',
       'not needed', 'chhodnus', 'chhodnuhos', 'chhodidinus', 'chhod'];
-  static const _stopWords = ['stop', 'roknus', 'roknuhos', 'rok', 'roka', 'cancel', 'band garnus', 'band garnuhos'];
+  static const _stopWords = ['stop', 'roknus', 'roknuhos', 'rok', 'roka', 'band garnus', 'band garnuhos', 'pugyo bas'];
+  // Never part of an answer, so they cancel however they are said: "यो खारेज गर्नुहोस्".
+  static const _cancelWords = ['cancel', 'abort', 'ebort', 'kyansal', 'kansal', 'kharej', 'kharij', 'khaarej', 'khaarij',
+      'radd', 'radda', 'rad garnus', 'rad garnuhos', 'kharej garnus', 'kharij garnuhos'];
+  static const _changeWords = ['change', 'chenj', 'chainj', 'chenja', 'pariwartan', 'badal', 'badalnu', 'badalnus',
+      'badalnuhos', 'sachyau', 'sachyaunu', 'sachyaunus', 'sachyaunuhos', 'milaunu', 'milaunus', 'milaunuhos', 'milen',
+      'milena', 'galat', 'wrong', 'edit', 'fix', 'thik chhain', 'thik chhaina', 'thik bhaena', 'thik bhayen', 'not right',
+      'not correct', 'mistake'];
+
+  /// Cancel ("खारेज गर्नुहोस्", abort) said at any question, or stop said alone.
+  static bool _cancels(Heard heard) =>
+      _says(heard, _cancelWords) || (_says(heard, _stopWords) && _words(heard).length <= 3);
+
+  Future<void> _cancelled() =>
+      talk.say(tr('Okay, cancelled. Nothing was saved; what is filled in stays on screen.'));
   static const _backWords = ['back', 'go back', 'previous', 'pachhadi', 'agadiko', 'aghillo', 'pahileko'];
 
   static List<String> _romanWords(String text) =>
@@ -598,14 +624,21 @@ class FieldReader {
       sale.read(heard, askedAs: askedFor(field), buying: buying ?? field.buying);
 
   bool? yesNo(Heard heard) {
-    final yes = SaleFromSpeech.yesNo(heard);
-    if (yes != null) return yes;
     final t = ' ${WaterfallVoice._words(heard).join(' ')} ';
-    if (RegExp(r' (?:chhaina|chhain|chaina|pugyo|sakiyo|bas|nothing else|thats all|that is all|enough|aru chhaina|arko chhaina) ')
+    // Not okay first: "ठिक छैन" has "ठिक" in it, as "होइन" has "हो".
+    if (RegExp(r' (?:chhaina|chhain|chaina|hoina|hoin|haina|hain|pugyo|sakiyo|bas|nothing else|thats all|that is all|'
+            r'enough|aru chhaina|arko chhaina|thik chhain|thik bhaena|milen|milena) ')
         .hasMatch(t)) {
       return false;
     }
-    if (RegExp(r' (?:thik|thikai|hunchha|huncha|hajur|ho) ').hasMatch(t)) return true;
+    final yes = SaleFromSpeech.yesNo(heard);
+    if (yes != null) return yes;
+    // "हुन्छ" is written "hunchh"; "ओके", "सेभ गर्नुहोस्" as said.
+    if (RegExp(r' (?:thik|thikai|hunchh|hunchha|huncha|hunx|hunchaa|hajur|ho|hoo|oke|okay|ok|sebh|save) ').hasMatch(t)) {
+      return true;
+    }
+    // A short "हो" that speech to text wrote as English "Oh".
+    if (t.trim() == 'oh') return true;
     return null;
   }
 

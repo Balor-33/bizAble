@@ -229,7 +229,8 @@ void main() {
     await _answerAll(tester, 12);
     // The conversation stays on screen, each question and answer, until it is hidden.
     expect(find.text(tr('Conversation')), findsOneWidget);
-    expect(find.text(tr('Okay. Check it on screen, then tap the button below to save.')), findsOneWidget);
+    // "stop" at the read back: cancelled, nothing saved, the form kept.
+    expect(find.text(tr('Okay, cancelled. Nothing was saved; what is filled in stays on screen.')), findsOneWidget);
     await tester.tap(find.text(tr('Hide')));
     await tester.pumpAndSettle();
     final fields = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text);
@@ -263,6 +264,8 @@ void main() {
     expect(fields, containsAll(['2', '550', 'हरि गुरुङ']));
     expect(fields, isNot(contains('9841234567')));
     expect(find.text(tr('Paid later. It goes in Who owes you, and you can send a reminder with a pay link.')), findsOneWidget);
+    await tester.scrollUntilVisible(find.text(tr('Mobile number (optional)')), 200,
+        scrollable: find.descendant(of: find.byType(SellScreen), matching: find.byType(Scrollable)).first);
     expect(find.text(tr('Mobile number (optional)')), findsOneWidget);
   });
 

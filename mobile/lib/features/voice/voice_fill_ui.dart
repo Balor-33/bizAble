@@ -113,7 +113,7 @@ class VoiceFillButton extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          help ?? tr('BizAble asks for each field in turn. Answer each one; say skip to leave one empty. It reads the form back and saves when you say yes.'),
+          help ?? tr('BizAble asks for each field in turn. Answer each one; say skip to leave one empty, or cancel to stop. It reads the form back and saves when you say yes.'),
           style: TextStyle(color: p.muted, fontSize: BizType.readable),
         ),
       ],
